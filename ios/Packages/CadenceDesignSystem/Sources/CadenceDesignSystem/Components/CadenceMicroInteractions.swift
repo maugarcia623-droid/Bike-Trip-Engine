@@ -1,0 +1,254 @@
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+// MARK: - Spring Segmented Control
+
+public struct CadenceSegmentedControl<Option: Hashable & Identifiable>: View {
+    @Binding private var selection: Option
+    private let options: [Option]
+    private let titleProvider: (Option) -> String
+
+    @Namespace private var pillNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(
+        selection: Binding<Option>,
+        options: [Option],
+        titleProvider: @escaping (Option) -> String
+    ) {
+        self._selection = selection
+        self.options = options
+        self.titleProvider = titleProvider
+    }
+
+    public var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options) { option in
+                let isSelected = option == selection
+                Button {
+                    guard !isSelected else { return }
+                    Task { @MainActor in
+                        CadenceHaptics.selection()
+                    }
+                    if reduceMotion {
+                        selection = option
+                    } else {
+                        withAnimation(CadenceMotion.snappySpring) {
+                            selection = option
+                        }
+                    }
+                } label: {
+                    Text(titleProvider(option))
+                        .cadenceFont(.chip)
+                        .foregroundStyle(isSelected ? CadenceColors.inkInverse : CadenceColors.inkSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(CadenceColors.elevated)
+                                    .matchedGeometryEffect(id: "active-pill", in: pillNamespace)
+                            }
+                        }
+                        .frame(minHeight: CadenceGeometry.minTouchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(CadenceColors.well)
+        .clipShape(Capsule())
+    }
+}
+
+// MARK: - Hold-to-Confirm Button
+
+public struct HoldToConfirmButton: View {
+    private let title: String
+    private let systemImage: String
+    private let duration: TimeInterval
+    private let onConfirm: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHolding = false
+    @State private var progress: CGFloat = 0
+    @State private var holdTask: Task<Void, Never>?
+
+    public init(
+        _ title: String,
+        systemImage: String = "checkmark.circle.fill",
+        duration: TimeInterval = 0.85,
+        onConfirm: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.duration = max(0.25, duration)
+        self.onConfirm = onConfirm
+    }
+
+    public var body: some View {
+        ZStack(alignment: .leading) {
+            Capsule()
+                .fill(CadenceColors.chip)
+
+            GeometryReader { geo in
+                Capsule()
+                    .fill(CadenceColors.volt)
+                    .frame(width: geo.size.width * progress)
+            }
+            .clipShape(Capsule())
+
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .bold))
+                Text(title)
+                    .cadenceFont(.sectionHeading)
+            }
+            .foregroundStyle(progress > 0.5 ? CadenceColors.hex("#4D5200") : CadenceColors.ink)
+            .frame(maxWidth: .infinity, minHeight: CadenceGeometry.minTouchTarget)
+        }
+        .frame(height: CadenceGeometry.minTouchTarget)
+        .overlay(
+            Capsule()
+                .strokeBorder(CadenceColors.hex("#A3B300").opacity(isHolding ? 1 : 0.35), lineWidth: 2)
+        )
+        .scaleEffect(isHolding && !reduceMotion ? 0.98 : 1.0)
+        .contentShape(Capsule())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard !isHolding else { return }
+                    startHold()
+                }
+                .onEnded { _ in
+                    cancelHold()
+                }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            Task { @MainActor in
+                CadenceHaptics.success()
+            }
+            onConfirm()
+        }
+    }
+
+    private func startHold() {
+        isHolding = true
+        Task { @MainActor in
+            CadenceHaptics.impact(.light)
+        }
+        withAnimation(.linear(duration: duration)) {
+            progress = 1.0
+        }
+        holdTask?.cancel()
+        let waitNanoseconds = UInt64(duration * 1_000_000_000)
+        holdTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: waitNanoseconds)
+            guard !Task.isCancelled, isHolding else { return }
+            CadenceHaptics.success()
+            onConfirm()
+            resetHold()
+        }
+    }
+
+    private func cancelHold() {
+        holdTask?.cancel()
+        holdTask = nil
+        resetHold()
+    }
+
+    private func resetHold() {
+        isHolding = false
+        withAnimation(CadenceMotion.snappySpring) {
+            progress = 0
+        }
+    }
+}
+
+// MARK: - Copy Morph Button
+
+public struct CopyMorphButton: View {
+    private let title: String
+    private let copiedTitle: String
+    private let textToCopy: String
+
+    @State private var copied = false
+
+    public init(
+        title: String = "Copy",
+        copiedTitle: String = "Copied",
+        textToCopy: String
+    ) {
+        self.title = title
+        self.copiedTitle = copiedTitle
+        self.textToCopy = textToCopy
+    }
+
+    public var body: some View {
+        Button {
+            copyToPasteboard(textToCopy)
+            Task { @MainActor in
+                CadenceHaptics.success()
+            }
+            copied = true
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
+                copied = false
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 13, weight: .bold))
+                    .contentTransition(.symbolEffect(.replace))
+                Text(copied ? copiedTitle : title)
+                    .cadenceFont(.chip)
+            }
+            .foregroundStyle(copied ? CadenceColors.hex("#047857") : CadenceColors.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: CadenceGeometry.minTouchTarget)
+            .background(copied ? CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).surface : CadenceColors.chip)
+            .clipShape(Capsule())
+        }
+        .buttonStyle(CadencePressScaleButtonStyle())
+        .cadenceAnimation(CadenceMotion.checkPopSpring, value: copied)
+    }
+
+    private func copyToPasteboard(_ string: String) {
+        #if canImport(UIKit)
+        UIPasteboard.general.string = string
+        #elseif canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(string, forType: .string)
+        #endif
+    }
+}
+
+// MARK: - Collapsible Container
+
+public struct CadenceCollapsible<Content: View>: View {
+    private let isOpen: Bool
+    private let content: Content
+
+    public init(isOpen: Bool, @ViewBuilder content: () -> Content) {
+        self.isOpen = isOpen
+        self.content = content()
+    }
+
+    public var body: some View {
+        Group {
+            if isOpen {
+                content
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .cadenceAnimation(CadenceMotion.standardSpring, value: isOpen)
+    }
+}
