@@ -1,0 +1,45 @@
+name: Cadence
+options:
+  bundleIdPrefix: cc.ridecadence
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "16.0"
+packages:
+  CadenceCore:
+    path: Packages/CadenceCore
+  CadenceServices:
+    path: Packages/CadenceServices
+  CadenceMap:
+    path: Packages/CadenceMap
+  CadenceDesignSystem:
+    path: Packages/CadenceDesignSystem
+targets:
+  CadenceApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: Targets/CadenceApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.ridecadence.app
+        PRODUCT_NAME: Cadence
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_FILE: Targets/CadenceApp/Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - package: CadenceCore
+      - package: CadenceServices
+      - package: CadenceMap
+      - package: CadenceDesignSystem
+schemes:
+  CadenceApp:
+    build:
+      targets:
+        CadenceApp: all
+    run:
+      config: Debug

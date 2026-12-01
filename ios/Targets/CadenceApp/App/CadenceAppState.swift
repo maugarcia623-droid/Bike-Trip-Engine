@@ -1,0 +1,349 @@
+import Foundation
+import SwiftUI
+import Observation
+import CadenceCore
+import CadenceServices
+import CadenceDesignSystem
+
+@Observable
+@MainActor
+public final class CadenceAppState {
+    // MARK: - Services
+    public let store: CadenceStore?
+    public let authService: AuthService
+    public let weatherService: WeatherService
+    public let routeWeatherService: RouteWeatherService
+    public let overpassService: OverpassCorridorService
+    public let osmSurfaceService: OsmSurfaceService
+    public let routeImportService: RouteImportService
+    public let planShareService: PlanShareService
+
+    // MARK: - Observable App State
+    public var trips: [TripProfile] = []
+    public var activeTripId: String?
+    public var riderSpecs: RiderBikeSpecs = .defaultSpecs
+    public var userProfile: UserProfileDTO = UserProfileDTO()
+
+    public var lang: CadenceLang {
+        didSet {
+            UserDefaults.standard.set(lang.rawValue, forKey: "cadence.lang")
+        }
+    }
+
+    public var appearanceMode: CadenceAppearanceMode {
+        didSet {
+            UserDefaults.standard.set(appearanceMode.rawValue, forKey: "cadence.appearanceMode")
+        }
+    }
+
+    public var hasCompletedOnboarding: Bool {
+        didSet {
+            UserDefaults.standard.set(hasCompletedOnboarding, forKey: "cadence.onboardingCompleted")
+        }
+    }
+
+    public var weeklyForecast: WeeklyForecast?
+    public var syncStatus: SyncBadgeState = .local
+    public var authState: AuthState = .signedOut
+    public var isImporting: Bool = false
+    public var importError: String?
+
+    public var navigationPath: [AppDestination] = []
+    public var activeSheet: ActiveSheet?
+
+    private var didBootstrap = false
+
+    public init() {
+        let resolvedStore = try? CadenceModelContainer.makeStore(allowUnentitledFallback: true)
+        self.store = resolvedStore
+
+        let config = SupabaseConfiguration()
+        self.authService = AuthService(configuration: config)
+        self.weatherService = WeatherService(store: resolvedStore)
+        self.routeWeatherService = RouteWeatherService(store: resolvedStore)
+        self.overpassService = OverpassCorridorService(store: resolvedStore)
+        self.osmSurfaceService = OsmSurfaceService(store: resolvedStore)
+        self.routeImportService = RouteImportService(configuration: config)
+        self.planShareService = PlanShareService(configuration: config)
+
+        let savedLangRaw = UserDefaults.standard.string(forKey: "cadence.lang")
+        self.lang = CadenceLang(rawValue: savedLangRaw ?? "en") ?? .en
+
+        let savedAppearance = UserDefaults.standard.string(forKey: "cadence.appearanceMode")
+        self.appearanceMode = CadenceAppearanceMode(rawValue: savedAppearance ?? "system") ?? .system
+
+        self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "cadence.onboardingCompleted")
+    }
+
+    public var preferredColorScheme: ColorScheme? {
+        switch appearanceMode {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    public var activeTrip: TripProfile? {
+        if let activeTripId, let found = trips.first(where: { $0.id == activeTripId }) {
+            return found
+        }
+        return trips.first
+    }
+
+    // MARK: - Bootstrap & Persistence
+
+    public func bootstrap() async {
+        guard !didBootstrap else { return }
+        didBootstrap = true
+
+        if let store {
+            do {
+                var loadedTrips = try await store.fetchActiveTrips()
+                if loadedTrips.isEmpty {
+                    for sample in SampleTrips.defaultTrips {
+                        try await store.upsertTrip(sample, markNeedsSync: false)
+                    }
+                    loadedTrips = try await store.fetchActiveTrips()
+                }
+                self.trips = loadedTrips
+                self.activeTripId = loadedTrips.first?.id
+
+                let profileRecord = try await store.fetchRiderProfile()
+                self.riderSpecs = try await store.fetchEffectiveRiderSpecs()
+                self.userProfile = profileRecord.profile
+                if profileRecord.profile.completedAt != nil {
+                    self.hasCompletedOnboarding = true
+                }
+            } catch {
+                self.trips = SampleTrips.defaultTrips
+                self.activeTripId = self.trips.first?.id
+            }
+        } else {
+            self.trips = SampleTrips.defaultTrips
+            self.activeTripId = self.trips.first?.id
+        }
+
+        await refreshHomeForecast()
+        await authService.start()
+        self.authState = await authService.currentSession() != nil ? .signedIn(await authService.currentSession()!) : .signedOut
+        if case .signedIn = authState {
+            syncStatus = .synced
+        }
+    }
+
+    public func refreshHomeForecast() async {
+        let anchor = activeTrip?.route.coordinates?.first ?? LatLon(48.8566, 2.3522)
+        if let forecast = try? await weatherService.fetchWeeklyWeather(lat: anchor.lat, lon: anchor.lon) {
+            self.weeklyForecast = forecast
+        }
+    }
+
+    public func saveTrip(_ trip: TripProfile) async {
+        var updated = trip
+        updated.updatedAt = ISO8601DateFormatter().string(from: Date())
+        if let idx = trips.firstIndex(where: { $0.id == updated.id }) {
+            trips[idx] = updated
+        } else {
+            trips.insert(updated, at: 0)
+        }
+        activeTripId = updated.id
+        if let store {
+            try? await store.upsertTrip(updated)
+        }
+    }
+
+    public func deleteTrip(_ tripId: String) async {
+        trips.removeAll { $0.id == tripId }
+        if activeTripId == tripId {
+            activeTripId = trips.first?.id
+        }
+        if let store {
+            try? await store.softDeleteTrip(clientId: tripId)
+        }
+    }
+
+    public func saveRiderSpecs(_ specs: RiderBikeSpecs, profile: UserProfileDTO) async {
+        self.riderSpecs = specs
+        self.userProfile = profile
+        if let store {
+            for (idx, bike) in specs.bikes.enumerated() {
+                try? await store.upsertBike(bike, sortOrder: idx)
+            }
+            try? await store.saveRiderProfile(
+                specs: specs,
+                userProfile: profile,
+                activeTripClientId: activeTripId,
+                activeBikeClientId: specs.activeBikeId,
+                hasCompletedOnboarding: hasCompletedOnboarding
+            )
+        }
+    }
+
+    // MARK: - Route Imports & Natural Language Creation
+
+    public func importRouteFromURL(_ rawURL: String) async -> TripProfile? {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        isImporting = true
+        importError = nil
+        defer { isImporting = false }
+
+        let outcome = await routeImportService.importRoute(from: trimmed)
+        guard outcome.ok, let parsed = outcome.parsed, !parsed.coordinates.isEmpty else {
+            importError = (lang == .fr ? outcome.guidanceFr : outcome.guidanceEn)
+                ?? (lang == .fr ? "Impossible d'importer ce lien." : "Could not import this route link.")
+            return nil
+        }
+        let trip = buildTrip(
+            name: parsed.trackName ?? "Imported Route",
+            tag: parsed.distanceKm >= 80 ? "gravel" : "road",
+            distanceKm: parsed.distanceKm,
+            elevationGainM: Double(parsed.elevationGainM),
+            coordinates: parsed.coordinates,
+            elevationProfile: parsed.elevationProfile,
+            gpxFileName: outcome.fileName
+        )
+        await saveTrip(trip)
+        return trip
+    }
+
+    public func importRouteFromFileURL(_ fileURL: URL) async -> TripProfile? {
+        isImporting = true
+        importError = nil
+        defer { isImporting = false }
+
+        let scoped = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { fileURL.stopAccessingSecurityScopedResource() }
+        }
+
+        do {
+            let ext = fileURL.pathExtension.lowercased()
+            let parsed: GpxParseResult?
+            if ext == "fit" {
+                let data = try Data(contentsOf: fileURL)
+                parsed = RouteFileParserEngine.parseFitFileData(data, fileName: fileURL.lastPathComponent)
+            } else if ext == "tcx" {
+                let text = try String(contentsOf: fileURL, encoding: .utf8)
+                parsed = TcxRouteParser.parseTcxContent(text, fileName: fileURL.lastPathComponent)
+            } else {
+                let text = try String(contentsOf: fileURL, encoding: .utf8)
+                parsed = GpxParserEngine.parseGpxFileContent(text, fileNameHint: fileURL.lastPathComponent)
+            }
+
+            guard let parsed, !parsed.coordinates.isEmpty else {
+                importError = lang == .fr
+                    ? "Impossible de lire ce fichier d'itinéraire."
+                    : "Could not read a valid route from that file."
+                return nil
+            }
+
+            let title = parsed.trackName?.isEmpty == false
+                ? parsed.trackName!
+                : fileURL.deletingPathExtension().lastPathComponent
+            let trip = buildTrip(
+                name: title,
+                tag: parsed.distanceKm >= 80 ? "gravel" : "road",
+                distanceKm: parsed.distanceKm,
+                elevationGainM: Double(parsed.elevationGainM),
+                coordinates: parsed.coordinates,
+                elevationProfile: parsed.elevationProfile,
+                gpxFileName: fileURL.lastPathComponent
+            )
+            await saveTrip(trip)
+            return trip
+        } catch {
+            importError = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func createTripFromNaturalLanguage(_ prompt: String) async -> TripProfile? {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let parsed = NlpRideParser.parseTripDescription(trimmed, lang: lang)
+        let patch = parsed.parsedValues
+
+        let coords = patch.route.coordinates ?? SampleTrips.gravelLoop.route.coordinates ?? []
+        let dist = max(5.0, patch.route.distanceKm)
+        let trip = TripProfile(
+            departureDate: patch.departureDate ?? ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate]),
+            departureTime: patch.departureTime ?? "08:00",
+            id: "trip-\(UUID().uuidString.prefix(8).lowercased())",
+            name: patch.name ?? trimmed.prefix(40).description,
+            tag: patch.tag ?? "road",
+            physics: patch.physics,
+            route: RouteParams(
+                elevationGainM: patch.route.elevationGainM ?? (dist * 8.0),
+                origin: patch.route.origin,
+                destination: patch.route.destination,
+                distanceKm: dist,
+                targetSpeedKmH: patch.route.targetSpeedKmH,
+                coordinates: coords,
+                routeMode: "corridor",
+                elevationProfile: patch.route.elevationProfile
+            ),
+            office: patch.office,
+            weather: patch.weather
+        )
+        await saveTrip(trip)
+        return trip
+    }
+
+    public func handleIncomingURL(_ url: URL) {
+        if url.pathComponents.contains("p") {
+            Task {
+                if let decoded = await planShareService.resolveAndDecodeSharedPlan(
+                    from: url,
+                    lang: lang,
+                    receiverSpecs: riderSpecs
+                ) {
+                    var imported = decoded.trip
+                    imported.id = "shared-\(UUID().uuidString.prefix(6).lowercased())"
+                    await saveTrip(imported)
+                    navigationPath.append(.ridePlan(tripId: imported.id))
+                }
+            }
+        }
+    }
+
+    private func buildTrip(
+        name: String,
+        tag: String,
+        distanceKm: Double,
+        elevationGainM: Double,
+        coordinates: [LatLon],
+        elevationProfile: [ElevationProfilePoint],
+        origin: String? = nil,
+        destination: String? = nil,
+        gpxFileName: String? = nil
+    ) -> TripProfile {
+        let activeBike = BikeSpecsCatalog.getActiveBike(riderSpecs)
+        return TripProfile(
+            departureDate: ISO8601DateFormatter.string(from: Date().addingTimeInterval(86400), timeZone: .current, formatOptions: [.withFullDate]),
+            departureTime: "08:00",
+            id: "trip-\(UUID().uuidString.prefix(8).lowercased())",
+            name: name,
+            tag: tag,
+            physics: PhysicsParams(
+                riderWeightKg: riderSpecs.riderWeightKg,
+                bikeWeightKg: activeBike.weightKg,
+                cda: activeBike.cda,
+                crr: activeBike.crr
+            ),
+            route: RouteParams(
+                elevationGainM: elevationGainM,
+                origin: origin,
+                destination: destination,
+                distanceKm: max(1.0, distanceKm),
+                targetSpeedKmH: 25.0,
+                coordinates: coordinates,
+                routeMode: gpxFileName != nil ? "gpx" : "corridor",
+                originCoords: coordinates.first,
+                destCoords: coordinates.last,
+                gpxFileName: gpxFileName,
+                elevationProfile: elevationProfile
+            )
+        )
+    }
+}
