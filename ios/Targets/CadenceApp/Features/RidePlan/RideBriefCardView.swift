@@ -27,7 +27,7 @@ public struct RideBriefCardView: View {
 
         ConcentricCard(padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
-                // Header: Circular Lavender Badge + Ride Brief + Subtitle + Collapse Chevron (Exact Image 5!)
+                // Header: Keyline Newspaper Badge + Ride Brief + Subtitle + Collapse Chevron
                 Button {
                     Task { @MainActor in CadenceHaptics.selection() }
                     withAnimation(CadenceMotion.snappySpring) {
@@ -35,7 +35,7 @@ public struct RideBriefCardView: View {
                     }
                 } label: {
                     HStack(spacing: 12) {
-                        CadenceIconBadge(theme: .purple, systemImage: "doc.text.fill", size: .md)
+                        CadenceIconBadge(theme: .purple, icon: .newspaper, size: .md)
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(isFr ? "Résumé de sortie" : "Ride brief")
@@ -48,8 +48,7 @@ public struct RideBriefCardView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 12, weight: .semibold))
+                        CadenceKeylineIcon(isExpanded ? .chevronUp : .chevronDown, size: 15)
                             .foregroundStyle(CadenceColors.inkSecondary)
                             .frame(width: 34, height: 34)
                             .background(CadenceColors.pod)
@@ -59,7 +58,7 @@ public struct RideBriefCardView: View {
                 .buttonStyle(.plain)
 
                 if isExpanded {
-                    // Editorial Headline + Plain Narrative + Crisp Bold Companion Note (No Cluttered Box!)
+                    // Editorial Headline (Rounded) + Narrative Summary (Sharp) + Companion Note (Sharp)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(brief.headline)
                             .font(CadenceFonts.font(size: 21, weight: .bold, voice: .rounded, relativeTo: .title3))
@@ -81,7 +80,7 @@ public struct RideBriefCardView: View {
                         }
                     }
 
-                    // Readiness Gauge + Inline Verdict + Volt CTA + "Why this score" (Directly on White Card!)
+                    // Readiness Gauge + Inline Verdict + Volt CTA (fixed #111111 ink!) + "Why this score"
                     HStack(alignment: .center, spacing: 16) {
                         ReadinessGaugeView(
                             score: readiness.score,
@@ -91,20 +90,20 @@ public struct RideBriefCardView: View {
                         )
 
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(isFr ? "Indice de préparation" : "Ride readiness")
+                            Text(isFr ? "Prêt à partir" : "Ride readiness")
                                 .font(CadenceFonts.font(size: 12, weight: .medium, voice: .sharp, relativeTo: .caption))
                                 .foregroundStyle(CadenceColors.inkMuted)
 
                             Text(readiness.label)
-                                .font(CadenceFonts.font(size: 17.5, weight: .bold, voice: .rounded, relativeTo: .headline))
+                                .font(CadenceFonts.font(size: 18, weight: .bold, voice: .rounded, relativeTo: .headline))
                                 .foregroundStyle(CadenceColors.ink)
 
                             if let lift = readiness.topLift {
                                 (Text("\(lift.tip) ")
-                                    .font(CadenceFonts.font(size: 12.5, weight: .regular, voice: .sharp, relativeTo: .caption))
+                                    .font(CadenceFonts.font(size: 12.5, weight: .medium, voice: .sharp, relativeTo: .caption))
                                     .foregroundStyle(CadenceColors.inkSecondary)
                                  + Text("+\(lift.gain)")
-                                    .font(CadenceFonts.font(size: 12.5, weight: .bold, voice: .rounded, relativeTo: .caption))
+                                    .font(CadenceFonts.font(size: 12.5, weight: .bold, voice: .rounded, relativeTo: .caption, tabular: true))
                                     .foregroundStyle(CadenceColors.ink))
                                     .fixedSize(horizontal: false, vertical: true)
 
@@ -114,17 +113,16 @@ public struct RideBriefCardView: View {
                                 } label: {
                                     HStack(spacing: 5) {
                                         Text(lift.ctaLabel)
-                                            .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                                        Image(systemName: "arrow.right")
-                                            .font(.system(size: 11, weight: .bold))
+                                            .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                                        CadenceKeylineIcon(.arrowRight, size: 13)
                                     }
-                                    .foregroundStyle(yellowVest.primary)
-                                    .padding(.horizontal, 14)
+                                    .foregroundStyle(CadenceColors.hex("#111111"))
+                                    .padding(.horizontal, 13)
                                     .padding(.vertical, 8)
                                     .background(CadenceColors.volt)
                                     .clipShape(Capsule())
                                     .overlay(
-                                        Capsule().strokeBorder(yellowVest.selectedRing, lineWidth: 1.5)
+                                        Capsule().strokeBorder(yellowVest.selectedRing.opacity(0.75), lineWidth: 1)
                                     )
                                 }
                                 .buttonStyle(CadencePressScaleButtonStyle())
@@ -138,13 +136,12 @@ public struct RideBriefCardView: View {
                                 }
                             } label: {
                                 HStack(spacing: 5) {
-                                    Text(isFr ? "Pourquoi ce score" : "Why this score")
+                                    Text(isFr ? "Détail du score" : "Why this score")
                                         .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                                        .foregroundStyle(CadenceColors.ink)
-                                    Image(systemName: showWhyThisScore ? "chevron.up" : "chevron.down")
-                                        .font(.system(size: 9.5, weight: .bold))
                                         .foregroundStyle(CadenceColors.inkSecondary)
-                                        .frame(width: 18, height: 18)
+                                    CadenceKeylineIcon(showWhyThisScore ? .chevronUp : .chevronDown, size: 13)
+                                        .foregroundStyle(CadenceColors.inkSecondary)
+                                        .frame(width: 20, height: 20)
                                         .background(CadenceColors.pod)
                                         .clipShape(Circle())
                                 }
@@ -156,11 +153,11 @@ public struct RideBriefCardView: View {
                     }
                     .padding(.vertical, 4)
 
-                    // Horizontal Scrollable Factor Breakdown Cards (Exact Image 5!)
+                    // Horizontal Scrollable Factor Breakdown Cards (No clipping, exact web layout)
                     CadenceCollapsible(isOpen: showWhyThisScore) {
                         VStack(alignment: .leading, spacing: 10) {
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 10) {
+                                HStack(alignment: .top, spacing: 10) {
                                     ForEach(readiness.factors.filter(\.applicable), id: \.id) { factor in
                                         factorBreakdownCard(factor)
                                     }
@@ -178,7 +175,7 @@ public struct RideBriefCardView: View {
                         }
                     }
 
-                    // 3 Clean Priority Rows Directly on White Card with Right-Aligned Pill Buttons (Exact Image 5!)
+                    // 3 Clean Priority Rows Directly on White Card with Right-Aligned Pill Buttons
                     if !brief.priorities.isEmpty {
                         VStack(spacing: 12) {
                             ForEach(brief.priorities) { item in
@@ -186,7 +183,7 @@ public struct RideBriefCardView: View {
                                 HStack(alignment: .center, spacing: 12) {
                                     CadenceIconBadge(
                                         theme: LayeredTokenTheme(item.theme),
-                                        systemImage: priorityIconName(item.iconKey),
+                                        icon: priorityIconName(item.iconKey),
                                         size: .md
                                     )
 
@@ -209,8 +206,7 @@ public struct RideBriefCardView: View {
                                         HStack(spacing: 4) {
                                             Text(target.label)
                                                 .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
-                                            Image(systemName: "arrow.up.right")
-                                                .font(.system(size: 10.5, weight: .semibold))
+                                            CadenceKeylineIcon(.arrowUpRight, size: 12)
                                         }
                                         .foregroundStyle(CadenceColors.inkSecondary)
                                         .padding(.horizontal, 11)
@@ -228,7 +224,7 @@ public struct RideBriefCardView: View {
                     LaneDivider()
                         .padding(.vertical, 2)
 
-                    // Dual Footer Pills: Trip Setup + Share with Partner (Exact Image 5!)
+                    // Dual Footer Pills: Trip Setup + Share with Partner
                     HStack(spacing: 10) {
                         Button {
                             Task { @MainActor in CadenceHaptics.selection() }
@@ -236,8 +232,7 @@ public struct RideBriefCardView: View {
                             appState.activeSheet = .tripSetup
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "slider.horizontal.3")
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                CadenceKeylineIcon(.slidersHorizontal, size: 14)
                                 Text(isFr ? "Configurer" : "Trip setup")
                                     .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
                             }
@@ -255,8 +250,7 @@ public struct RideBriefCardView: View {
                             Task { _ = await viewModel.createPartnerShareLink() }
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "link")
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                CadenceKeylineIcon(.link2, size: 14)
                                 Text(isFr ? "Partager" : "Share with partner")
                                     .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
                             }
@@ -275,21 +269,23 @@ public struct RideBriefCardView: View {
         }
     }
 
-    // MARK: - Horizontal Factor Breakdown Card (Matches Image 5)
+    // MARK: - Horizontal Factor Breakdown Card (Unclipped `100`, unclipped `Adjust window →`)
 
     private func factorBreakdownCard(_ factor: ReadinessFactor) -> some View {
         let lost = Int(factor.pointsLost.rounded())
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        let canAct = factor.applicable && factor.action != nil && factor.ctaLabel != nil && lost >= 1
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(factor.label)
-                    .font(CadenceFonts.font(size: 13, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                    .foregroundStyle(CadenceColors.ink)
+                    .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                    .foregroundStyle(CadenceColors.inkSecondary)
                     .lineLimit(1)
-                Spacer()
+                Spacer(minLength: 4)
                 Text("\(factor.score)")
-                    .font(CadenceFonts.font(size: 14, weight: .bold, voice: .rounded, relativeTo: .subheadline))
-                    .monospacedDigit()
+                    .font(CadenceFonts.font(size: 14, weight: .bold, voice: .rounded, relativeTo: .subheadline, tabular: true))
                     .foregroundStyle(CadenceColors.ink)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
             }
 
             GeometryReader { geo in
@@ -304,44 +300,46 @@ public struct RideBriefCardView: View {
 
             HStack(alignment: .top, spacing: 6) {
                 Text(factor.note)
-                    .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
-                    .foregroundStyle(CadenceColors.inkSecondary)
+                    .font(CadenceFonts.font(size: 11, weight: .medium, voice: .sharp, relativeTo: .caption2))
+                    .foregroundStyle(CadenceColors.inkMuted)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 2)
-                if lost > 0 {
-                    Text("-\(lost)")
-                        .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption2))
-                        .monospacedDigit()
-                        .foregroundStyle(CadenceColors.inkSecondary)
+                if lost >= 1 {
+                    Text("−\(lost)")
+                        .font(CadenceFonts.font(size: 11, weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
+                        .foregroundStyle(CadenceColors.inkMuted)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
 
-            Button {
-                Task { @MainActor in CadenceHaptics.selection() }
-                triggerReadinessAction(factor.action ?? factor.id)
-            } label: {
-                HStack {
-                    Text(factor.ctaLabel ?? fallbackCtaLabel(for: factor.id))
-                        .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption2))
-                        .foregroundStyle(CadenceColors.ink)
-                        .lineLimit(1)
-                    Spacer()
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(CadenceColors.inkSecondary)
+            if canAct {
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    triggerReadinessAction(factor.action ?? factor.id)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(factor.ctaLabel ?? fallbackCtaLabel(for: factor.id))
+                            .font(CadenceFonts.font(size: 11, weight: .bold, voice: .rounded, relativeTo: .caption2))
+                            .foregroundStyle(CadenceColors.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        CadenceKeylineIcon(.arrowRight, size: 12)
+                            .foregroundStyle(CadenceColors.inkMuted)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(CadenceColors.card)
+                    .clipShape(Capsule())
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(CadenceColors.card)
-                .clipShape(Capsule())
+                .buttonStyle(CadencePressScaleButtonStyle())
             }
-            .buttonStyle(CadencePressScaleButtonStyle())
         }
         .padding(12)
-        .frame(width: 176, height: 142, alignment: .topLeading)
+        .frame(width: 174)
+        .frame(minHeight: 132, alignment: .topLeading)
         .background(CadenceColors.pod)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
@@ -381,15 +379,15 @@ public struct RideBriefCardView: View {
         return CadenceColors.beaconRed
     }
 
-    private func priorityIconName(_ icon: RideBriefPriorityIconKey) -> String {
+    private func priorityIconName(_ icon: RideBriefPriorityIconKey) -> CadenceIconName {
         switch icon {
-        case .lights: return "moon.fill"
-        case .blocker: return "exclamationmark.triangle.fill"
-        case .tyre: return "gauge.with.dots.needle.33percent"
-        case .wind: return "wind"
-        case .rain: return "cloud.rain.fill"
-        case .sun: return "sun.max.fill"
-        case .fuel: return "fork.knife"
+        case .lights: return .moon
+        case .blocker: return .triangleAlert
+        case .tyre: return .gauge
+        case .wind: return .wind
+        case .rain: return .cloudRain
+        case .sun: return .sun
+        case .fuel: return .utensils
         }
     }
 

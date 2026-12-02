@@ -95,7 +95,7 @@ public struct HeroMapCardView: View {
                         let label = viewModel.trip.route.pacingMode == "effort"
                             ? (isFr ? "Allure à l'effort" : "Steady effort pacing")
                             : (isFr ? "Allure Gran Fondo" : "Gran Fondo pacing")
-                        CadenceBadge(label, theme: .emerald, systemImage: "figure.outdoor.cycle", size: .md)
+                        CadenceBadge(label, theme: .emerald, icon: .bikeFast, size: .md)
                     }
                     .buttonStyle(CadencePressScaleButtonStyle())
 
@@ -105,7 +105,7 @@ public struct HeroMapCardView: View {
                             ? "Arrivée : \(viewModel.trip.route.destination ?? viewModel.trip.name) à \(timeline.gateArrivalTime)"
                             : "Finish: \(viewModel.trip.route.destination ?? viewModel.trip.name) at \(timeline.gateArrivalTime)",
                         theme: .rose,
-                        systemImage: "mappin.and.ellipse",
+                        icon: .mapPin,
                         size: .md
                     )
 
@@ -115,15 +115,12 @@ public struct HeroMapCardView: View {
                             showCargoPopover = true
                         } label: {
                             HStack(spacing: 5) {
-                                Image(systemName: "backpack.fill")
-                                    .font(.system(size: 11, weight: .semibold))
+                                CadenceKeylineIcon(.luggage, size: 13)
                                     .foregroundStyle(CadenceColors.inkSecondary)
                                 Text(String(format: "%.1f kg", cargoKg))
-                                    .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                                    .monospacedDigit()
+                                    .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption, tabular: true))
                                     .foregroundStyle(CadenceColors.ink)
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 9.5, weight: .semibold))
+                                CadenceKeylineIcon(.chevronDown, size: 12)
                                     .foregroundStyle(CadenceColors.inkMuted)
                             }
                             .padding(.horizontal, 11)
@@ -220,7 +217,7 @@ public struct HeroMapCardView: View {
                     // 1. Route Distance
                     bentoKpiPod(
                         label: isFr ? "Distance" : "Route distance",
-                        icon: "map.fill",
+                        icon: .map,
                         iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.rose).primary,
                         value: String(format: "%.1f", viewModel.trip.route.distanceKm),
                         unit: "km",
@@ -237,7 +234,7 @@ public struct HeroMapCardView: View {
                             : String(format: "%.1f km/h · %@", physics.effectiveSpeedKmH, isFr ? "Allure" : "Pace")
                         bentoKpiPod(
                             label: isFr ? "En selle" : "Saddle time",
-                            icon: "timer",
+                            icon: .timer,
                             iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).primary,
                             value: formatHoursMinutes(physics.movingTimeSeconds),
                             unit: nil,
@@ -254,7 +251,7 @@ public struct HeroMapCardView: View {
                     // 3. Energy Burn / Fuel
                     bentoKpiPod(
                         label: isFr ? "Énergie" : "Energy burn",
-                        icon: "flame.fill",
+                        icon: .flame,
                         iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.orange).primary,
                         value: formatNumber(Int(physics.totalKcalBurn.rounded())),
                         unit: "kcal",
@@ -276,8 +273,7 @@ public struct HeroMapCardView: View {
                                         .foregroundStyle(CadenceColors.inkMuted)
                                         .lineLimit(1)
                                     Spacer(minLength: 2)
-                                    Image(systemName: "mountain.2.fill")
-                                        .font(.system(size: 12, weight: .semibold))
+                                    CadenceKeylineIcon(.mountains, size: 13)
                                         .foregroundStyle(CadenceChipTokens.tokens(for: LayeredTokenTheme.amber).primary)
                                 }
 
@@ -407,16 +403,16 @@ public struct HeroMapCardView: View {
 
     private var floatingHeroToolbar: some View {
         HStack(spacing: 4) {
-            toolbarIconButton(systemImage: "arrow.left.arrow.right", label: isFr ? "Inverser la boucle" : "Flip loop") {
+            toolbarIconButton(icon: .arrowRightLeft, label: isFr ? "Inverser la boucle" : "Flip loop") {
                 viewModel.flipLoopDirection()
             }
 
-            toolbarIconButton(systemImage: "bicycle", label: isFr ? "Mon vélo" : "Your bike") {
+            toolbarIconButton(icon: .bike, label: isFr ? "Mon vélo" : "Your bike") {
                 appState.activeSheet = .garage
             }
 
             toolbarIconButton(
-                systemImage: viewModel.showAllMapPOIs ? "mappin.and.ellipse" : "mappin",
+                icon: .mapPin,
                 label: isFr ? "Afficher les arrêts" : "Toggle stops",
                 isHighlighted: viewModel.showAllMapPOIs
             ) {
@@ -424,7 +420,7 @@ public struct HeroMapCardView: View {
             }
 
             toolbarIconButton(
-                systemImage: viewModel.showElevationStrip ? "chart.line.uptrend.xyaxis" : "play",
+                icon: .play,
                 label: isFr ? "Profil d'altitude" : "Elevation profile",
                 isHighlighted: viewModel.showElevationStrip
             ) {
@@ -434,19 +430,19 @@ public struct HeroMapCardView: View {
             }
 
             toolbarIconButton(
-                systemImage: viewModel.offlineResult != nil ? "checkmark.icloud.fill" : "icloud.and.arrow.down",
+                icon: viewModel.offlineResult != nil ? .cloudCheck : .cloudDownload,
                 label: isFr ? "Pack hors ligne" : "Offline map",
                 tint: viewModel.offlineResult != nil ? CadenceColors.beaconGreen : nil
             ) {
                 Task { await viewModel.downloadOfflinePack() }
             }
 
-            toolbarIconButton(systemImage: "square.and.arrow.up", label: isFr ? "Partager" : "Share") {
+            toolbarIconButton(icon: .shareNetwork, label: isFr ? "Partager" : "Share") {
                 viewModel.showPartnerSync.toggle()
                 Task { _ = await viewModel.createPartnerShareLink() }
             }
 
-            toolbarIconButton(systemImage: "arrow.up.left.and.arrow.down.right", label: isFr ? "Plein écran" : "Fullscreen") {
+            toolbarIconButton(icon: .maximize2, label: isFr ? "Plein écran" : "Fullscreen") {
                 showFullscreenMap = true
             }
         }
@@ -459,7 +455,7 @@ public struct HeroMapCardView: View {
     }
 
     private func toolbarIconButton(
-        systemImage: String,
+        icon: CadenceIconName,
         label: String,
         isHighlighted: Bool = false,
         tint: Color? = nil,
@@ -470,8 +466,7 @@ public struct HeroMapCardView: View {
             Task { @MainActor in CadenceHaptics.selection() }
             action()
         } label: {
-            Image(systemName: systemImage)
-                .font(.system(size: 13.5, weight: .semibold))
+            CadenceKeylineIcon(icon, size: 15)
                 .foregroundStyle(tint ?? (isHighlighted ? yellowVest.primary : CadenceColors.ink))
                 .frame(width: 36, height: 36)
                 .background(isHighlighted ? yellowVest.surface : .clear)
@@ -485,7 +480,7 @@ public struct HeroMapCardView: View {
 
     private func bentoKpiPod(
         label: String,
-        icon: String,
+        icon: CadenceIconName,
         iconColor: Color,
         value: String,
         unit: String?,
@@ -500,8 +495,7 @@ public struct HeroMapCardView: View {
                         .foregroundStyle(CadenceColors.inkMuted)
                         .lineLimit(1)
                     Spacer(minLength: 2)
-                    Image(systemName: icon)
-                        .font(.system(size: 12, weight: .semibold))
+                    CadenceKeylineIcon(icon, size: 13)
                         .foregroundStyle(iconColor)
                 }
 

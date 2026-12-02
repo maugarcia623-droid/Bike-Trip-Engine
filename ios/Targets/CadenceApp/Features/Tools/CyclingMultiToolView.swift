@@ -2,9 +2,10 @@ import SwiftUI
 import CadenceCore
 import CadenceDesignSystem
 
-/// Full 7-calculator interactive Cycling Multi-Tool matching `src/components/tools/FreeWebToolsView.tsx`.
+/// Full 7-calculator interactive Cycling Multi-Tool traced 1:1 from `src/components/tools/FreeWebToolsView.tsx`.
 public struct CyclingMultiToolView: View {
     @Environment(CadenceAppState.self) private var appState
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: MultiToolTab?
 
     // Tyre Pressure Calculator State
@@ -17,7 +18,7 @@ public struct CyclingMultiToolView: View {
     @State private var windDistanceKm: Double = 60
     @State private var windTargetSpeed: Double = 24
     @State private var windSpeedKmH: Double = 18
-    @State private var windAngleDeg: Double = 0 // 0 = headwind, 90 = cross, 180 = tailwind
+    @State private var windAngleDeg: Double = 0
 
     // Fuel Calculator State
     @State private var fuelHours: Double = 3.0
@@ -46,36 +47,23 @@ public struct CyclingMultiToolView: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // Horizontal Tool Switcher Bar
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        CadenceChip(isFr ? "Tous" : "All tools", theme: .greyscale, isSelected: selectedTab == nil) {
-                            selectedTab = nil
-                        }
-                        ForEach(MultiToolTab.allCases) { tab in
-                            CadenceChip(
-                                toolShortLabel(tab),
-                                theme: toolTheme(tab),
-                                systemImage: toolIcon(tab),
-                                isSelected: selectedTab == tab
-                            ) {
-                                selectedTab = tab
-                            }
-                        }
-                    }
-                }
-
+            VStack(alignment: .leading, spacing: 18) {
                 if let active = selectedTab {
+                    // Focused Tool View: horizontal switcher bar appears ONLY inside a focused tool
+                    focusedSwitcherBar(active: active)
+                    focusedQuestionHeader(active: active)
                     activeCalculatorView(active)
                 } else {
-                    hubQuestionGrid
+                    // Hub View (/tools): NO top chip bar — exact trace of FreeWebToolsView.tsx:238-340
+                    hubView
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 32)
         }
         .background(CadenceColors.canvas)
-        .navigationTitle(isFr ? "Boîte à outils vélo" : "Cycling Multi-Tool")
+        .navigationTitle(isFr ? "Multi-Tool vélo" : "Cycling Multi-Tool")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             let activeBike = BikeSpecsCatalog.getActiveBike(appState.riderSpecs)
@@ -84,78 +72,133 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // MARK: - 6-Card Question Hub + Top-Tube Sticker Strip
+    // MARK: - Hub View (Exact Trace of FreeWebToolsView.tsx:238-340)
 
-    private var hubQuestionGrid: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(isFr ? "De quoi as-tu besoin aujourd'hui ?" : "What do you need for today's ride?")
-                .font(CadenceFonts.font(size: 20, weight: .bold, voice: .rounded, relativeTo: .title3))
-                .tracking(-0.3)
-                .foregroundStyle(CadenceColors.ink)
+    private var hubView: some View {
+        let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
+        return VStack(alignment: .leading, spacing: 18) {
+            // Hero Header (Left-aligned on mobile, exact copy)
+            VStack(alignment: .leading, spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(colorScheme == .dark ? CadenceColors.card : CadenceColors.pod)
+                    CadenceKeylineIcon(.briefcase, size: 22)
+                        .foregroundStyle(CadenceColors.ink)
+                }
+                .frame(width: 48, height: 48)
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                Text(isFr ? "Une sortie en vue ?" : "Going somewhere?")
+                    .font(CadenceFonts.font(size: 30, weight: .bold, voice: .rounded, relativeTo: .largeTitle))
+                    .tracking(-0.6)
+                    .foregroundStyle(CadenceColors.ink)
+
+                Text(
+                    isFr
+                        ? "Essaie ce Multi-Tool pour préparer ta prochaine sortie vélo. Sans compte, 100 % privé, pensé pour toi."
+                        : "Try this Multi-Tool for your next bike ride so you can be fully prepared. No accounts, 100% private, bespoke to you."
+                )
+                .font(CadenceFonts.font(size: 13.5, weight: .regular, voice: .sharp, relativeTo: .subheadline))
+                .foregroundStyle(CadenceColors.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, 4)
+
+            // 6-Card 2-Column Question Grid
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 hubCard(
                     tab: .tyrePressure,
-                    question: isFr ? "Quelle pression de pneus ?" : "How tight should my tyres be?",
-                    caption: isFr ? "Poids, sac et terrain." : "Weight, bags, and terrain."
+                    question: isFr ? "Quelle pression de pneus pour aujourd’hui ?" : "How tight should my tyre pressure be today?",
+                    caption: isFr ? "Selon ton poids, tes bagages et le terrain." : "Based on your weight, your luggage, and terrain."
                 )
                 hubCard(
                     tab: .flipLoop,
-                    question: isFr ? "Quel sens face au vent ?" : "Which way with today's wind?",
-                    caption: isFr ? "Col invisible et vent de dos." : "Invisible hill & tailwind check."
+                    question: isFr ? "Dans quel sens rouler avec le vent du jour ?" : "Which way should I ride with today’s weather?",
+                    caption: isFr ? "Inversez une boucle GPX ou testez le vent en direct." : "Flip a loop GPX or check today’s live wind & invisible hill."
                 )
                 hubCard(
                     tab: .fuelPlan,
-                    question: isFr ? "Que manger et boire ?" : "What should I eat & drink?",
-                    caption: isFr ? "Glucides, bidons et vrais aliments." : "Carbs, bottles & real food."
+                    question: isFr ? "Que manger et boire sur cette sortie ?" : "What should I eat and drink for this ride?",
+                    caption: isFr ? "Selon tes goûts, l’intensité et la météo en direct." : "Based on your preferences, effort, and live forecast."
                 )
                 hubCard(
                     tab: .waterBakery,
-                    question: isFr ? "Où trouver eau & pain ?" : "Next open bakery & water?",
-                    caption: isFr ? "Arrêts ouverts à ton passage." : "Open stops at your ETA."
+                    question: isFr ? "Où trouver la prochaine boulangerie ouverte ?" : "Where is the upcoming bakery & water stop?",
+                    caption: isFr ? "Trajet A → B ou GPX pour voir ce qui sera ouvert à ton passage." : "Plan A → B or drop a GPX to check open stops at arrival."
                 )
                 hubCard(
                     tab: .whatToWear,
-                    question: isFr ? "Quelle tenue porter ?" : "What outfit should I wear?",
-                    caption: isFr ? "Ressenti vent & éclairage." : "Wind chill & lumen guide."
+                    question: isFr ? "Quelle tenue porter aujourd’hui ?" : "What outfit should I wear today?",
+                    caption: isFr ? "Météo locale en direct, ressenti à vélo et lumière." : "Live local weather, wind chill at speed, and daylight."
                 )
                 hubCard(
                     tab: .leaveBy,
-                    question: isFr ? "À quelle heure partir ?" : "What time do I leave?",
-                    caption: isFr ? "Calcul à rebours avec marges." : "Backwards clock with buffers."
+                    question: isFr ? "À quelle heure partir pour arriver à l’heure ?" : "What time do I need to leave to be on time?",
+                    caption: isFr ? "Selon le vent réel, la distance et tes marges." : "Based on live wind, distance, and your arrival buffers."
                 )
             }
 
-            // 7th Tool: Printable Top-Tube Stem Sticker Card
+            // Full-Width Printable Top-Tube Stem Sticker Companion Strip (Clean Card, NO neon border box!)
             Button {
                 Task { @MainActor in CadenceHaptics.selection() }
                 selectedTab = .stemSticker
             } label: {
-                let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
-                HStack(spacing: 12) {
-                    CadenceIconBadge(theme: .yellowVest, systemImage: "scissors", size: .md)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(isFr ? "Sticker de potence / cadre" : "Top-tube stem sticker")
-                            .font(CadenceFonts.font(size: 14.5, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
-                            .foregroundStyle(CadenceColors.ink)
-                        Text(isFr ? "Ton mémo cols, eau et ravito prêt à imprimer." : "Your climbs, water, and fuel cheat-sheet ready to print.")
-                            .font(CadenceFonts.font(size: 12, weight: .regular, voice: .sharp, relativeTo: .caption))
-                            .foregroundStyle(CadenceColors.inkSecondary)
+                HStack(alignment: .center, spacing: 14) {
+                    CadenceIconBadge(theme: .yellowVest, icon: .scissors, size: .xl)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(isFr ? "Envie d’un pense-bête scotché sur ton cadre ?" : "Want a cheat sheet taped to your top tube?")
+                                .font(CadenceFonts.font(size: 15.5, weight: .bold, voice: .rounded, relativeTo: .headline))
+                                .foregroundStyle(CadenceColors.ink)
+                                .multilineTextAlignment(.leading)
+
+                            Text(isFr ? "Imprimable" : "Printable")
+                                .font(CadenceFonts.font(size: 10, weight: .bold, voice: .rounded, relativeTo: .caption2))
+                                .foregroundStyle(CadenceColors.hex("#111111"))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(CadenceColors.volt)
+                                .clipShape(Capsule())
+                        }
+
+                        Text(
+                            isFr
+                                ? "Créez un sticker cadre à taille réelle (cols, points d’eau, boulangeries et rappels) prêt à imprimer et découper."
+                                : "Print a real-size top-tube stem sticker with your climbs, chosen bakeries, water taps, and cues."
+                        )
+                        .font(CadenceFonts.font(size: 12, weight: .regular, voice: .sharp, relativeTo: .caption))
+                        .foregroundStyle(CadenceColors.inkMuted)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(yellowVest.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    ZStack {
+                        Circle()
+                            .fill(CadenceColors.pod)
+                        CadenceKeylineIcon(.arrowRight, size: 15)
+                            .foregroundStyle(CadenceColors.ink)
+                    }
+                    .frame(width: 36, height: 36)
                 }
-                .padding(14)
-                .background(yellowVest.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(yellowVest.selectedRing, lineWidth: 1.5)
-                )
+                .padding(16)
+                .background(CadenceColors.card)
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             }
             .buttonStyle(CadencePressScaleButtonStyle())
+            .tint(yellowVest.primary)
+
+            // Quiet Local-First Footer Note
+            Text(
+                isFr
+                    ? "Tous les calculs tournent localement sur ton appareil · Météo et cartes en direct gratuites."
+                    : "Every calculation runs locally on your iPhone · Free live weather & map engines built in."
+            )
+            .font(CadenceFonts.font(size: 12, weight: .regular, voice: .sharp, relativeTo: .caption))
+            .foregroundStyle(CadenceColors.inkMuted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 2)
         }
     }
 
@@ -164,25 +207,88 @@ public struct CyclingMultiToolView: View {
             Task { @MainActor in CadenceHaptics.selection() }
             selectedTab = tab
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                CadenceIconBadge(theme: toolTheme(tab), systemImage: toolIcon(tab), size: .md)
+            VStack(alignment: .leading, spacing: 12) {
+                CadenceIconBadge(theme: toolTheme(tab), icon: toolIcon(tab), size: .lg)
+
                 Text(question)
-                    .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                    .font(CadenceFonts.font(size: 15.5, weight: .bold, voice: .rounded, relativeTo: .headline))
+                    .tracking(-0.2)
                     .foregroundStyle(CadenceColors.ink)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(caption)
-                    .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
-                    .foregroundStyle(CadenceColors.inkMuted)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+
+                Spacer(minLength: 4)
+
+                HStack(alignment: .bottom, spacing: 8) {
+                    Text(caption)
+                        .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
+                        .foregroundStyle(CadenceColors.inkMuted)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    ZStack {
+                        Circle()
+                            .fill(colorScheme == .dark ? CadenceColors.chip : CadenceColors.pod)
+                        CadenceKeylineIcon(.arrowRight, size: 14)
+                            .foregroundStyle(CadenceColors.ink)
+                    }
+                    .frame(width: 32, height: 32)
+                }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 146, alignment: .topLeading)
+            .padding(15)
+            .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
             .background(CadenceColors.card)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
         .buttonStyle(CadencePressScaleButtonStyle())
+    }
+
+    // MARK: - Focused Tool Switcher & Question Header
+
+    private func focusedSwitcherBar(active: MultiToolTab) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    selectedTab = nil
+                } label: {
+                    HStack(spacing: 5) {
+                        CadenceKeylineIcon(.arrowLeft, size: 13)
+                        Text(isFr ? "Tous les outils" : "All tools")
+                            .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                    }
+                    .foregroundStyle(CadenceColors.ink)
+                    .padding(.horizontal, 13)
+                    .frame(minHeight: 38)
+                    .background(CadenceColors.card)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
+
+                ForEach(MultiToolTab.allCases) { tab in
+                    CadenceChip(
+                        toolPillLabel(tab),
+                        theme: toolTheme(tab),
+                        icon: toolIcon(tab),
+                        isSelected: active == tab
+                    ) {
+                        selectedTab = tab
+                    }
+                }
+            }
+        }
+    }
+
+    private func focusedQuestionHeader(active: MultiToolTab) -> some View {
+        HStack(spacing: 12) {
+            CadenceIconBadge(theme: toolTheme(active), icon: toolIcon(active), size: .lg)
+            Text(toolQuestion(active))
+                .font(CadenceFonts.font(size: 20, weight: .bold, voice: .rounded, relativeTo: .title3))
+                .tracking(-0.3)
+                .foregroundStyle(CadenceColors.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: - Live Calculators
@@ -200,7 +306,6 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // 1. Tyre Pressure Calculator
     private var tyrePressureCalculator: some View {
         let activeBike = BikeSpecsCatalog.getActiveBike(appState.riderSpecs)
         let result = TyrePressureEngine.calculate(TyrePressureInput(
@@ -252,7 +357,6 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // 2. Wind & Loop Direction Calculator
     private var windImpactCalculator: some View {
         let activeBike = BikeSpecsCatalog.getActiveBike(appState.riderSpecs)
         let res = WindInsightsEngine.calculateHumanWindImpact(HumanWindImpactParams(
@@ -304,7 +408,6 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // 3. Fuel & Bottles Calculator
     private var fuelPlanCalculator: some View {
         let hydration = NutritionEngine.calculateHydrationPlan(HydrationPlanParams(
             rideHours: fuelHours,
@@ -346,7 +449,6 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // 4. Water & Bakeries Tool
     private var waterBakeryTool: some View {
         CadenceCard(
             title: isFr ? "Eau & boulangeries sur la trace" : "Water & bakery finder",
@@ -362,7 +464,7 @@ public struct CyclingMultiToolView: View {
                     )
                     YellowVestButton(
                         isFr ? "Ouvrir le radar ravitaillement" : "Open resupply radar",
-                        systemImage: "drop.fill",
+                        icon: .droplet,
                         fullWidth: true
                     ) {
                         appState.initialRidePlanTabRaw = RidePlanTab.fuel.rawValue
@@ -378,7 +480,6 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // 5. What to Wear & Lights Calculator
     private var whatToWearCalculator: some View {
         let condition = WeatherCondition(
             baseWindSpeedKmH: outfitWindKmH,
@@ -423,7 +524,6 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // 6. Leave-By Backwards Clock Calculator
     private var leaveByCalculator: some View {
         let route = RouteParams(distanceKm: leaveDistanceKm, targetSpeedKmH: leaveSpeedKmH)
         let office = OfficeConstraints(
@@ -470,7 +570,6 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // 7. Top-Tube Stem Sticker Preview Tool
     private var stemStickerTool: some View {
         let activeTrip = appState.activeTrip ?? SampleTrips.gravelLoop
         let sticker = StemStickerEngine.buildStemStickerData(
@@ -481,7 +580,7 @@ public struct CyclingMultiToolView: View {
         )
 
         return CadenceCard(
-            title: isFr ? "Sticker de potence" : "Top-tube stem sticker",
+            title: isFr ? "Sticker cadre" : "Top-tube stem sticker",
             subtitle: "\(sticker.title) · \(Int(sticker.distanceKm.rounded())) km · +\(sticker.elevationGainM) m"
         ) {
             VStack(alignment: .leading, spacing: 12) {
@@ -490,7 +589,6 @@ public struct CyclingMultiToolView: View {
                     CadenceChip("Gravel (36 mm)", theme: .amber, isSelected: stemPresetId == "gravel") { stemPresetId = "gravel" }
                 }
 
-                // Authentic High-Contrast Taped Top-Tube Card Preview
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(sticker.title.uppercased())
@@ -498,8 +596,7 @@ public struct CyclingMultiToolView: View {
                             .foregroundStyle(CadenceColors.ink)
                         Spacer()
                         Text("\(sticker.startTime) → \(sticker.finishHHMM)")
-                            .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2))
-                            .monospacedDigit()
+                            .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
                             .foregroundStyle(CadenceColors.ink)
                     }
 
@@ -512,8 +609,7 @@ public struct CyclingMultiToolView: View {
                     ForEach(sticker.rows, id: \.id) { row in
                         HStack(spacing: 8) {
                             Text(String(format: "%4.0f km", row.km))
-                                .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2))
-                                .monospacedDigit()
+                                .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
                                 .foregroundStyle(CadenceColors.ink)
                                 .frame(width: 48, alignment: .leading)
                             Text(row.title)
@@ -523,8 +619,7 @@ public struct CyclingMultiToolView: View {
                             Spacer()
                             if let eta = row.etaHHMM {
                                 Text(eta)
-                                    .font(CadenceFonts.font(size: 11, weight: .semibold, voice: .rounded, relativeTo: .caption2))
-                                    .monospacedDigit()
+                                    .font(CadenceFonts.font(size: 11, weight: .semibold, voice: .rounded, relativeTo: .caption2, tabular: true))
                                     .foregroundStyle(CadenceColors.inkSecondary)
                             }
                         }
@@ -541,7 +636,7 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    // MARK: - Helpers
+    // MARK: - Metadata Helpers (Exact Copy from FreeWebToolsView.tsx)
 
     private func toolSlider(
         title: String,
@@ -553,7 +648,7 @@ public struct CyclingMultiToolView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)
-                    .cadenceFont(.caption, voice: .rounded)
+                    .cadenceFont(.caption, voice: .sharp)
                     .foregroundStyle(CadenceColors.inkSecondary)
                 Spacer()
                 Text(valueText)
@@ -564,27 +659,39 @@ public struct CyclingMultiToolView: View {
         }
     }
 
-    private func toolShortLabel(_ tab: MultiToolTab) -> String {
+    private func toolPillLabel(_ tab: MultiToolTab) -> String {
         switch tab {
-        case .tyrePressure: return isFr ? "Pression" : "Tyres"
-        case .flipLoop: return isFr ? "Vent" : "Flip loop"
-        case .fuelPlan: return isFr ? "Nutrition" : "Fuel"
-        case .waterBakery: return isFr ? "Eau & pain" : "Water"
-        case .whatToWear: return isFr ? "Tenue" : "Outfit"
-        case .leaveBy: return isFr ? "Départ" : "Leave-by"
-        case .stemSticker: return isFr ? "Sticker" : "Stem"
+        case .tyrePressure: return isFr ? "Pression pneus" : "Tyre pressure"
+        case .flipLoop: return isFr ? "Vent & direction" : "Wind & direction"
+        case .fuelPlan: return isFr ? "Nutrition & bidons" : "Fuel & bottles"
+        case .waterBakery: return isFr ? "Eau & boulangeries" : "Bakeries & water"
+        case .whatToWear: return isFr ? "Tenue & feux" : "Outfit & lights"
+        case .leaveBy: return isFr ? "Heure de départ" : "Leave-by clock"
+        case .stemSticker: return isFr ? "Sticker cadre" : "Top-tube sticker"
         }
     }
 
-    private func toolIcon(_ tab: MultiToolTab) -> String {
+    private func toolQuestion(_ tab: MultiToolTab) -> String {
         switch tab {
-        case .tyrePressure: return "gauge.with.dots.needle.33percent"
-        case .flipLoop: return "wind"
-        case .fuelPlan: return "fork.knife"
-        case .waterBakery: return "drop.fill"
-        case .whatToWear: return "tshirt.fill"
-        case .leaveBy: return "alarm.fill"
-        case .stemSticker: return "scissors"
+        case .tyrePressure: return isFr ? "Quelle pression de pneus pour aujourd’hui ?" : "How tight should my tyre pressure be today?"
+        case .flipLoop: return isFr ? "Dans quel sens rouler avec le vent du jour ?" : "Which way should I ride with today’s weather?"
+        case .fuelPlan: return isFr ? "Que manger et boire sur cette sortie ?" : "What should I eat and drink for this ride?"
+        case .waterBakery: return isFr ? "Où trouver la prochaine boulangerie ouverte ?" : "Where is the upcoming bakery & water stop?"
+        case .whatToWear: return isFr ? "Quelle tenue porter aujourd’hui ?" : "What outfit should I wear today?"
+        case .leaveBy: return isFr ? "À quelle heure partir pour arriver à l’heure ?" : "What time do I need to leave to be on time?"
+        case .stemSticker: return isFr ? "Envie d’un pense-bête scotché sur le cadre ?" : "Want a cheat sheet taped to your top tube?"
+        }
+    }
+
+    private func toolIcon(_ tab: MultiToolTab) -> CadenceIconName {
+        switch tab {
+        case .tyrePressure: return .gauge
+        case .flipLoop: return .compass
+        case .fuelPlan: return .banana
+        case .waterBakery: return .baguette
+        case .whatToWear: return .hanger
+        case .leaveBy: return .alarmClock
+        case .stemSticker: return .scissors
         }
     }
 
@@ -592,7 +699,7 @@ public struct CyclingMultiToolView: View {
         switch tab {
         case .tyrePressure: return .teal
         case .flipLoop: return .sky
-        case .fuelPlan: return .emerald
+        case .fuelPlan: return .amber
         case .waterBakery: return .amber
         case .whatToWear: return .purple
         case .leaveBy: return .orange

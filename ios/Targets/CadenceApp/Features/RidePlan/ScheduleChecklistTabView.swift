@@ -175,7 +175,7 @@ public struct ScheduleChecklistTabView: View {
         return HStack(alignment: .center, spacing: 11) {
             CadenceIconBadge(
                 theme: isDepartureHighlight ? .yellowVest : stepTheme(step),
-                systemImage: stepIcon(step),
+                icon: stepIcon(step),
                 size: .md,
                 isSelected: isDepartureHighlight
             )
@@ -238,13 +238,13 @@ public struct ScheduleChecklistTabView: View {
         }
     }
 
-    private func stepIcon(_ step: TimelineStep) -> String {
+    private func stepIcon(_ step: TimelineStep) -> CadenceIconName {
         switch step.category {
-        case "prep": return "house.fill"
-        case "nutrition": return "fork.knife"
-        case "ride", "transit": return "bicycle"
-        case "office": return "flag.checkered"
-        default: return "clock"
+        case "prep": return .clock
+        case "nutrition": return .utensils
+        case "ride", "transit": return .bike
+        case "office": return .flag
+        default: return .clock
         }
     }
 

@@ -6,6 +6,7 @@ import CadenceCore
 public struct CadenceChip: View {
     private let label: String
     private let theme: LayeredTokenTheme
+    private let keylineIcon: CadenceIconName?
     private let systemImage: String?
     private let isSelected: Bool
     private let isDisabled: Bool
@@ -14,6 +15,7 @@ public struct CadenceChip: View {
     public init(
         _ label: String,
         theme: LayeredTokenTheme,
+        icon: CadenceIconName? = nil,
         systemImage: String? = nil,
         isSelected: Bool,
         isDisabled: Bool = false,
@@ -21,6 +23,7 @@ public struct CadenceChip: View {
     ) {
         self.label = label
         self.theme = theme
+        self.keylineIcon = icon
         self.systemImage = systemImage
         self.isSelected = isSelected
         self.isDisabled = isDisabled
@@ -30,6 +33,7 @@ public struct CadenceChip: View {
     public init(
         _ label: String,
         chipTheme: ChipTheme,
+        icon: CadenceIconName? = nil,
         systemImage: String? = nil,
         isSelected: Bool,
         isDisabled: Bool = false,
@@ -38,6 +42,7 @@ public struct CadenceChip: View {
         self.init(
             label,
             theme: LayeredTokenTheme(chipTheme),
+            icon: icon,
             systemImage: systemImage,
             isSelected: isSelected,
             isDisabled: isDisabled,
@@ -55,7 +60,9 @@ public struct CadenceChip: View {
             action()
         } label: {
             HStack(spacing: 6) {
-                if let systemImage {
+                if let keylineIcon {
+                    CadenceKeylineIcon(keylineIcon, size: 14)
+                } else if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 13, weight: .semibold))
                         .symbolRenderingMode(.hierarchical)
@@ -94,17 +101,20 @@ public struct CadenceBadge: View {
 
     private let label: String
     private let theme: LayeredTokenTheme
+    private let keylineIcon: CadenceIconName?
     private let systemImage: String?
     private let size: Size
 
     public init(
         _ label: String,
         theme: LayeredTokenTheme,
+        icon: CadenceIconName? = nil,
         systemImage: String? = nil,
         size: Size = .sm
     ) {
         self.label = label
         self.theme = theme
+        self.keylineIcon = icon
         self.systemImage = systemImage
         self.size = size
     }
@@ -115,7 +125,9 @@ public struct CadenceBadge: View {
         let vPad: CGFloat = size == .sm ? 4 : 5
 
         HStack(spacing: 5) {
-            if let systemImage {
+            if let keylineIcon {
+                CadenceKeylineIcon(keylineIcon, size: size == .sm ? 12 : 14)
+            } else if let systemImage {
                 Image(systemName: systemImage)
                     .font(.system(size: size == .sm ? 11 : 13, weight: .semibold))
                     .symbolRenderingMode(.hierarchical)
@@ -167,11 +179,29 @@ public struct CadenceIconBadge: View {
     }
 
     private let theme: LayeredTokenTheme
+    private let keylineIcon: CadenceIconName?
     private let systemImage: String
     private let size: Size
     private let shape: ShapeKind
     private let isSelected: Bool
     private let solidBacker: Bool
+
+    public init(
+        theme: LayeredTokenTheme,
+        icon: CadenceIconName,
+        size: Size = .md,
+        shape: ShapeKind = .circle,
+        isSelected: Bool = false,
+        solidBacker: Bool = false
+    ) {
+        self.theme = theme
+        self.keylineIcon = icon
+        self.systemImage = ""
+        self.size = size
+        self.shape = shape
+        self.isSelected = isSelected
+        self.solidBacker = solidBacker
+    }
 
     public init(
         theme: LayeredTokenTheme,
@@ -182,6 +212,7 @@ public struct CadenceIconBadge: View {
         solidBacker: Bool = false
     ) {
         self.theme = theme
+        self.keylineIcon = nil
         self.systemImage = systemImage
         self.size = size
         self.shape = shape
@@ -201,10 +232,15 @@ public struct CadenceIconBadge: View {
             }
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(tokens.surface)
-            Image(systemName: systemImage)
-                .font(.system(size: size.iconSize, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(tokens.primary)
+            if let keylineIcon {
+                CadenceKeylineIcon(keylineIcon, size: size.iconSize)
+                    .foregroundStyle(tokens.primary)
+            } else {
+                Image(systemName: systemImage)
+                    .font(.system(size: size.iconSize, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(tokens.primary)
+            }
             if isSelected {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(tokens.selectedRing, lineWidth: 2)
@@ -215,9 +251,10 @@ public struct CadenceIconBadge: View {
     }
 }
 
-/// Signature high-visibility Volt Yellow-Vest primary CTA button (`#F2F455` fill, `#4D5200` text, `#A3B300` 2pt ring).
+/// Signature high-visibility Volt Yellow-Vest primary CTA button (`#F2F455` fill, `#111111` ink, `#A3B300` 1.5pt ring).
 public struct YellowVestButton: View {
     private let title: String
+    private let keylineIcon: CadenceIconName?
     private let systemImage: String?
     private let isDisabled: Bool
     private let fullWidth: Bool
@@ -225,12 +262,14 @@ public struct YellowVestButton: View {
 
     public init(
         _ title: String,
+        icon: CadenceIconName? = nil,
         systemImage: String? = nil,
         isDisabled: Bool = false,
         fullWidth: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
+        self.keylineIcon = icon
         self.systemImage = systemImage
         self.isDisabled = isDisabled
         self.fullWidth = fullWidth
@@ -245,7 +284,9 @@ public struct YellowVestButton: View {
             action()
         } label: {
             HStack(spacing: 8) {
-                if let systemImage {
+                if let keylineIcon {
+                    CadenceKeylineIcon(keylineIcon, size: 16)
+                } else if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 15, weight: .bold))
                         .accessibilityHidden(true)
@@ -253,14 +294,14 @@ public struct YellowVestButton: View {
                 Text(title)
                     .cadenceFont(.sectionHeading)
             }
-            .foregroundStyle(CadenceColors.hex("#4D5200"))
+            .foregroundStyle(CadenceColors.hex("#111111"))
             .padding(.horizontal, 18)
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: CadenceGeometry.minTouchTarget)
             .background(CadenceColors.volt)
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .strokeBorder(CadenceColors.hex("#A3B300"), lineWidth: 2)
+                    .strokeBorder(CadenceColors.hex("#A3B300").opacity(0.7), lineWidth: 1.5)
             )
             .contentShape(Capsule())
         }

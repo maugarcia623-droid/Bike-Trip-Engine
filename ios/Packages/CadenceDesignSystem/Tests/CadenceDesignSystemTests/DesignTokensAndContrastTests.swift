@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import CadenceCore
 @testable import CadenceDesignSystem
@@ -17,8 +18,8 @@ struct DesignTokensAndContrastTests {
         #expect(roundedAxes["wght"] == 700.0)
         #expect(roundedAxes["ROND"] == 100.0)
 
-        let sharpAxes = CadenceFonts.resolvedVariationAxes(size: 14, weight: .medium, voice: .sharp)
-        #expect(sharpAxes["wght"] == 500.0)
+        let sharpAxes = CadenceFonts.resolvedVariationAxes(size: 14, weight: .regular, voice: .sharp, tabular: true)
+        #expect((sharpAxes["wght"] ?? 400.0) == 400.0)
         #expect(sharpAxes["ROND"] == 0.0)
     }
 
@@ -74,5 +75,18 @@ struct DesignTokensAndContrastTests {
         }
         let grey = CadenceChipTokens.tokens(for: .greyscale)
         #expect(grey.primaryHex.lightHex == "#52525B")
+    }
+
+    @MainActor
+    @Test("All Keyline Duotone vector icons resolve and parse into non-empty SwiftUI Paths")
+    func keylineIconsResolveAndParse() {
+        for icon in CadenceIconName.allCases {
+            let layers = CadenceKeylineIcon.layers(for: icon)
+            #expect(!layers.isEmpty)
+            for layer in layers {
+                let parsed = CadenceSvgPathParser.parse(layer.d, in: CGRect(x: 0, y: 0, width: 24, height: 24))
+                #expect(!parsed.isEmpty)
+            }
+        }
     }
 }

@@ -28,7 +28,6 @@ public struct WeatherEffortTabView: View {
         let kit = viewModel.kitRecommendation
         let physics = viewModel.physics
         let wind = viewModel.windInsight
-        let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
         let cardinal = PhysicsEngine.degreesToCompassCardinal(weather.windDirectionDegrees, lang: viewModel.lang)
         let roadLabel: String = {
             switch physics.roadCondition {
@@ -103,9 +102,8 @@ public struct WeatherEffortTabView: View {
                             Spacer(minLength: 4)
 
                             Text("\(sourceLabel) · \(viewModel.timeline.hardDepartureTime)")
-                                .font(CadenceFonts.font(size: 11, weight: .semibold, voice: .rounded, relativeTo: .caption2))
-                                .monospacedDigit()
-                                .foregroundStyle(yellowVest.primary)
+                                .font(CadenceFonts.font(size: 11, weight: .semibold, voice: .rounded, relativeTo: .caption2, tabular: true))
+                                .foregroundStyle(CadenceColors.hex("#111111"))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
                                 .background(CadenceColors.volt)

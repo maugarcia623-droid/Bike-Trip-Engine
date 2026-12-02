@@ -74,10 +74,11 @@ public enum CadenceFonts {
     public static func resolvedVariationAxes(
         size: CGFloat = 17,
         weight: Font.Weight = .bold,
-        voice: CadenceFontVoice = .rounded
+        voice: CadenceFontVoice = .rounded,
+        tabular: Bool = false
     ) -> [String: Double] {
         guard registerFontsIfNeeded() else { return [:] }
-        let ctFont = makeCTFont(size: size, weight: weight, voice: voice)
+        let ctFont = makeCTFont(size: size, weight: weight, voice: voice, tabular: tabular)
         guard let dict = CTFontCopyVariation(ctFont) as? [NSNumber: Double] else { return [:] }
         var result: [String: Double] = [:]
         for (key, value) in dict {
@@ -99,7 +100,8 @@ public enum CadenceFonts {
         size: CGFloat,
         weight: Font.Weight = .regular,
         voice: CadenceFontVoice = .rounded,
-        relativeTo textStyle: Font.TextStyle = .body
+        relativeTo textStyle: Font.TextStyle = .body,
+        tabular: Bool = false
     ) -> Font {
         guard registerFontsIfNeeded() else {
             return .system(textStyle, design: voice == .rounded ? .rounded : .default).weight(weight)
@@ -112,7 +114,7 @@ public enum CadenceFonts {
         scaledSize = size
         #endif
 
-        let ctFont = makeCTFont(size: scaledSize, weight: weight, voice: voice)
+        let ctFont = makeCTFont(size: scaledSize, weight: weight, voice: voice, tabular: tabular)
 
         #if canImport(UIKit)
         return Font(ctFont as UIFont)
@@ -136,16 +138,18 @@ public enum CadenceFonts {
     private static func makeCTFont(
         size: CGFloat,
         weight: Font.Weight,
-        voice: CadenceFontVoice
+        voice: CadenceFontVoice,
+        tabular: Bool = false
     ) -> CTFont {
-        let descriptor = makeAlloDescriptor(size: size, weight: weight, voice: voice)
+        let descriptor = makeAlloDescriptor(size: size, weight: weight, voice: voice, tabular: tabular)
         return CTFontCreateWithFontDescriptor(descriptor, size, nil)
     }
 
     private static func makeAlloDescriptor(
         size: CGFloat,
         weight: Font.Weight,
-        voice: CadenceFontVoice
+        voice: CadenceFontVoice,
+        tabular: Bool = false
     ) -> CTFontDescriptor {
         let numericWeight = numericFontWeight(weight)
         let rondValue: Double = voice == .rounded ? 100.0 : 0.0
@@ -182,8 +186,15 @@ public enum CadenceFonts {
             ])
         } else {
             featureSettings.append([
-                typeKey: kNumberCaseType,
-                selectorKey: 0,
+                typeKey: kTypographicExtrasType,
+                selectorKey: kSlashedZeroOnSelector, // zero slashed zeroes
+            ])
+        }
+
+        if tabular {
+            featureSettings.append([
+                typeKey: kNumberSpacingType,
+                selectorKey: kMonospacedNumbersSelector,
             ])
         }
 
@@ -270,13 +281,10 @@ public extension View {
             size: spec.size,
             weight: spec.weight,
             voice: voice ?? spec.defaultVoice,
-            relativeTo: spec.rel
+            relativeTo: spec.rel,
+            tabular: tabular
         )
 
-        if tabular {
-            self.font(resolvedFont).tracking(spec.tracking).monospacedDigit()
-        } else {
-            self.font(resolvedFont).tracking(spec.tracking)
-        }
+        self.font(resolvedFont).tracking(spec.tracking)
     }
 }

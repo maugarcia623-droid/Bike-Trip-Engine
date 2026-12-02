@@ -36,7 +36,7 @@ public enum ReadinessGaugeGeometry {
 }
 
 /// Circular 3-segment Ride Readiness gauge with spring knob sweep, centered tabular score,
-/// bottom status icon bubble, and full VoiceOver meter semantics.
+/// bottom Keyline Duotone status icon bubble, and full VoiceOver meter semantics.
 public struct ReadinessGaugeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animatedAngle: Double = ReadinessGaugeGeometry.segments[0].startDegrees
@@ -72,6 +72,10 @@ public struct ReadinessGaugeView: View {
         }
     }
 
+    private var inactiveTrackColor: Color {
+        CadenceColors.adaptive(lightHex: "#EBE9E3", darkHex: "#FFFFFF", darkAlpha: 0.10)
+    }
+
     private var knobColor: Color {
         switch level {
         case "needs-change":
@@ -83,11 +87,22 @@ public struct ReadinessGaugeView: View {
         }
     }
 
-    private var bubbleGlyph: String {
+    private var bubbleGlyph: CadenceIconName {
         switch level {
-        case "needs-change": return "xmark.octagon.fill"
-        case "worth-tweak": return "eye.fill"
-        default: return "checkmark.circle.fill"
+        case "needs-change": return .octagonX
+        case "worth-tweak": return .eye
+        default: return .circleDashedCheck
+        }
+    }
+
+    private var bubbleGlyphColor: Color {
+        switch level {
+        case "needs-change":
+            return CadenceColors.hex("#4C0519")
+        case "worth-tweak":
+            return CadenceColors.adaptive(lightHex: "#78350F", darkHex: "#451A03")
+        default:
+            return CadenceColors.adaptive(lightHex: "#FFFFFF", darkHex: "#022C22")
         }
     }
 
@@ -95,16 +110,17 @@ public struct ReadinessGaugeView: View {
         let scale = size / 120.0
         let radius = 46.0 * scale
         let strokeWidth = 12.0 * scale
+        let knobDiameter = 15.0 * scale
         let bubbleSize = round(26.0 * max(0.85, scale))
         let fontSize = round((score >= 100 ? 28.0 : 32.0) * scale)
         let targetAngle = ReadinessGaugeGeometry.knobAngle(score: score)
 
         ZStack {
+            // Static 3-arc gauge track
             Canvas { context, canvasSize in
                 let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
                 for seg in ReadinessGaugeGeometry.segments {
                     var path = Path()
-                    // SwiftUI Path.addArc uses 0° = 3 o'clock, so subtract 90° from clock degrees
                     path.addArc(
                         center: center,
                         radius: radius,
@@ -112,32 +128,24 @@ public struct ReadinessGaugeView: View {
                         endAngle: .degrees(seg.endDegrees - 90),
                         clockwise: false
                     )
-                    let segColor = seg.level == level ? activeSegmentColor : CadenceColors.chip
+                    let segColor = seg.level == level ? activeSegmentColor : inactiveTrackColor
                     context.stroke(
                         path,
                         with: .color(segColor),
                         style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
                     )
                 }
-
-                let knobPt = ReadinessGaugeGeometry.pointOnCircle(
-                    center: center,
-                    radius: radius,
-                    clockDegrees: animatedAngle
-                )
-                let knobR = 7.5 * scale
-                let knobRect = CGRect(
-                    x: knobPt.x - knobR,
-                    y: knobPt.y - knobR,
-                    width: knobR * 2,
-                    height: knobR * 2
-                )
-                context.fill(Path(ellipseIn: knobRect), with: .color(knobColor))
             }
 
+            // Animated native knob (SwiftUI rotationEffect animates reliably, unlike Canvas)
+            Circle()
+                .fill(knobColor)
+                .frame(width: knobDiameter, height: knobDiameter)
+                .offset(y: -radius)
+                .rotationEffect(.degrees(animatedAngle))
+
             Text("\(score)")
-                .font(CadenceFonts.font(size: fontSize, weight: .bold, voice: .rounded, relativeTo: .title))
-                .monospacedDigit()
+                .font(CadenceFonts.font(size: fontSize, weight: .bold, voice: .rounded, relativeTo: .title, tabular: true))
                 .foregroundStyle(CadenceColors.ink)
                 .offset(y: showIcon ? -3 * scale : 0)
 
@@ -145,9 +153,8 @@ public struct ReadinessGaugeView: View {
                 ZStack {
                     Circle()
                         .fill(activeSegmentColor)
-                    Image(systemName: bubbleGlyph)
-                        .font(.system(size: bubbleSize * 0.58, weight: .bold))
-                        .foregroundStyle(level == "worth-tweak" ? CadenceColors.hex("#78350F") : Color.white)
+                    CadenceKeylineIcon(bubbleGlyph, size: bubbleSize * 0.62)
+                        .foregroundStyle(bubbleGlyphColor)
                 }
                 .frame(width: bubbleSize, height: bubbleSize)
                 .offset(y: radius)

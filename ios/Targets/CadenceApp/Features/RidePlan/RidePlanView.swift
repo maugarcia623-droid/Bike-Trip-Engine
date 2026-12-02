@@ -126,8 +126,7 @@ private struct RidePlanContentView: View {
                 dismiss()
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "arrow.left")
-                        .font(.system(size: 12.5, weight: .semibold))
+                    CadenceKeylineIcon(.arrowLeft, size: 14)
                     Text(isFr ? "Accueil" : "Home")
                         .font(CadenceFonts.font(size: 13, weight: .semibold, voice: .rounded, relativeTo: .caption))
                 }
@@ -153,8 +152,7 @@ private struct RidePlanContentView: View {
                 appState.activeTripId = viewModel.trip.id
                 appState.activeSheet = .tripSetup
             } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 14, weight: .semibold))
+                CadenceKeylineIcon(.slidersHorizontal, size: 15)
                     .foregroundStyle(CadenceColors.ink)
                     .frame(width: 38, height: 38)
                     .background(CadenceColors.card)

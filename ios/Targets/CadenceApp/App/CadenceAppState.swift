@@ -154,6 +154,8 @@ public final class CadenceAppState {
         }
         if args.contains("--open-ride"), let firstId = activeTripId ?? trips.first?.id {
             navigationPath = [.ridePlan(tripId: firstId)]
+        } else if args.contains("--open-tools") {
+            navigationPath = [.multiTool(initialTab: nil)]
         }
     }
 

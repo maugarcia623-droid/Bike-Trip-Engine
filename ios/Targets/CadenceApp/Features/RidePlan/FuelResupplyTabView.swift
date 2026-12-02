@@ -82,7 +82,7 @@ public struct FuelResupplyTabView: View {
                                     HStack(alignment: .center, spacing: 10) {
                                         CadenceIconBadge(
                                             theme: phaseTheme(index),
-                                            systemImage: phaseIcon(index),
+                                            icon: phaseIcon(index),
                                             size: .md
                                         )
 
@@ -156,12 +156,12 @@ public struct FuelResupplyTabView: View {
         }
     }
 
-    private func phaseIcon(_ index: Int) -> String {
+    private func phaseIcon(_ index: Int) -> CadenceIconName {
         switch index {
-        case 0: return "cup.and.saucer.fill"
-        case 1: return "takeoutbag.and.cup.and.straw.fill"
-        case 2: return "leaf.fill"
-        default: return "fork.knife"
+        case 0: return .coffee
+        case 1: return .banana
+        case 2: return .utensils
+        default: return .utensils
         }
     }
 
@@ -261,7 +261,7 @@ public struct FuelResupplyTabView: View {
                         HStack(spacing: 10) {
                             CadenceIconBadge(
                                 theme: categoryTheme(amenity.category),
-                                systemImage: categoryIcon(amenity.category),
+                                icon: categoryIcon(amenity.category),
                                 size: .md,
                                 isSelected: isPinned
                             )
@@ -332,14 +332,14 @@ public struct FuelResupplyTabView: View {
         }
     }
 
-    private func categoryIcon(_ cat: AmenityCategory) -> String {
+    private func categoryIcon(_ cat: AmenityCategory) -> CadenceIconName {
         switch cat {
-        case .water: return "drop.fill"
-        case .cemetery: return "cross.fill"
-        case .food: return "takeoutbag.and.cup.and.straw.fill"
-        case .mechanix: return "wrench.fill"
-        case .essentials: return "bag.fill"
-        case .bailout: return "tram.fill"
+        case .water: return .droplet
+        case .cemetery: return .droplets
+        case .food: return .baguette
+        case .mechanix: return .wrench
+        case .essentials: return .briefcase
+        case .bailout: return .mapPin
         }
     }
 }
