@@ -6,9 +6,10 @@ import CadenceDesignSystem
 public struct HomeView: View {
     @Environment(CadenceAppState.self) private var appState
 
-    @State private var composerInput: String = ""
+    @State private var routeURLText: String = ""
+    @State private var showQuickSketch: Bool = false
+    @State private var nlpPrompt: String = ""
     @State private var showFileImporter: Bool = false
-    @State private var showWeatherWeekStrip: Bool = false
 
     public init() {}
 
@@ -22,30 +23,20 @@ public struct HomeView: View {
         return types
     }
 
-    private var composerLooksLikeURL: Bool {
-        let lower = composerInput.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return lower.hasPrefix("http://")
-            || lower.hasPrefix("https://")
-            || lower.contains("komoot.")
-            || lower.contains("strava.")
-            || lower.contains("ridewithgps.")
-    }
-
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                brandTopBar
-                greetingAndWeatherSection
+            VStack(alignment: .leading, spacing: 18) {
+                mobileTopChrome
+                greetingAndWeatherCopy
                 plannedTripsSection
                 LaneDivider()
                     .padding(.vertical, 2)
-                planNewRideCard
-                multiToolCompactCard
-                localStatusFooter
+                dropARouteCard
+                multiToolCard
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 108)
+            .padding(.top, 6)
+            .padding(.bottom, 32)
         }
         .background(CadenceColors.canvas)
         .navigationBarHidden(true)
@@ -64,63 +55,118 @@ public struct HomeView: View {
         }
     }
 
-    // MARK: - Brand Header
+    // MARK: - Top Mobile Chrome ([∞] [• Weather conditions] [Multi-Tool] [M])
 
-    private var brandTopBar: some View {
+    private var mobileTopChrome: some View {
         let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
         let initials: String = {
             let trimmed = (appState.userProfile.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if let first = trimmed.first { return String(first).uppercased() }
-            return "C"
+            return "M"
         }()
 
-        return HStack(spacing: 10) {
-            // Signature Yellow-Vest Cadence Brand Emblem
+        return HStack(spacing: 6) {
+            // Cadence Emblem
             ZStack {
                 Circle()
                     .fill(yellowVest.surface)
                 Circle()
                     .strokeBorder(yellowVest.selectedRing, lineWidth: 1.5)
                 Image(systemName: "infinity")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(yellowVest.primary)
             }
-            .frame(width: 38, height: 38)
-            .accessibilityHidden(true)
+            .frame(width: 36, height: 36)
+            .accessibilityLabel("Cadence")
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Cadence")
-                    .font(CadenceFonts.font(size: 17, weight: .bold, voice: .rounded, relativeTo: .headline))
-                    .tracking(-0.3)
-                    .foregroundStyle(CadenceColors.ink)
-                Text(isFr ? "Prépare ta sortie, du vent au petit-déj" : "Plan your ride, from wind to breakfast")
-                    .cadenceFont(.caption, voice: .sharp, tabular: false)
-                    .foregroundStyle(CadenceColors.inkMuted)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
+            // Weather Conditions Pill
             Button {
-                appState.navigationPath.append(.settings)
+                Task { @MainActor in CadenceHaptics.selection() }
+                appState.activeSheet = .weatherConditions
             } label: {
-                ZStack {
-                    Circle()
-                        .fill(CadenceColors.card)
-                    Text(initials)
-                        .font(CadenceFonts.font(size: 13, weight: .bold, voice: .rounded, relativeTo: .caption))
+                HStack(spacing: 5) {
+                    BeaconDot(tone: .green, size: 6)
+                    Text(isFr ? "Météo locale" : "Weather conditions")
+                        .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
                         .foregroundStyle(CadenceColors.ink)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                .frame(width: 40, height: 40)
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(CadenceColors.card)
+                .clipShape(Capsule())
             }
             .buttonStyle(CadencePressScaleButtonStyle())
-            .accessibilityLabel(isFr ? "Profil et réglages" : "Profile and settings")
+
+            // Multi-Tool Pill
+            Button {
+                Task { @MainActor in CadenceHaptics.selection() }
+                appState.navigationPath.append(.multiTool(initialTab: nil))
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(CadenceColors.inkSecondary)
+                    Text(isFr ? "Outils" : "Multi-Tool")
+                        .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(CadenceColors.ink)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(CadenceColors.card)
+                .clipShape(Capsule())
+            }
+            .buttonStyle(CadencePressScaleButtonStyle())
+
+            Spacer(minLength: 0)
+
+            // Rider Profile / Bike / Settings Menu Circle
+            Menu {
+                Button {
+                    appState.activeSheet = .garage
+                } label: {
+                    Label(isFr ? "Mon vélo & réglages" : "Your bike & specs", systemImage: "bicycle")
+                }
+                Button {
+                    appState.activeSheet = .onboarding
+                } label: {
+                    Label(isFr ? "Configuration guidée" : "Rider setup", systemImage: "figure.outdoor.cycle")
+                }
+                Divider()
+                Button {
+                    appState.navigationPath.append(.settings)
+                } label: {
+                    Label(isFr ? "Réglages de l'app" : "App settings", systemImage: "gearshape")
+                }
+            } label: {
+                ZStack(alignment: .bottomTrailing) {
+                    ZStack {
+                        Circle()
+                            .fill(CadenceColors.card)
+                        Text(initials)
+                            .font(CadenceFonts.font(size: 13, weight: .bold, voice: .rounded, relativeTo: .caption))
+                            .foregroundStyle(CadenceColors.ink)
+                    }
+                    .frame(width: 38, height: 38)
+
+                    if !appState.hasCompletedOnboarding {
+                        Circle()
+                            .fill(CadenceColors.beaconRed)
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().strokeBorder(CadenceColors.canvas, lineWidth: 1.5))
+                    }
+                }
+            }
+            .accessibilityLabel(isFr ? "Profil et vélo" : "Profile and bike")
         }
     }
 
-    // MARK: - Greeting + 1-Line Weekly Weather Summary
+    // MARK: - Greeting + Bare Weekly Weather Copy (Matches Web Mobile Home)
 
-    private var greetingAndWeatherSection: some View {
+    private var greetingAndWeatherCopy: some View {
         let firstName = (appState.userProfile.name ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .split(separator: " ")
@@ -129,7 +175,7 @@ public struct HomeView: View {
 
         let greetingTitle: String = {
             if let firstName, !firstName.isEmpty {
-                return isFr ? "Salut \(firstName), on roule où ?" : "Hey \(firstName), where to?"
+                return isFr ? "On roule où, \(firstName) ?" : "Where to, \(firstName)?"
             }
             return isFr ? "On roule où ?" : "Where to?"
         }()
@@ -140,103 +186,61 @@ public struct HomeView: View {
                 if !text.isEmpty { return text }
             }
             return isFr
-                ? "Météo locale prête — choisis une sortie pour voir le vent, la pluie et l'éclairage heure par heure."
-                : "Local forecast ready — open any ride for hour-by-hour wind, rain risk, and daylight."
+                ? "Prévisions locales prêtes — ouvre une sortie pour le vent, la pluie et l'éclairage."
+                : "Local forecast ready — open a ride to see wind, rain risk, and daylight."
         }()
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 6) {
             Text(greetingTitle)
-                .font(CadenceFonts.font(size: 30, weight: .heavy, voice: .rounded, relativeTo: .largeTitle))
-                .tracking(-0.7)
+                .font(CadenceFonts.font(size: 25, weight: .bold, voice: .rounded, relativeTo: .title2))
+                .tracking(-0.5)
                 .foregroundStyle(CadenceColors.ink)
 
             Button {
-                guard appState.weeklyForecast != nil else { return }
-                Task { @MainActor in CadenceHaptics.selection() }
-                showWeatherWeekStrip.toggle()
+                appState.activeSheet = .weatherConditions
             } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    CadenceIconBadge(theme: .amber, systemImage: "sun.max.fill", size: .sm)
-                        .padding(.top, 1)
-                    Text(weatherSummary)
-                        .cadenceFont(.body, voice: .sharp, tabular: false)
-                        .foregroundStyle(CadenceColors.inkSecondary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    if appState.weeklyForecast != nil {
-                        Image(systemName: showWeatherWeekStrip ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(CadenceColors.inkMuted)
-                            .padding(.top, 5)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(CadenceColors.card)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                Text(weatherSummary)
+                    .font(CadenceFonts.font(size: 13.5, weight: .regular, voice: .sharp, relativeTo: .subheadline))
+                    .foregroundStyle(CadenceColors.inkSecondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.plain)
-
-            CadenceCollapsible(isOpen: showWeatherWeekStrip) {
-                if let forecast = appState.weeklyForecast, !forecast.days.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(forecast.days.prefix(7), id: \.date) { day in
-                                ConcentricPod(padding: 10, backgroundColor: CadenceColors.card) {
-                                    VStack(spacing: 4) {
-                                        Text(shortWeekdayLabel(day.date))
-                                            .cadenceFont(.eyebrow)
-                                            .foregroundStyle(CadenceColors.inkMuted)
-                                        Text("\(Int(day.tempMaxC.rounded()))°")
-                                            .cadenceFont(.sectionHeading)
-                                            .foregroundStyle(CadenceColors.ink)
-                                        Text("\(Int(day.windSpeedMaxKmH.rounded())) km/h")
-                                            .font(CadenceFonts.font(size: 10, weight: .medium, voice: .rounded, relativeTo: .caption2))
-                                            .foregroundStyle(CadenceColors.inkSecondary)
-                                    }
-                                    .frame(minWidth: 54)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
+        .padding(.top, 2)
     }
 
-    // MARK: - Planned Trips Horizontal Carousel
+    // MARK: - Planned Trips Carousel
 
     private var plannedTripsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(isFr ? "Tes sorties prévues" : "Your planned trips")
-                    .cadenceFont(.cardTitle)
-                    .foregroundStyle(CadenceColors.ink)
-
-                Text("\(appState.trips.count)")
-                    .cadenceFont(.eyebrow)
-                    .foregroundStyle(CadenceColors.inkSecondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(CadenceColors.card)
-                    .clipShape(Capsule())
-
-                Spacer()
-
-                Button {
-                    appState.activeSheet = .tripSwitcher
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(isFr ? "Tout voir" : "See all")
-                            .cadenceFont(.chip)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .bold))
+            Button {
+                Task { @MainActor in CadenceHaptics.selection() }
+                appState.activeSheet = .tripSwitcher
+            } label: {
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .fill(CadenceColors.well)
+                        Image(systemName: "safari")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(CadenceColors.inkSecondary)
                     }
-                    .foregroundStyle(CadenceColors.inkSecondary)
+                    .frame(width: 24, height: 24)
+
+                    Text(isFr ? "Tes sorties prévues" : "Your planned trips")
+                        .font(CadenceFonts.font(size: 16, weight: .semibold, voice: .rounded, relativeTo: .headline))
+                        .tracking(-0.2)
+                        .foregroundStyle(CadenceColors.ink)
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(CadenceColors.inkSecondary)
                 }
-                .buttonStyle(CadencePressScaleButtonStyle())
             }
+            .buttonStyle(.plain)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
@@ -244,38 +248,13 @@ public struct HomeView: View {
                         CompactTripCarouselCard(
                             trip: trip,
                             riderSpecs: appState.riderSpecs,
-                            lang: appState.lang,
-                            isActive: trip.id == appState.activeTripId
+                            lang: appState.lang
                         ) {
                             Task { @MainActor in CadenceHaptics.selection() }
                             appState.activeTripId = trip.id
                             appState.navigationPath.append(.ridePlan(tripId: trip.id))
                         }
                     }
-
-                    // Trailing "New custom ride" card
-                    Button {
-                        Task { @MainActor in CadenceHaptics.selection() }
-                        appState.activeSheet = .quickRideBuilder
-                    } label: {
-                        VStack(spacing: 10) {
-                            CadenceIconBadge(theme: .yellowVest, systemImage: "plus", size: .lg)
-                            Text(isFr ? "Nouvelle sortie" : "New ride")
-                                .cadenceFont(.sectionHeading)
-                                .foregroundStyle(CadenceColors.ink)
-                            Text(isFr ? "Sur mesure" : "Custom builder")
-                                .cadenceFont(.caption, voice: .sharp)
-                                .foregroundStyle(CadenceColors.inkMuted)
-                        }
-                        .frame(width: 148, height: 146)
-                        .background(CadenceColors.card.opacity(0.75))
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .strokeBorder(CadenceColors.laneDashStrong, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                        )
-                    }
-                    .buttonStyle(CadencePressScaleButtonStyle())
                 }
                 .scrollTargetLayout()
             }
@@ -284,69 +263,69 @@ public struct HomeView: View {
         }
     }
 
-    // MARK: - Sleek Plan / Import Composer
+    // MARK: - DROP A ROUTE Hero Card (Exact Web Mobile Layout)
 
-    private var planNewRideCard: some View {
-        let canSubmit = !appState.isImporting && !composerInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var dropARouteCard: some View {
+        let hasURL = !routeURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
+        let teal = CadenceChipTokens.tokens(for: LayeredTokenTheme.teal)
 
-        return CadenceCard(
-            title: isFr ? "Préparer une nouvelle sortie" : "Start a new ride",
-            subtitle: isFr
-                ? "Colle un lien Komoot / Strava ou décris ton idée en une phrase."
-                : "Paste a Komoot / Strava link or describe a ride in plain words.",
-            headerIcon: {
-                Image(systemName: "sparkles")
-            }
-        ) {
+        return ConcentricCard(padding: 18) {
             VStack(alignment: .leading, spacing: 12) {
-                // Unified smart input bar
-                HStack(spacing: 8) {
-                    TextField(
-                        isFr
-                            ? "Lien Komoot ou « 75 km gravel samedi 8h »"
-                            : "Komoot link or \"75 km gravel Sat 8:00\"",
-                        text: $composerInput
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.go)
-                    .onSubmit {
-                        submitComposer()
-                    }
-                    .cadenceFont(.body, voice: .sharp, tabular: false)
-                    .foregroundStyle(CadenceColors.ink)
-
-                    Button {
-                        submitComposer()
-                    } label: {
-                        Group {
-                            if appState.isImporting {
-                                ProgressView()
-                                    .tint(yellowVest.primary)
-                            } else {
-                                Image(systemName: composerLooksLikeURL ? "arrow.down" : "arrow.up")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(canSubmit ? yellowVest.primary : CadenceColors.inkMuted)
-                            }
-                        }
-                        .frame(width: 38, height: 38)
-                        .background(canSubmit ? CadenceColors.volt : CadenceColors.chip)
-                        .clipShape(Circle())
-                        .overlay(
-                            Circle()
-                                .strokeBorder(canSubmit ? yellowVest.selectedRing : .clear, lineWidth: 1.5)
-                        )
-                    }
-                    .disabled(!canSubmit)
-                    .buttonStyle(CadencePressScaleButtonStyle())
-                    .accessibilityLabel(isFr ? "Créer la sortie" : "Create ride")
+                // Micro-eyebrow Yellow-Vest Pill
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.to.line")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(isFr ? "DÉPOSER UN PARCOURS" : "DROP A ROUTE")
+                        .font(CadenceFonts.font(size: 10.5, weight: .semibold, voice: .rounded, relativeTo: .caption2))
+                        .tracking(0.5)
                 }
-                .padding(.leading, 14)
-                .padding(.trailing, 6)
-                .padding(.vertical, 6)
-                .background(CadenceColors.pod)
+                .foregroundStyle(yellowVest.primary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(yellowVest.surface)
                 .clipShape(Capsule())
+
+                Text("Komoot, Strava, RideWithGPS \(isFr ? "ou" : "or") .GPX / .FIT")
+                    .font(CadenceFonts.font(size: 12, weight: .medium, voice: .sharp, relativeTo: .caption))
+                    .foregroundStyle(CadenceColors.inkMuted)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(isFr ? "Dépose un parcours pour créer ton plan" : "Drop a route to build your ride plan")
+                        .font(CadenceFonts.font(size: 17.5, weight: .semibold, voice: .rounded, relativeTo: .headline))
+                        .tracking(-0.3)
+                        .foregroundStyle(CadenceColors.ink)
+
+                    Text(
+                        isFr
+                            ? "Colle un lien ou un GPX — météo, points d'eau et nutrition calculés instantanément."
+                            : "Paste a route link or drop a GPX — weather, water stops, and fueling computed instantly."
+                    )
+                    .font(CadenceFonts.font(size: 13, weight: .regular, voice: .sharp, relativeTo: .subheadline))
+                    .foregroundStyle(CadenceColors.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+
+                // URL Input Field
+                TextField(
+                    isFr ? "Colle un lien Komoot, Strava ou RideWithGPS" : "Paste Komoot, Strava, RideWithGPS or...",
+                    text: $routeURLText
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .submitLabel(.go)
+                .onSubmit { importLinkIfValid() }
+                .font(CadenceFonts.font(size: 14, weight: .regular, voice: .sharp, relativeTo: .body))
+                .foregroundStyle(CadenceColors.ink)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(CadenceColors.pod)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(CadenceColors.laneDash, lineWidth: 1)
+                )
 
                 if let err = appState.importError {
                     Text(err)
@@ -354,181 +333,276 @@ public struct HomeView: View {
                         .foregroundStyle(CadenceColors.beaconRed)
                 }
 
-                // Quick actions strip: Import File + Quick Builder + Guided Setup
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        CadenceChip(
-                            "GPX / FIT",
-                            theme: .sky,
-                            systemImage: "doc.fill",
-                            isSelected: false
-                        ) {
-                            showFileImporter = true
+                // Import Link Button (Subtle Teal Outline -> Vibrant Volt when populated)
+                Button {
+                    importLinkIfValid()
+                } label: {
+                    HStack(spacing: 8) {
+                        if appState.isImporting {
+                            ProgressView()
+                                .tint(hasURL ? yellowVest.primary : teal.primary)
                         }
+                        Text(
+                            appState.isImporting
+                                ? (isFr ? "Importation..." : "Importing...")
+                                : (isFr ? "Importer le lien" : "Import Link")
+                        )
+                        .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                    }
+                    .foregroundStyle(hasURL ? yellowVest.primary : teal.primary.opacity(0.65))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(hasURL ? CadenceColors.volt : teal.surface.opacity(0.45))
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(hasURL ? yellowVest.selectedRing : teal.selectedRing.opacity(0.35), lineWidth: 1.5)
+                    )
+                }
+                .disabled(!hasURL || appState.isImporting)
+                .buttonStyle(CadencePressScaleButtonStyle())
 
-                        CadenceChip(
-                            isFr ? "Créer" : "Builder",
-                            theme: .emerald,
-                            systemImage: "slider.horizontal.3",
-                            isSelected: false
-                        ) {
-                            appState.activeSheet = .quickRideBuilder
+                // Dashed File Dropzone Pod
+                Button {
+                    showFileImporter = true
+                } label: {
+                    HStack(spacing: 12) {
+                        CadenceIconBadge(theme: .teal, systemImage: "arrow.up.to.line", size: .md)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(isFr ? "Déposer .GPX, .TCX ou .FIT" : "Drop .GPX, .TCX, or .FIT")
+                                .font(CadenceFonts.font(size: 13, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                                .foregroundStyle(CadenceColors.ink)
+                            Text(isFr ? "Choisir un fichier — lance le plan" : "Tap to browse — launches ride plan")
+                                .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
+                                .foregroundStyle(CadenceColors.inkMuted)
+                                .lineLimit(1)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                        CadenceChip(
-                            isFr ? "Profil" : "Setup",
-                            theme: .purple,
-                            systemImage: "figure.outdoor.cycle",
-                            isSelected: false
-                        ) {
-                            appState.activeSheet = .onboarding
+                        Text(isFr ? "Parcourir" : "Browse")
+                            .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                            .foregroundStyle(CadenceColors.ink)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(CadenceColors.card)
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                            )
+                    }
+                    .padding(12)
+                    .background(CadenceColors.pod.opacity(0.7))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(CadenceColors.laneDashStrong, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+                    )
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
+
+                LaneDivider()
+                    .padding(.vertical, 2)
+
+                // Collapsible "No route yet? Sketch a quick ride..." Pill
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    withAnimation(CadenceMotion.snappySpring) {
+                        showQuickSketch.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(teal.primary)
+                        Text(
+                            isFr
+                                ? "Pas de trace ? Esquisse une sortie rapide..."
+                                : "No route yet? Sketch a quick ride..."
+                        )
+                        .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(CadenceColors.ink)
+                        .lineLimit(1)
+                        Spacer()
+                        Image(systemName: showQuickSketch ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(CadenceColors.inkMuted)
+                            .frame(width: 22, height: 22)
+                            .background(CadenceColors.well)
+                            .clipShape(Circle())
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(CadenceColors.pod)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                CadenceCollapsible(isOpen: showQuickSketch) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        TextField(
+                            isFr
+                                ? "Ex : 75 km gravel samedi à 8h"
+                                : "e.g. 75 km gravel ride Saturday at 8:00",
+                            text: $nlpPrompt
+                        )
+                        .font(CadenceFonts.font(size: 14, weight: .regular, voice: .sharp, relativeTo: .body))
+                        .foregroundStyle(CadenceColors.ink)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .background(CadenceColors.pod)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                        HStack(spacing: 8) {
+                            YellowVestButton(
+                                isFr ? "Créer le plan" : "Build ride",
+                                systemImage: "bolt.fill",
+                                isDisabled: nlpPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                                fullWidth: true
+                            ) {
+                                Task {
+                                    if let trip = await appState.createTripFromNaturalLanguage(nlpPrompt) {
+                                        nlpPrompt = ""
+                                        showQuickSketch = false
+                                        appState.navigationPath.append(.ridePlan(tripId: trip.id))
+                                    }
+                                }
+                            }
+
+                            Button {
+                                appState.activeSheet = .quickRideBuilder
+                            } label: {
+                                Text(isFr ? "Manuel" : "Form")
+                                    .cadenceFont(.chip)
+                                    .foregroundStyle(CadenceColors.ink)
+                                    .padding(.horizontal, 16)
+                                    .frame(minHeight: CadenceGeometry.minTouchTarget)
+                                    .background(CadenceColors.pod)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(CadencePressScaleButtonStyle())
                         }
                     }
+                    .padding(.top, 2)
                 }
             }
         }
     }
 
-    private func submitComposer() {
-        let text = composerInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !appState.isImporting else { return }
+    private func importLinkIfValid() {
+        let trimmed = routeURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !appState.isImporting else { return }
         Task {
-            let created: TripProfile?
-            if composerLooksLikeURL {
-                created = await appState.importRouteFromURL(text)
-            } else {
-                created = await appState.createTripFromNaturalLanguage(text)
-            }
-            if let trip = created {
-                composerInput = ""
+            if let trip = await appState.importRouteFromURL(trimmed) {
+                routeURLText = ""
                 appState.navigationPath.append(.ridePlan(tripId: trip.id))
             }
         }
     }
 
-    // MARK: - Compact Multi-Tool Card
+    // MARK: - Cycling Multi-Tool Card (Exact Web Mobile Layout)
 
-    private var multiToolCompactCard: some View {
-        CadenceCard(
-            title: isFr ? "Boîte à outils vélo" : "Cycling Multi-Tool",
-            subtitle: isFr ? "Calculateurs rapides intégrés à tes sorties" : "Quick calculators synced to your bike",
-            headerIcon: {
-                Image(systemName: "wrench.and.screwdriver.fill")
-            },
-            action: {
-                Button {
-                    appState.navigationPath.append(.multiToolPlaceholder)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(CadenceColors.inkMuted)
-                        .frame(width: 34, height: 34)
+    private var multiToolCard: some View {
+        ConcentricCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(isFr ? "Boîte à outils vélo" : "Cycling Multi-Tool")
+                            .font(CadenceFonts.font(size: 15.5, weight: .semibold, voice: .rounded, relativeTo: .headline))
+                            .foregroundStyle(CadenceColors.ink)
+                        Text(isFr ? "Sans compte · 100% hors ligne" : "No login · 100% offline")
+                            .font(CadenceFonts.font(size: 12, weight: .regular, voice: .sharp, relativeTo: .caption))
+                            .foregroundStyle(CadenceColors.inkMuted)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        Task { @MainActor in CadenceHaptics.selection() }
+                        appState.navigationPath.append(.multiTool(initialTab: nil))
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(isFr ? "Tous les outils" : "All tools")
+                                .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        .foregroundStyle(CadenceColors.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
                         .background(CadenceColors.pod)
-                        .clipShape(Circle())
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(CadencePressScaleButtonStyle())
                 }
-                .buttonStyle(CadencePressScaleButtonStyle())
-            }
-        ) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                multiToolTile(
-                    icon: "gauge.with.dots.needle.33percent",
-                    title: isFr ? "Pression pneus" : "Tyre pressure",
-                    theme: .amber
-                )
-                multiToolTile(
-                    icon: "drop.fill",
-                    title: isFr ? "Eau & glucides" : "Fuel & water",
-                    theme: .orange
-                )
-                multiToolTile(
-                    icon: "wind",
-                    title: isFr ? "Impact du vent" : "Wind impact",
-                    theme: .teal
-                )
-                multiToolTile(
-                    icon: "sun.horizon.fill",
-                    title: isFr ? "Lumière & phares" : "Daylight & lights",
-                    theme: .sky
-                )
+
+                // 2x2 Pastel Pills matching Web Mobile Home
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    toolQuickPill(
+                        title: isFr ? "Nutrition & bidons" : "Fuel & bottles",
+                        icon: "fork.knife",
+                        theme: .emerald,
+                        tab: .fuelPlan
+                    )
+                    toolQuickPill(
+                        title: isFr ? "Inverser ma boucle" : "Flip my loop",
+                        icon: "wind",
+                        theme: .sky,
+                        tab: .flipLoop
+                    )
+                    toolQuickPill(
+                        title: isFr ? "Eau & boulangeries" : "Water & bakeries",
+                        icon: "drop.fill",
+                        theme: .teal,
+                        tab: .waterBakery
+                    )
+                    toolQuickPill(
+                        title: isFr ? "Sticker potence" : "Stem sticker",
+                        icon: "scissors",
+                        theme: .yellowVest,
+                        tab: .stemSticker
+                    )
+                }
             }
         }
     }
 
-    private func multiToolTile(icon: String, title: String, theme: LayeredTokenTheme) -> some View {
+    private func toolQuickPill(
+        title: String,
+        icon: String,
+        theme: LayeredTokenTheme,
+        tab: MultiToolTab
+    ) -> some View {
         let tokens = CadenceChipTokens.tokens(for: theme)
         return Button {
             Task { @MainActor in CadenceHaptics.selection() }
-            if let active = appState.activeTrip {
-                appState.navigationPath.append(.ridePlan(tripId: active.id))
-            } else {
-                appState.navigationPath.append(.multiToolPlaceholder)
-            }
+            appState.navigationPath.append(.multiTool(initialTab: tab))
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(tokens.primary)
                 Text(title)
-                    .cadenceFont(.chip)
-                    .foregroundStyle(CadenceColors.ink)
+                    .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                    .foregroundStyle(tokens.primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .background(CadenceColors.pod)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(minHeight: 40)
+            .background(tokens.surface)
+            .clipShape(Capsule())
         }
         .buttonStyle(CadencePressScaleButtonStyle())
     }
-
-    // MARK: - Subtle Local-First Status Footer
-
-    private var localStatusFooter: some View {
-        let tone: BeaconDot.Tone = {
-            switch appState.syncStatus {
-            case .local: return .lime
-            case .syncing: return .amber
-            case .synced: return .green
-            }
-        }()
-        let label: String = {
-            switch appState.syncStatus {
-            case .local: return isFr ? "Sauvegardé sur cet iPhone · Prêt hors ligne" : "Saved on this iPhone · Offline ready"
-            case .syncing: return isFr ? "Synchronisation cloud en cours..." : "Syncing with cloud..."
-            case .synced: return isFr ? "Tout est synchronisé" : "All good · Synced"
-            }
-        }()
-
-        return HStack(spacing: 7) {
-            BeaconDot(tone: tone, size: 6, animated: appState.syncStatus == .syncing)
-            Text(label)
-                .cadenceFont(.caption, voice: .sharp)
-                .foregroundStyle(CadenceColors.inkMuted)
-            Spacer()
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func shortWeekdayLabel(_ ymd: String) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        guard let date = formatter.date(from: ymd) else { return String(ymd.suffix(5)) }
-        let out = DateFormatter()
-        out.locale = Locale(identifier: isFr ? "fr_FR" : "en_US")
-        out.setLocalizedDateFormatFromTemplate("EEE")
-        return out.string(from: date).replacingOccurrences(of: ".", with: "").uppercased()
-    }
 }
 
-// MARK: - CompactTripCarouselCard (Matches src/components/home/CompactTripCard.tsx)
+// MARK: - CompactTripCarouselCard (Exact Web Mobile Layout)
 
 private struct CompactTripCarouselCard: View {
     let trip: TripProfile
     let riderSpecs: RiderBikeSpecs
     let lang: CadenceLang
-    let isActive: Bool
     let onTap: () -> Void
 
     private var isFr: Bool { lang == .fr }
@@ -549,11 +623,12 @@ private struct CompactTripCarouselCard: View {
         let durationMin = max(5, Int((trip.route.distanceKm / max(8.0, physics.effectiveSpeedKmH) * 60.0).rounded()))
         let customCount = (trip.customChips ?? []).count
         let dateBadge = countdownBadge(for: trip.departureDate)
+        let style = rideStyleInfo(trip.tag)
 
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 14) {
-                // Top Row: Countdown Badge + Style/Status Badge
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
+                // Stacked Countdown + Ride Style Pills (matching Image 1)
+                VStack(alignment: .leading, spacing: 6) {
                     CadenceBadge(
                         dateBadge.text,
                         theme: dateBadge.theme,
@@ -570,28 +645,29 @@ private struct CompactTripCarouselCard: View {
                             size: .md
                         )
                     } else {
-                        let style = rideStyleInfo(trip.tag)
                         CadenceBadge(style.label, theme: style.theme, systemImage: style.icon, size: .md)
                     }
-                    Spacer(minLength: 0)
                 }
 
-                // Bottom Split: Title + Rules Pill | Speed + Duration + Ready
+                Spacer(minLength: 0)
+
+                // Bottom Split: Title + Customizations | Speed + Duration + Ready
                 HStack(alignment: .bottom, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 7) {
                         Text(trip.name)
-                            .font(CadenceFonts.font(size: 16, weight: .bold, voice: .rounded, relativeTo: .headline))
-                            .tracking(-0.2)
+                            .font(CadenceFonts.font(size: 14.5, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                            .tracking(-0.15)
                             .foregroundStyle(CadenceColors.ink)
                             .multilineTextAlignment(.leading)
                             .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Text(
                             isFr
-                                ? "\(Int(trip.route.distanceKm.rounded())) km · \(customCount) option\(customCount > 1 ? "s" : "")"
-                                : "\(Int(trip.route.distanceKm.rounded())) km · \(customCount) rule\(customCount == 1 ? "" : "s")"
+                                ? "\(customCount) personnalisation\(customCount > 1 ? "s" : "")"
+                                : "\(customCount) customization\(customCount == 1 ? "" : "s")"
                         )
-                        .cadenceFont(.caption, voice: .rounded)
+                        .font(CadenceFonts.font(size: 11, weight: .medium, voice: .rounded, relativeTo: .caption2))
                         .foregroundStyle(CadenceColors.inkSecondary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
@@ -600,48 +676,48 @@ private struct CompactTripCarouselCard: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    VStack(alignment: .trailing, spacing: 3) {
+                    VStack(alignment: .trailing, spacing: 2) {
                         Text(String(format: "%.1f km/h", physics.effectiveSpeedKmH))
-                            .font(CadenceFonts.font(size: 13, weight: .bold, voice: .rounded, relativeTo: .caption))
+                            .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
                             .monospacedDigit()
                             .foregroundStyle(CadenceColors.ink)
                         Text("~\(durationMin) min")
-                            .cadenceFont(.caption, voice: .rounded)
+                            .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .rounded, relativeTo: .caption2))
+                            .monospacedDigit()
                             .foregroundStyle(CadenceColors.inkMuted)
                         Text(isFr ? "\(checkedCount)/\(totalChecklist) prêt" : "\(checkedCount)/\(totalChecklist) ready")
-                            .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption2))
+                            .font(CadenceFonts.font(size: 11.5, weight: .medium, voice: .rounded, relativeTo: .caption2))
+                            .monospacedDigit()
                             .foregroundStyle(CadenceColors.inkSecondary)
                             .padding(.top, 2)
                     }
                 }
             }
             .padding(14)
-            .frame(width: 274, height: 146, alignment: .topLeading)
+            .frame(width: 268)
+            .frame(minHeight: 184, alignment: .topLeading)
             .background(CadenceColors.card)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(
-                        isActive ? CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest).selectedRing.opacity(0.65) : Color.primary.opacity(0.05),
-                        lineWidth: isActive ? 1.5 : 1
-                    )
+                    .strokeBorder(Color.primary.opacity(0.05), lineWidth: 1)
             )
         }
         .buttonStyle(CadencePressScaleButtonStyle())
     }
 
     private func rideStyleInfo(_ tag: String) -> (label: String, theme: LayeredTokenTheme, icon: String) {
-        switch tag.lowercased() {
-        case "commute", "vélotaf":
-            return (isFr ? "Vélotaf" : "Commute", .sky, "briefcase.fill")
-        case "gravel":
-            return ("Gravel", .amber, "mountain.2.fill")
-        case "sport", "road":
-            return (isFr ? "Route" : "Road", .rose, "bolt.fill")
-        case "bikepacking":
-            return ("Bikepacking", .orange, "tent.fill")
+        switch tag.uppercased() {
+        case "COMMUTE", "VÉLOTAF":
+            return (isFr ? "VÉLOTAF" : "COMMUTE", .sky, "briefcase.fill")
+        case "SPORT", "SPORTIVE":
+            return ("SPORTIVE", .emerald, "safari.fill")
+        case "BIKEPACKING":
+            return ("BIKEPACKING", .amber, "tent.fill")
+        case "ESCAPADE", "GRAVEL":
+            return ("ESCAPADE", .emerald, "safari.fill")
         default:
-            return (tag.capitalized, .emerald, "compass.drawing")
+            return (tag.uppercased(), .purple, "safari.fill")
         }
     }
 
@@ -660,11 +736,11 @@ private struct CompactTripCarouselCard: View {
         let day = cal.startOfDay(for: target)
         let diff = cal.dateComponents([.day], from: today, to: day).day ?? 0
         if diff == 0 {
-            return (isFr ? "Aujourd'hui" : "Today", .yellowVest)
+            return (isFr ? "Départ aujourd'hui" : "Leave today", .yellowVest)
         } else if diff == 1 {
-            return (isFr ? "Demain" : "Tomorrow", .emerald)
-        } else if diff > 1 && diff <= 7 {
-            return (isFr ? "Dans \(diff) j" : "In \(diff) days", .sky)
+            return (isFr ? "Demain" : "Tomorrow", .yellowVest)
+        } else if diff > 1 && diff <= 14 {
+            return (isFr ? "Dans \(diff) j" : "In \(diff) days", .purple)
         } else if diff < 0 {
             return (isFr ? "Passé" : "Past", .greyscale)
         }

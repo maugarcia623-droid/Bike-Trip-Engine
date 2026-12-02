@@ -32,10 +32,12 @@ public final class RidePlanViewModel {
     public var effortGuidedMode: Bool = true
     public var showPartnerSync: Bool = false
     public var showAllMapPOIs: Bool = false
+    public var showElevationStrip: Bool = false
     public var cameraFitToken: Int = 1
 
     public var resupplyAmenities: [StageAmenity] = []
     public var isLoadingAmenities: Bool = false
+    public var isSyncingWeather: Bool = false
     public var selectedAmenityCategory: AmenityCategory?
 
     public var offlineProgress: OfflineVectorPackProgress?
@@ -221,9 +223,6 @@ public final class RidePlanViewModel {
         }
     }
 
-    /// Unified Ride Brief computed directly by `RideBriefEngine.buildRideBrief`,
-    /// providing headline, plain-English narrative, companion note, readiness gauge + 6-factor breakdown,
-    /// bottle badge, tyre pressure, and clickable top-3 priorities.
     public var rideBrief: RideBriefData {
         var enrichedTrip = trip
         enrichedTrip.route.surfaceBreakdown = surfaceBreakdown
@@ -256,8 +255,6 @@ public final class RidePlanViewModel {
             )
         }
 
-        // Keep the hero map clean and scannable: show pinned/selected stops by default,
-        // and reveal all corridor stops only when the rider taps the Stops toggle pill.
         let visibleAmenities: [StageAmenity] = showAllMapPOIs
             ? combinedAmenities
             : combinedAmenities.filter { ($0.isPinned ?? false) || $0.id == selectedAmenityId }
@@ -303,6 +300,104 @@ public final class RidePlanViewModel {
 
     public func updateTargetSpeed(_ speedKmH: Double) {
         trip.route.targetSpeedKmH = speedKmH
+        Task { await appState.saveTrip(trip) }
+    }
+
+    public func updateGearWeightKg(_ kg: Double) {
+        trip.physics.gearWeightKg = max(0, kg)
+        trip.physics.luggageWeightKg = max(0, kg)
+        Task { await appState.saveTrip(trip) }
+    }
+
+    public func updateTripArchetype(_ tag: String) {
+        trip.tag = tag
+        Task { await appState.saveTrip(trip) }
+    }
+
+    public func setPacingMode(_ mode: String) {
+        trip.route.pacingMode = mode
+        if mode == "effort" && (trip.route.targetEffortWatts ?? 0) <= 0 {
+            trip.route.targetEffortWatts = max(90, (physics.baselineLegWatts).rounded())
+        }
+        Task { await appState.saveTrip(trip) }
+    }
+
+    public func updateTargetEffortWatts(_ watts: Double) {
+        trip.route.pacingMode = "effort"
+        trip.route.targetEffortWatts = max(60, watts)
+        Task { await appState.saveTrip(trip) }
+    }
+
+    public func updateWeatherSimulation(
+        tempC: Double? = nil,
+        windSpeedKmH: Double? = nil,
+        windDirection: String? = nil,
+        rainRiskPct: Double? = nil
+    ) {
+        if let tempC { trip.weather.temperatureC = tempC }
+        if let windSpeedKmH {
+            trip.weather.baseWindSpeedKmH = windSpeedKmH
+            trip.weather.estuaryGustKmH = (windSpeedKmH * 1.45).rounded()
+        }
+        if let windDirection {
+            trip.weather.windDirection = windDirection
+            trip.weather.isHeadwindActive = (windDirection == "headwind" || windDirection == "cross-headwind")
+            let base = trip.weather.baseWindSpeedKmH
+            switch windDirection {
+            case "headwind": trip.weather.effectiveHeadwindKmH = base
+            case "cross-headwind": trip.weather.effectiveHeadwindKmH = base * 0.65
+            case "tailwind": trip.weather.effectiveHeadwindKmH = -base * 0.8
+            default: trip.weather.effectiveHeadwindKmH = 0
+            }
+        }
+        if let rainRiskPct { trip.weather.precipitationRiskPercent = rainRiskPct }
+        trip.weather.source = "simulated"
+        Task { await appState.saveTrip(trip) }
+    }
+
+    public func syncLiveWeather() async {
+        guard !isSyncingWeather else { return }
+        isSyncingWeather = true
+        defer { isSyncingWeather = false }
+
+        let anchor = trip.route.coordinates?.first ?? LatLon(48.8566, 2.3522)
+        let dateStr = trip.departureDate ?? ISO8601DateFormatter.string(
+            from: Date(),
+            timeZone: .current,
+            formatOptions: [.withFullDate]
+        )
+        let timeStr = timeline.hardDepartureTime
+
+        if let telemetry = try? await appState.weatherService.fetchHourlyWeather(
+            lat: anchor.lat,
+            lon: anchor.lon,
+            targetDate: dateStr,
+            targetTime: timeStr
+        ) {
+            trip.weather = telemetry.toWeatherCondition(
+                precipitationRiskPercent: trip.weather.precipitationRiskPercent
+            )
+            trip.weather.source = telemetry.source == .live ? "live" : "planned"
+            await appState.saveTrip(trip)
+        }
+    }
+
+    public func flipLoopDirection() {
+        if let coords = trip.route.coordinates, coords.count >= 2 {
+            trip.route.coordinates = coords.reversed()
+        }
+        if let profile = trip.route.elevationProfile, profile.count >= 2 {
+            let total = trip.route.distanceKm
+            trip.route.elevationProfile = profile.reversed().map { pt in
+                ElevationProfilePoint(
+                    distKm: max(0, total - pt.distKm),
+                    eleM: pt.eleM,
+                    gradePct: -pt.gradePct,
+                    surfaceType: pt.surfaceType
+                )
+            }
+        }
+        cameraFitToken += 1
         Task { await appState.saveTrip(trip) }
     }
 

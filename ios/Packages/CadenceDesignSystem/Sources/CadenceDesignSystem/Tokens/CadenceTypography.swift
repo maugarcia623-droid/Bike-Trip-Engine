@@ -254,15 +254,15 @@ public extension View {
     ) -> some View {
         let spec: (size: CGFloat, weight: Font.Weight, defaultVoice: CadenceFontVoice, rel: Font.TextStyle, tracking: CGFloat) = {
             switch style {
-            case .kpiHero: return (40, .heavy, .rounded, .largeTitle, -1.0)
-            case .kpi: return (26, .bold, .rounded, .title, -0.5)
-            case .cardTitle: return (19, .bold, .rounded, .headline, -0.3)
-            case .cardSubtitle: return (13, .medium, .sharp, .subheadline, 0)
-            case .sectionHeading: return (15, .bold, .rounded, .subheadline, -0.15)
+            case .kpiHero: return (36, .bold, .rounded, .largeTitle, -0.9)
+            case .kpi: return (22, .bold, .rounded, .title2, -0.4)
+            case .cardTitle: return (17, .semibold, .rounded, .headline, -0.25)
+            case .cardSubtitle: return (13, .regular, .sharp, .subheadline, 0)
+            case .sectionHeading: return (14.5, .semibold, .rounded, .subheadline, -0.15)
             case .body: return (14, .regular, .sharp, .body, 0)
-            case .caption: return (12, .medium, .sharp, .caption, 0.05)
-            case .eyebrow: return (10.5, .bold, .rounded, .caption2, 0.5)
-            case .chip: return (12, .bold, .rounded, .caption, 0.1)
+            case .caption: return (12, .medium, .sharp, .caption, 0)
+            case .eyebrow: return (10.5, .semibold, .rounded, .caption2, 0.4)
+            case .chip: return (12, .semibold, .rounded, .caption, 0.05)
             }
         }()
 

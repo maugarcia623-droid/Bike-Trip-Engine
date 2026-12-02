@@ -7,9 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		05D1E540968FE25C31A6B85C /* WeatherForecastSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478CD2EFF97885B5E58D403D /* WeatherForecastSheet.swift */; };
 		07625F10B5B9199C66E213B5 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34EC1F3EC117D488AD2D292F /* HomeView.swift */; };
 		0953CE6EBBD9FE3CA3BA15B5 /* CadenceAppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F0FC8BAA6CB9723A30E0A53 /* CadenceAppState.swift */; };
 		0D3A55B14F111E20DAAB176B /* ScheduleChecklistTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D52246E1590999E08A3DAC25 /* ScheduleChecklistTabView.swift */; };
+		1BFA6FF3A701A65B16FD0F20 /* TripSetupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEC1CAD4043F4D731685B5E6 /* TripSetupSheet.swift */; };
 		1C335EA930742795DA8B65E2 /* CadenceMap in Frameworks */ = {isa = PBXBuildFile; productRef = D26925E7C72875455F02AC5A /* CadenceMap */; };
 		381BE7E534196A9448FF4074 /* RideBriefCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BC6B5FFFFAD553B2599051B /* RideBriefCardView.swift */; };
 		4E336E09D0E11F1BFAAA4D7E /* WeatherEffortTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EDB0B08485E7EFE09DDEB95 /* WeatherEffortTabView.swift */; };
@@ -28,6 +30,7 @@
 		C8BD9855F5C5065323EBA604 /* FuelResupplyTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD98890470BF478A423B93D8 /* FuelResupplyTabView.swift */; };
 		D0F83352F00A1E238000546D /* QuickRideBuilderSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E3B635D6A05DDDABA19F17C /* QuickRideBuilderSheet.swift */; };
 		D9DCD9BA240D5DBE3891E247 /* RidePlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C75F7E65325D79F757F0211 /* RidePlanView.swift */; };
+		DB34365196256BEBC57C5174 /* CyclingMultiToolView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42526873F2EC7C1E8FF4760E /* CyclingMultiToolView.swift */; };
 		E6A78793CF733C1885392837 /* CadenceCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0E78FA54FBD058E4AD8CB44B /* CadenceCore */; };
 		F700A36FFDF8135EEA97B386 /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5996B75D6F1A0D75EBCAB8CC /* AppRouter.swift */; };
 /* End PBXBuildFile section */
@@ -38,6 +41,8 @@
 		31A95E0E1071D7FF3693CEB4 /* TripSwitcherSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripSwitcherSheet.swift; sourceTree = "<group>"; };
 		320E99792D7AEC89C02C1464 /* CadenceCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CadenceCore; path = Packages/CadenceCore; sourceTree = SOURCE_ROOT; };
 		34EC1F3EC117D488AD2D292F /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		42526873F2EC7C1E8FF4760E /* CyclingMultiToolView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyclingMultiToolView.swift; sourceTree = "<group>"; };
+		478CD2EFF97885B5E58D403D /* WeatherForecastSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherForecastSheet.swift; sourceTree = "<group>"; };
 		49971DED2F19C1E0DEB6FDD2 /* PartnerSyncCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerSyncCardView.swift; sourceTree = "<group>"; };
 		5996B75D6F1A0D75EBCAB8CC /* AppRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
 		6DB3E77860C28904E238F2E3 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -52,6 +57,7 @@
 		AC03AC184FBE0EF269732D28 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
 		ACEA06010422F0122393E962 /* CadenceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceApp.swift; sourceTree = "<group>"; };
 		AFD1A00760D52C7E5C0062BA /* CadenceApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CadenceApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BEC1CAD4043F4D731685B5E6 /* TripSetupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripSetupSheet.swift; sourceTree = "<group>"; };
 		D52246E1590999E08A3DAC25 /* ScheduleChecklistTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleChecklistTabView.swift; sourceTree = "<group>"; };
 		DA48B373A7292B061A81339D /* CadenceDesignSystem */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CadenceDesignSystem; path = Packages/CadenceDesignSystem; sourceTree = SOURCE_ROOT; };
 		DD48C89CE04F737272B3BAD0 /* RiderBikeSpecsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderBikeSpecsSheet.swift; sourceTree = "<group>"; };
@@ -119,6 +125,7 @@
 				D71C1E7658AB9CA0851A19EC /* Home */,
 				5BF95C18D8ECE7F2E9640A05 /* Onboarding */,
 				9FE98DCFE1127D886C023D01 /* RidePlan */,
+				B922F2EC30294DDF01177750 /* Tools */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -133,6 +140,7 @@
 				8C75F7E65325D79F757F0211 /* RidePlanView.swift */,
 				9C6EAC89CE329432CB23052F /* RidePlanViewModel.swift */,
 				D52246E1590999E08A3DAC25 /* ScheduleChecklistTabView.swift */,
+				BEC1CAD4043F4D731685B5E6 /* TripSetupSheet.swift */,
 				8EDB0B08485E7EFE09DDEB95 /* WeatherEffortTabView.swift */,
 			);
 			path = RidePlan;
@@ -157,6 +165,14 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		B922F2EC30294DDF01177750 /* Tools */ = {
+			isa = PBXGroup;
+			children = (
+				42526873F2EC7C1E8FF4760E /* CyclingMultiToolView.swift */,
+			);
+			path = Tools;
+			sourceTree = "<group>";
+		};
 		BE9D6ACC5D9D37512579251A /* Packages */ = {
 			isa = PBXGroup;
 			children = (
@@ -174,6 +190,7 @@
 				34EC1F3EC117D488AD2D292F /* HomeView.swift */,
 				6E3B635D6A05DDDABA19F17C /* QuickRideBuilderSheet.swift */,
 				31A95E0E1071D7FF3693CEB4 /* TripSwitcherSheet.swift */,
+				478CD2EFF97885B5E58D403D /* WeatherForecastSheet.swift */,
 			);
 			path = Home;
 			sourceTree = "<group>";
@@ -271,6 +288,7 @@
 				F700A36FFDF8135EEA97B386 /* AppRouter.swift in Sources */,
 				89BEB9A7B539495016526DA2 /* CadenceApp.swift in Sources */,
 				0953CE6EBBD9FE3CA3BA15B5 /* CadenceAppState.swift in Sources */,
+				DB34365196256BEBC57C5174 /* CyclingMultiToolView.swift in Sources */,
 				C8BD9855F5C5065323EBA604 /* FuelResupplyTabView.swift in Sources */,
 				A03E1835C78F95EBB3342E39 /* HeroMapCardView.swift in Sources */,
 				07625F10B5B9199C66E213B5 /* HomeView.swift in Sources */,
@@ -284,8 +302,10 @@
 				95ADDD17C862E158E07E8DB9 /* SampleTrips.swift in Sources */,
 				0D3A55B14F111E20DAAB176B /* ScheduleChecklistTabView.swift in Sources */,
 				64041ACA1248B92751727654 /* SettingsView.swift in Sources */,
+				1BFA6FF3A701A65B16FD0F20 /* TripSetupSheet.swift in Sources */,
 				7F9EB520D38F091C59F13143 /* TripSwitcherSheet.swift in Sources */,
 				4E336E09D0E11F1BFAAA4D7E /* WeatherEffortTabView.swift in Sources */,
+				05D1E540968FE25C31A6B85C /* WeatherForecastSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

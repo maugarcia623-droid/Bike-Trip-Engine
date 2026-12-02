@@ -98,6 +98,7 @@ public struct CadenceMapView: UIViewRepresentable {
         var pendingState: MapRenderState?
         private var renderedState: MapRenderState?
         private var styleLoaded = false
+        private var needsCameraFitAfterLayout = false
 
         init(
             styleProvider: CadenceMapStyleProvider,
@@ -107,6 +108,46 @@ public struct CadenceMapView: UIViewRepresentable {
             self.styleProvider = styleProvider
             self.edgePadding = edgePadding
             self.onSelectAmenity = onSelectAmenity
+        }
+
+        private func fitCameraSafely(bounds: MapCoordinateBounds, on mapView: MLNMapView, animated: Bool, attempt: Int = 0) {
+            let size = mapView.bounds.size
+            guard size.width >= 40, size.height >= 40 else {
+                guard attempt < 8 else { return }
+                needsCameraFitAfterLayout = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self, weak mapView] in
+                    guard let self, let mapView, self.needsCameraFitAfterLayout else { return }
+                    self.fitCameraSafely(bounds: bounds, on: mapView, animated: false, attempt: attempt + 1)
+                }
+                return
+            }
+            needsCameraFitAfterLayout = false
+
+            // Ensure combined edge insets never collapse the drawable rect to <= 60pt
+            let maxVInset = max(8, (size.height - 80) * 0.85)
+            let totalV = edgePadding.top + edgePadding.bottom
+            let vScale = totalV > maxVInset && totalV > 0 ? (maxVInset / totalV) : 1.0
+            let maxHInset = max(8, (size.width - 80) * 0.85)
+            let totalH = edgePadding.left + edgePadding.right
+            let hScale = totalH > maxHInset && totalH > 0 ? (maxHInset / totalH) : 1.0
+
+            let safePadding = UIEdgeInsets(
+                top: edgePadding.top * vScale,
+                left: edgePadding.left * hScale,
+                bottom: edgePadding.bottom * vScale,
+                right: edgePadding.right * hScale
+            )
+
+            let mlnBounds = MLNCoordinateBounds(
+                sw: CLLocationCoordinate2D(latitude: bounds.southWest.lat, longitude: bounds.southWest.lon),
+                ne: CLLocationCoordinate2D(latitude: bounds.northEast.lat, longitude: bounds.northEast.lon)
+            )
+            mapView.setVisibleCoordinateBounds(
+                mlnBounds,
+                edgePadding: safePadding,
+                animated: animated,
+                completionHandler: nil
+            )
         }
 
         func apply(state: MapRenderState, to mapView: MLNMapView) {
@@ -349,16 +390,7 @@ public struct CadenceMapView: UIViewRepresentable {
 
             if diff.cameraFitChanged,
                let bounds = MapCoordinateBounds.enclosing(state.routeCoordinates) {
-                let mlnBounds = MLNCoordinateBounds(
-                    sw: CLLocationCoordinate2D(latitude: bounds.southWest.lat, longitude: bounds.southWest.lon),
-                    ne: CLLocationCoordinate2D(latitude: bounds.northEast.lat, longitude: bounds.northEast.lon)
-                )
-                mapView.setVisibleCoordinateBounds(
-                    mlnBounds,
-                    edgePadding: edgePadding,
-                    animated: renderedState != nil,
-                    completionHandler: nil
-                )
+                fitCameraSafely(bounds: bounds, on: mapView, animated: renderedState != nil)
             }
         }
     }

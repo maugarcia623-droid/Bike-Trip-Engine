@@ -78,12 +78,12 @@ public enum SampleTrips {
             departureTime: "08:00",
             id: "sample-gravel-rambouillet",
             name: "Vallée de Chevreuse Gravel Loop",
-            tag: "gravel",
+            tag: "ESCAPADE",
             description: "Rolling tarmac and forest gravel loop via Dampierre, Vaux-de-Cernay, and Versailles.",
             physics: PhysicsParams(
                 riderWeightKg: 72,
                 bikeWeightKg: 9.8,
-                gearWeightKg: 2.0,
+                gearWeightKg: 1.5,
                 cda: 0.34,
                 crr: 0.0052
             ),
@@ -99,6 +99,7 @@ public enum SampleTrips {
                 routeMode: "gpx",
                 originCoords: coords.first,
                 destCoords: coords.last,
+                gpxFileName: "Vallee_de_Chevreuse_Gravel.gpx",
                 elevationProfile: elevations,
                 waypoints: [
                     RouteWaypoint(id: "wp-1", name: "Dampierre", coordinates: coords[10], distanceFromStartKm: 24),
@@ -123,7 +124,7 @@ public enum SampleTrips {
                 weatherCode: 1,
                 isDay: true
             ),
-            customChips: ["coffee-stop", "resupply-points"],
+            customChips: ["gravel-trail-master", "coffee-stop", "resupply-points"],
             arriveAtMode: false
         )
     }
@@ -159,7 +160,7 @@ public enum SampleTrips {
             departureTime: "07:45",
             id: "sample-morning-commute",
             name: "Morning Bike Commute",
-            tag: "commute",
+            tag: "COMMUTE",
             description: "Fast paved commute across town with shower & locker buffer.",
             physics: PhysicsParams(
                 riderWeightKg: 72,

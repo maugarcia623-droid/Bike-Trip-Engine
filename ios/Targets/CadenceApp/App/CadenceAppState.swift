@@ -106,17 +106,17 @@ public final class CadenceAppState {
                     }
                     loadedTrips = try await store.fetchActiveTrips()
                 } else {
-                    // Upgrade untouched initial sample seeds from the early prototype so existing installs get the curved scenic loop & fresh dates
+                    // Upgrade untouched initial sample seeds so existing installs get the proper archetype, surface colors, and fresh dates
                     if let legacyIdx = loadedTrips.firstIndex(where: {
                         $0.id == SampleTrips.gravelLoop.id
-                            && ($0.route.coordinates?.count ?? 0) == 20
+                            && (($0.route.coordinates?.count ?? 0) == 20 || $0.tag == "gravel")
                     }) {
                         try await store.upsertTrip(SampleTrips.gravelLoop, markNeedsSync: false)
                         loadedTrips[legacyIdx] = SampleTrips.gravelLoop
                     }
                     if let commuteIdx = loadedTrips.firstIndex(where: {
                         $0.id == SampleTrips.morningCommute.id
-                            && ($0.route.coordinates?.count ?? 0) == 5
+                            && (($0.route.coordinates?.count ?? 0) == 5 || $0.tag == "commute")
                     }) {
                         try await store.upsertTrip(SampleTrips.morningCommute, markNeedsSync: false)
                         loadedTrips[commuteIdx] = SampleTrips.morningCommute

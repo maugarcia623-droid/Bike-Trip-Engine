@@ -1,18 +1,33 @@
 import Foundation
 
+/// Interactive Cycling Multi-Tool tabs matching `src/components/tools/FreeWebToolsView.tsx`.
+public enum MultiToolTab: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case tyrePressure = "tyre-pressure"
+    case flipLoop = "flip-my-loop"
+    case fuelPlan = "fuel-plan"
+    case waterBakery = "water-bakery"
+    case whatToWear = "what-to-wear"
+    case leaveBy = "leave-by"
+    case stemSticker = "stem-sticker"
+
+    public var id: String { rawValue }
+}
+
 /// Navigation destinations pushed onto the root `NavigationStack`.
 public enum AppDestination: Hashable, Sendable {
     case ridePlan(tripId: String)
     case settings
-    case multiToolPlaceholder
+    case multiTool(initialTab: MultiToolTab?)
 }
 
-/// Modal sheets presented from Home or Settings.
+/// Modal sheets presented from Home or Ride Plan.
 public enum ActiveSheet: String, Identifiable, Sendable {
     case onboarding
     case garage
     case tripSwitcher
     case quickRideBuilder
+    case weatherConditions
+    case tripSetup
 
     public var id: String { rawValue }
 }
