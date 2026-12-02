@@ -50,7 +50,12 @@ public struct TripSwitcherSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isFr ? "Fermer" : "Close") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(isFr ? "Fermer" : "Close")
+                            .foregroundStyle(CadenceColors.ink)
+                    }
                 }
             }
         }

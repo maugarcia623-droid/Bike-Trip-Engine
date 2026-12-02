@@ -268,21 +268,44 @@ public enum MapGeoJSONBuilder {
         let features: [[String: Any]] = markers.map { marker in
             let fillHex: String
             let textHex: String
+            let strokeHex: String
+            let radius: Double
+            let label: String
             switch marker.kind {
-            case .start, .finish, .waypoint:
+            case .start:
+                fillHex = "#10B981"
+                textHex = "#FFFFFF"
+                strokeHex = theme == .oledDark ? "#161618" : "#FFFFFF"
+                radius = 7.5
+                label = ""
+            case .finish:
+                fillHex = "#EF4444"
+                textHex = "#FFFFFF"
+                strokeHex = theme == .oledDark ? "#161618" : "#FFFFFF"
+                radius = 7.5
+                label = ""
+            case .waypoint:
                 fillHex = colors.voltAccentHex
                 textHex = colors.inkHex
+                strokeHex = colors.inkHex
+                radius = 9.0
+                label = marker.label
             case .stageBoundary:
                 fillHex = theme == .oledDark ? "#161618" : "#111111"
                 textHex = "#F2F455"
+                strokeHex = "#F2F455"
+                radius = 10.0
+                label = marker.label
             }
 
             var props: [String: Any] = [
                 "id": marker.id,
                 "kind": marker.kind.rawValue,
-                "label": marker.label,
+                "label": label,
                 "fillHex": fillHex,
                 "textHex": textHex,
+                "strokeHex": strokeHex,
+                "radius": radius,
             ]
             if let day = marker.dayNumber {
                 props["dayNumber"] = day

@@ -36,6 +36,8 @@ public struct CadenceMapView: UIViewRepresentable {
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         mapView.delegate = context.coordinator
         mapView.logoView.isHidden = false
+        mapView.logoView.alpha = 0.65
+        mapView.attributionButton.tintColor = .secondaryLabel
         mapView.compassView.compassVisibility = .adaptive
         mapView.showsUserLocation = false
         mapView.allowsTilting = false
@@ -243,11 +245,13 @@ public struct CadenceMapView: UIViewRepresentable {
 
                 let circle = MLNCircleStyleLayer(identifier: IDs.poiCircleLayer, source: source)
                 circle.circleRadius = NSExpression(
-                    format: "TERNARY(isSelected == YES, 9.5, TERNARY(isPinned == YES, 8.5, 6.5))"
+                    format: "TERNARY(isSelected == YES, 8.5, TERNARY(isPinned == YES, 7.0, 5.2))"
                 )
                 circle.circleColor = NSExpression(forKeyPath: "colorHex")
-                circle.circleStrokeColor = NSExpression(forConstantValue: UIColor(hex: colors.inkHex))
-                circle.circleStrokeWidth = NSExpression(forConstantValue: 2.0)
+                circle.circleStrokeColor = NSExpression(
+                    forConstantValue: theme == .oledDark ? UIColor(hex: "#161618") : UIColor.white
+                )
+                circle.circleStrokeWidth = NSExpression(forConstantValue: 1.6)
                 style.addLayer(circle)
 
                 let label = MLNSymbolStyleLayer(identifier: IDs.poiLabelLayer, source: source)
@@ -272,9 +276,9 @@ public struct CadenceMapView: UIViewRepresentable {
                 style.addSource(source)
 
                 let circle = MLNCircleStyleLayer(identifier: IDs.markerCircleLayer, source: source)
-                circle.circleRadius = NSExpression(forConstantValue: 11.0)
+                circle.circleRadius = NSExpression(forKeyPath: "radius")
                 circle.circleColor = NSExpression(forKeyPath: "fillHex")
-                circle.circleStrokeColor = NSExpression(forConstantValue: UIColor(hex: colors.inkHex))
+                circle.circleStrokeColor = NSExpression(forKeyPath: "strokeHex")
                 circle.circleStrokeWidth = NSExpression(forConstantValue: 2.2)
                 style.addLayer(circle)
 

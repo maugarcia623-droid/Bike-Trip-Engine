@@ -50,6 +50,7 @@ public final class CadenceAppState {
 
     public var navigationPath: [AppDestination] = []
     public var activeSheet: ActiveSheet?
+    public var initialRidePlanTabRaw: String?
 
     private var didBootstrap = false
 
@@ -104,6 +105,22 @@ public final class CadenceAppState {
                         try await store.upsertTrip(sample, markNeedsSync: false)
                     }
                     loadedTrips = try await store.fetchActiveTrips()
+                } else {
+                    // Upgrade untouched initial sample seeds from the early prototype so existing installs get the curved scenic loop & fresh dates
+                    if let legacyIdx = loadedTrips.firstIndex(where: {
+                        $0.id == SampleTrips.gravelLoop.id
+                            && ($0.route.coordinates?.count ?? 0) == 20
+                    }) {
+                        try await store.upsertTrip(SampleTrips.gravelLoop, markNeedsSync: false)
+                        loadedTrips[legacyIdx] = SampleTrips.gravelLoop
+                    }
+                    if let commuteIdx = loadedTrips.firstIndex(where: {
+                        $0.id == SampleTrips.morningCommute.id
+                            && ($0.route.coordinates?.count ?? 0) == 5
+                    }) {
+                        try await store.upsertTrip(SampleTrips.morningCommute, markNeedsSync: false)
+                        loadedTrips[commuteIdx] = SampleTrips.morningCommute
+                    }
                 }
                 self.trips = loadedTrips
                 self.activeTripId = loadedTrips.first?.id
@@ -128,6 +145,15 @@ public final class CadenceAppState {
         self.authState = await authService.currentSession() != nil ? .signedIn(await authService.currentSession()!) : .signedOut
         if case .signedIn = authState {
             syncStatus = .synced
+        }
+
+        // Optional launch arguments for automated UI preview & deep-link testing
+        let args = ProcessInfo.processInfo.arguments
+        if let tabArg = args.first(where: { $0.hasPrefix("--tab=") }) {
+            initialRidePlanTabRaw = String(tabArg.dropFirst("--tab=".count))
+        }
+        if args.contains("--open-ride"), let firstId = activeTripId ?? trips.first?.id {
+            navigationPath = [.ridePlan(tripId: firstId)]
         }
     }
 

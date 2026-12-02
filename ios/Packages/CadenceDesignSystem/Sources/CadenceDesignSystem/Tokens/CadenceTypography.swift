@@ -50,9 +50,49 @@ public enum CadenceFonts {
         return false
     }()
 
+    /// Font family name matching the `nameID=1` table entry inside `AlloVariable.ttf`.
+    public static let alloFamilyName = "Allo Variable"
+
     @discardableResult
     public static func registerFontsIfNeeded() -> Bool {
         _registrationResult
+    }
+
+    /// Resolves the actual CoreText family name produced for a given voice/weight — useful in unit tests
+    /// to verify that `Allo Variable` is loaded rather than silently falling back to Helvetica.
+    public static func resolvedFamilyName(
+        size: CGFloat = 17,
+        weight: Font.Weight = .bold,
+        voice: CadenceFontVoice = .rounded
+    ) -> String {
+        guard registerFontsIfNeeded() else { return "System" }
+        let ctFont = makeCTFont(size: size, weight: weight, voice: voice)
+        return CTFontCopyFamilyName(ctFont) as String
+    }
+
+    /// Resolves the active CoreText variation axes (`wght`, `ROND`, `opsz`) for verification.
+    public static func resolvedVariationAxes(
+        size: CGFloat = 17,
+        weight: Font.Weight = .bold,
+        voice: CadenceFontVoice = .rounded
+    ) -> [String: Double] {
+        guard registerFontsIfNeeded() else { return [:] }
+        let ctFont = makeCTFont(size: size, weight: weight, voice: voice)
+        guard let dict = CTFontCopyVariation(ctFont) as? [NSNumber: Double] else { return [:] }
+        var result: [String: Double] = [:]
+        for (key, value) in dict {
+            let tag = key.uint32Value
+            let chars: [UInt8] = [
+                UInt8((tag >> 24) & 0xFF),
+                UInt8((tag >> 16) & 0xFF),
+                UInt8((tag >> 8) & 0xFF),
+                UInt8(tag & 0xFF),
+            ]
+            if let name = String(bytes: chars, encoding: .ascii) {
+                result[name] = value
+            }
+        }
+        return result
     }
 
     public static func font(
@@ -72,17 +112,14 @@ public enum CadenceFonts {
         scaledSize = size
         #endif
 
-        let descriptor = makeAlloDescriptor(size: scaledSize, weight: weight, voice: voice)
+        let ctFont = makeCTFont(size: scaledSize, weight: weight, voice: voice)
 
         #if canImport(UIKit)
-        let uiFont = UIFont(descriptor: descriptor, size: scaledSize)
-        return Font(uiFont)
+        return Font(ctFont as UIFont)
         #elseif canImport(AppKit)
-        let nsFont = NSFont(descriptor: descriptor, size: scaledSize)
-            ?? NSFont.systemFont(ofSize: scaledSize, weight: nsWeight(weight))
-        return Font(nsFont)
+        return Font(ctFont as NSFont)
         #else
-        return .custom("Allo", size: scaledSize, relativeTo: textStyle)
+        return .custom(alloFamilyName, size: scaledSize, relativeTo: textStyle)
         #endif
     }
 
@@ -94,6 +131,15 @@ public enum CadenceFonts {
             result = (result << 8) | UInt32(byte)
         }
         return NSNumber(value: result)
+    }
+
+    private static func makeCTFont(
+        size: CGFloat,
+        weight: Font.Weight,
+        voice: CadenceFontVoice
+    ) -> CTFont {
+        let descriptor = makeAlloDescriptor(size: size, weight: weight, voice: voice)
+        return CTFontCreateWithFontDescriptor(descriptor, size, nil)
     }
 
     private static func makeAlloDescriptor(
@@ -142,7 +188,7 @@ public enum CadenceFonts {
         }
 
         let attrs: [CFString: Any] = [
-            kCTFontFamilyNameAttribute: "Allo",
+            kCTFontFamilyNameAttribute: alloFamilyName,
             kCTFontVariationAttribute: variations,
             kCTFontFeatureSettingsAttribute: featureSettings,
         ]
@@ -206,17 +252,17 @@ public extension View {
         voice: CadenceFontVoice? = nil,
         tabular: Bool = true
     ) -> some View {
-        let spec: (size: CGFloat, weight: Font.Weight, defaultVoice: CadenceFontVoice, rel: Font.TextStyle) = {
+        let spec: (size: CGFloat, weight: Font.Weight, defaultVoice: CadenceFontVoice, rel: Font.TextStyle, tracking: CGFloat) = {
             switch style {
-            case .kpiHero: return (32, .bold, .rounded, .largeTitle)
-            case .kpi: return (26, .semibold, .rounded, .title)
-            case .cardTitle: return (17, .semibold, .rounded, .headline)
-            case .cardSubtitle: return (13, .regular, .sharp, .subheadline)
-            case .sectionHeading: return (15, .bold, .rounded, .subheadline)
-            case .body: return (14, .regular, .sharp, .body)
-            case .caption: return (12, .medium, .sharp, .caption)
-            case .eyebrow: return (10, .bold, .rounded, .caption2)
-            case .chip: return (12, .bold, .rounded, .caption)
+            case .kpiHero: return (40, .heavy, .rounded, .largeTitle, -1.0)
+            case .kpi: return (26, .bold, .rounded, .title, -0.5)
+            case .cardTitle: return (19, .bold, .rounded, .headline, -0.3)
+            case .cardSubtitle: return (13, .medium, .sharp, .subheadline, 0)
+            case .sectionHeading: return (15, .bold, .rounded, .subheadline, -0.15)
+            case .body: return (14, .regular, .sharp, .body, 0)
+            case .caption: return (12, .medium, .sharp, .caption, 0.05)
+            case .eyebrow: return (10.5, .bold, .rounded, .caption2, 0.5)
+            case .chip: return (12, .bold, .rounded, .caption, 0.1)
             }
         }()
 
@@ -228,9 +274,9 @@ public extension View {
         )
 
         if tabular {
-            self.font(resolvedFont).monospacedDigit()
+            self.font(resolvedFont).tracking(spec.tracking).monospacedDigit()
         } else {
-            self.font(resolvedFont)
+            self.font(resolvedFont).tracking(spec.tracking)
         }
     }
 }

@@ -31,6 +31,7 @@ public final class RidePlanViewModel {
     public var selectedSurfaceSegmentId: String?
     public var effortGuidedMode: Bool = true
     public var showPartnerSync: Bool = false
+    public var showAllMapPOIs: Bool = false
     public var cameraFitToken: Int = 1
 
     public var resupplyAmenities: [StageAmenity] = []
@@ -220,57 +221,27 @@ public final class RidePlanViewModel {
         }
     }
 
-    public var readiness: RideReadinessResult {
-        let activeBike = BikeSpecsCatalog.getActiveBike(riderSpecs)
-        let items = checklistItems
-        let checkedCount = items.filter(\.checked).count
-        let criticalTotal = items.filter(\.critical).count
-        let criticalChecked = items.filter { $0.critical && $0.checked }.count
-
-        let input = RideReadinessInput(
-            lang: lang,
-            weather: ReadinessWeatherInput(
-                rainRiskPct: trip.weather.precipitationRiskPercent,
-                baseWindKmH: trip.weather.baseWindSpeedKmH,
-                gustKmH: trip.weather.estuaryGustKmH,
-                headwindKmH: trip.weather.effectiveHeadwindKmH ?? 0,
-                feelsLikeC: Double(kitRecommendation.feelsLikeC)
-            ),
-            bike: ReadinessBikeInput(
-                name: activeBike.name,
-                category: activeBike.bikeCategory,
-                tireWidthMm: activeBike.tireWidthMm ?? 38,
-                isTubeless: activeBike.isTubeless
-            ),
-            terrain: ReadinessTerrainInput(
-                hasSurfaceData: true,
-                gravelPct: surfaceBreakdown.gravelPct,
-                singletrackPct: surfaceBreakdown.singletrackPct,
-                suitabilityLevel: surfaceBreakdown.suitability.overallLevel
-            ),
-            effort: ReadinessEffortInput(
-                ftpPercent: physics.ftpPercent,
-                movingHours: physics.movingTimeSeconds / 3600.0,
-                powerZone: physics.powerZone,
-                riderLevel: riderSpecs.riderLevel
-            ),
-            checklist: ReadinessChecklistInput(
-                total: items.count,
-                checked: checkedCount,
-                criticalTotal: criticalTotal,
-                criticalChecked: criticalChecked
-            ),
-            light: ReadinessLightInput(
-                nightPercent: Double(visibility.nightPercent),
-                twilightPercent: Double(visibility.twilightPercent)
-            ),
-            route: ReadinessRouteInput(
-                worstSeverity: waterGaps.criticalGaps.isEmpty ? "clear" : "critical",
-                issueCount: waterGaps.criticalGaps.count
-            ),
-            goStatus: physics.goStatus
+    /// Unified Ride Brief computed directly by `RideBriefEngine.buildRideBrief`,
+    /// providing headline, plain-English narrative, companion note, readiness gauge + 6-factor breakdown,
+    /// bottle badge, tyre pressure, and clickable top-3 priorities.
+    public var rideBrief: RideBriefData {
+        var enrichedTrip = trip
+        enrichedTrip.route.surfaceBreakdown = surfaceBreakdown
+        enrichedTrip.checklist = checklistItems
+        return RideBriefEngine.buildRideBrief(
+            trip: enrichedTrip,
+            physics: physics,
+            timeline: timeline,
+            riderSpecs: riderSpecs,
+            sectorForecast: nil,
+            amenities: combinedAmenities,
+            hasWaterScan: !resupplyAmenities.isEmpty,
+            lang: lang
         )
-        return RideReadinessEngine.computeRideReadiness(input)
+    }
+
+    public var readiness: RideReadinessResult {
+        rideBrief.readiness
     }
 
     // MARK: - MapLibre State Bridge
@@ -285,7 +256,13 @@ public final class RidePlanViewModel {
             )
         }
 
-        let pins: [MapResupplyPin] = combinedAmenities.map { amenity in
+        // Keep the hero map clean and scannable: show pinned/selected stops by default,
+        // and reveal all corridor stops only when the rider taps the Stops toggle pill.
+        let visibleAmenities: [StageAmenity] = showAllMapPOIs
+            ? combinedAmenities
+            : combinedAmenities.filter { ($0.isPinned ?? false) || $0.id == selectedAmenityId }
+
+        let pins: [MapResupplyPin] = visibleAmenities.map { amenity in
             let etaDetails = OverpassWaterGapEngine.calculateAmenityEtaDetails(
                 departureTime: timeline.hardDepartureTime,
                 routeKm: amenity.routeKm,
@@ -333,6 +310,15 @@ public final class RidePlanViewModel {
         var current = checklistItems
         if let idx = current.firstIndex(where: { $0.id == id }) {
             current[idx].checked.toggle()
+        }
+        trip.checklist = current
+        Task { await appState.saveTrip(trip) }
+    }
+
+    public func resetChecklist() {
+        var current = checklistItems
+        for idx in current.indices {
+            current[idx].checked = false
         }
         trip.checklist = current
         Task { await appState.saveTrip(trip) }

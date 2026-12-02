@@ -5,11 +5,21 @@ import CadenceCore
 
 @Suite("Design Tokens, Allo Variable & HIG Contrast")
 struct DesignTokensAndContrastTests {
-    @Test("AlloVariable.ttf is bundled and registers cleanly with CoreText")
+    @Test("AlloVariable.ttf is bundled, registers cleanly, and resolves to Allo Variable with wght/ROND axes")
     func alloFontRegisters() throws {
         let url = try #require(CadenceFonts.bundledFontURL)
         #expect(FileManager.default.fileExists(atPath: url.path))
         #expect(CadenceFonts.registerFontsIfNeeded() == true)
+        #expect(CadenceFonts.resolvedFamilyName(size: 24, weight: .bold, voice: .rounded) == "Allo Variable")
+        #expect(CadenceFonts.resolvedFamilyName(size: 14, weight: .regular, voice: .sharp) == "Allo Variable")
+
+        let roundedAxes = CadenceFonts.resolvedVariationAxes(size: 24, weight: .bold, voice: .rounded)
+        #expect(roundedAxes["wght"] == 700.0)
+        #expect(roundedAxes["ROND"] == 100.0)
+
+        let sharpAxes = CadenceFonts.resolvedVariationAxes(size: 14, weight: .medium, voice: .sharp)
+        #expect(sharpAxes["wght"] == 500.0)
+        #expect(sharpAxes["ROND"] == 0.0)
     }
 
     @Test("Concentric corner geometry formula holds across Card -> Pod -> SubPod")
