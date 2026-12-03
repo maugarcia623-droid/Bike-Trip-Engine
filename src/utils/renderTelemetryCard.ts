@@ -116,14 +116,13 @@ const ZONE_LABELS_FR: Record<PowerZoneCode, string> = {
   Z5: 'Z5 VO2 Max',
 };
 
-// ─── Dual-Voice Typography (DESIGN_SYSTEM.md Section 6) ───
-// The Rounded Voice for numbers, titles, and pills (strictly tabular numerals)
+// ─── Allo Dual-Voice Typography (DESIGN_SYSTEM.md Section 6) ───
+// Allo variable typeface (replaces SF Pro Rounded, Nunito & Inter)
 const FONT_ROUNDED =
-  'ui-rounded, -apple-system-rounded, "SF Pro Rounded", "Nunito", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  '"Allo", system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
 
-// The Body Voice for labels, row descriptions, and dates
 const FONT_BODY =
-  '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif';
+  '"Allo", system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
 
 // Default Route Corridor (Paris / Seine Express Bastille -> La Défense)
 const DEFAULT_ROUTE_COORDS: [number, number][] = [
@@ -1139,11 +1138,17 @@ function drawBottomFooterPod(
 }
 
 /**
- * Ensure web fonts are completely loaded before rasterizing canvas
+ * Ensure Allo variable web font is completely loaded before rasterizing canvas
  */
 async function ensureFontsReady(): Promise<void> {
-  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+  if (typeof document !== 'undefined' && document.fonts) {
     try {
+      await Promise.all([
+        document.fonts.load('500 21px "Allo"'),
+        document.fonts.load('600 22px "Allo"'),
+        document.fonts.load('700 24px "Allo"'),
+        document.fonts.load('800 68px "Allo"'),
+      ]);
       await document.fonts.ready;
     } catch {
       // Gracefully continue

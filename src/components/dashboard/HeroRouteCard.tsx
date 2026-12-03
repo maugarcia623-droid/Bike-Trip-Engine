@@ -976,7 +976,8 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
             : TriangleAlert;
 
         const tooltipEl = document.createElement('div');
-        tooltipEl.style.cssText = 'font-family:ui-rounded,Nunito,sans-serif;padding:2px 4px;';
+        tooltipEl.style.cssText =
+          'font-family:"Allo",system-ui,sans-serif;font-variation-settings:"ROND" 100;font-feature-settings:"clig" 1,"calt" 1,"ss03" 1,"cv03" 1,"cv05" 1;padding:2px 4px;';
         const titleEl = document.createElement('div');
         titleEl.style.cssText = 'font-weight:800;font-size:11px;';
         titleEl.textContent = isFr ? seg.nameFr : seg.nameEn;
@@ -1025,7 +1026,7 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
             if (wp.coordinates) {
               const wpIcon = L.divIcon({
                 className: 'custom-map-marker',
-                html: `<div style="background-color: #F2F455; color: #111111; width: 18px; height: 18px; border-radius: 9999px; border: 2px solid #111111; display:flex; align-items:center; justify-content:center; font-size:9.5px; font-weight:800; font-family:ui-rounded,Nunito,sans-serif; box-shadow:0 2px 6px rgba(0,0,0,0.3);">${idx + 1}</div>`,
+                html: `<div style="background-color: #F2F455; color: #111111; width: 18px; height: 18px; border-radius: 9999px; border: 2px solid #111111; display:flex; align-items:center; justify-content:center; font-size:9.5px; font-weight:800; font-family:'Allo',system-ui,sans-serif; font-variation-settings:'ROND' 100; font-feature-settings:'clig' 1,'calt' 1,'ss03' 1,'cv03' 1,'cv05' 1; box-shadow:0 2px 6px rgba(0,0,0,0.3);">${idx + 1}</div>`,
                 iconSize: [18, 18],
                 iconAnchor: [9, 9],
               });
@@ -1343,17 +1344,17 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
 
       const popupEl = document.createElement('div');
       popupEl.style.cssText =
-        'padding: 4px; font-family: ui-sans-serif, system-ui, sans-serif; min-width: 160px; line-height: 1.3;';
+        'padding: 4px; font-family: "Allo", system-ui, sans-serif; font-variation-settings: "ROND" 0; font-feature-settings: "clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "zero" 1; min-width: 160px; line-height: 1.3;';
 
       const headerRow = document.createElement('div');
       headerRow.style.cssText =
         'display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 2px;';
       const catSpan = document.createElement('span');
-      catSpan.style.cssText = `font-size: 10px; font-weight: 700; color: ${catBg}; letter-spacing: 0.2px;`;
+      catSpan.style.cssText = `font-size: 10px; font-weight: 700; color: ${catBg}; letter-spacing: 0.2px; font-variation-settings: "ROND" 100; font-feature-settings: "clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "cv05" 1;`;
       catSpan.textContent = catLabel;
       const kmSpan = document.createElement('span');
       kmSpan.style.cssText =
-        'font-size: 10px; font-weight: 700; background: #eee; color: #111; padding: 1px 6px; border-radius: 9999px; font-variant-numeric: tabular-nums;';
+        'font-size: 10px; font-weight: 700; background: #eee; color: #111; padding: 1px 6px; border-radius: 9999px; font-variant-numeric: tabular-nums; font-variation-settings: "ROND" 100; font-feature-settings: "clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "cv05" 1;';
       kmSpan.textContent = `${amenity.routeKm} km`;
       headerRow.appendChild(catSpan);
       headerRow.appendChild(kmSpan);

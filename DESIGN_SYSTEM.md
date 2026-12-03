@@ -15,7 +15,7 @@ The **Cadence** design system merges two distinct visual disciplines:
 * **No Generic Dashboards**: Do not generate standard SaaS cards with grey borders and generic blue buttons. Adhere strictly to the concentric geometry, 4-layer tonal architecture, and dual-tone keyline icons described below.
 * **Zero Layout Shift (CLS = 0)**: Interactive selection states MUST NEVER change element outer dimensions. Borders must not toggle between `0px` and `2px`; use `ring-2 ring-inset` exclusively.
 * **Concentric Corner Geometry**: Nested elements must follow the mathematical concentricity formula: $\text{Outer Radius} = \text{Inner Radius} + \text{Padding}$.
-* **Dual-Voice Typography**: Use the **Rounded Voice** (SF Pro Rounded / Nunito) for numbers, headers, badges, and chips; use the **Body Voice** (Inter) for prose and form inputs.
+* **Dual-Voice Typography (Allo Variable)**: Use **Allo Rounded** (`ROND 100`, dotted zeroes) for numbers, headers, badges, and chips; use **Allo Sharp** (`ROND 0`, slashed zeroes) for prose and form inputs — both with typed arrows (`clig`), open figures (`ss03`), and tailed `l` (`cv03`).
 
 ---
 
@@ -160,19 +160,28 @@ Interactive chips and status badges adhere to a strict **4-layer unified-hue sys
 
 ## 6. Typography & Tabular Numerals
 
-### The Dual-Voice Typography System
+### The Allo Dual-Voice Typography System
 
-1. **The Rounded Voice (`.font-rounded`)**:
-   - **Stack**: `ui-rounded, -apple-system-rounded, "SF Pro Rounded", Nunito, Inter, sans-serif`
+Cadence uses the self-hosted **Allo** variable typeface (`allo-font`, axes `opsz` 9–32, `wght` 100–900, `ROND` 0–100) for both voices, with automatic optical sizing (`font-optical-sizing: auto`) and shared OpenType features:
+- **Typed arrows**: `clig` + `calt` (auto-converts `->`, `<-`, `<->`, `=>`; base `letter-spacing: normal` keeps ligatures active)
+- **Open figures**: `ss03` (open `4`, `6`, `9`)
+- **Tailed lowercase `l`**: `cv03`
+
+1. **The Rounded Voice (`.font-rounded`, `font-sans`, default app UI)**:
+   - **Stack**: `"Allo", system-ui, -apple-system, BlinkMacSystemFont, sans-serif`
+   - **Variation**: `font-variation-settings: "ROND" 100`
+   - **Features**: `"clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "cv05" 1` (dotted zeroes)
    - **Weights**: Semibold (`700`), Bold (`800`), Extrabold (`800`)
-   - **Usage**: All numbers, big metrics, card titles (`h1`-`h4`), chips, badges, and status labels.
-2. **The Body Voice (`font-body`)**:
-   - **Stack**: `'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif`
-   - **Letter Spacing**: `-0.01em`
-   - **Usage**: Paragraphs, explanatory copy, checklists, form input fields, and tooltips.
+   - **Usage**: All numbers, big metrics, card titles (`h1`-`h4`), chips, badges, buttons, and status labels.
+2. **The Sharp Voice (`font-body`, `.font-sharp`, `p`, form inputs)**:
+   - **Stack**: `"Allo", system-ui, -apple-system, BlinkMacSystemFont, sans-serif`
+   - **Variation**: `font-variation-settings: "ROND" 0`
+   - **Features**: `"clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "zero" 1` (slashed zeroes)
+   - **Letter Spacing**: `normal` (lets Allo optical sizing handle tracking without disabling typed-arrow ligatures)
+   - **Usage**: Paragraphs, explanatory copy, checklists, form input fields, pickers, and tooltips.
 
 ### Strict Tabular Numerals Requirement (`.tnum`)
-Every single numerical readout (watts, speeds, distances, countdown timers, elevation meters, percentages) MUST carry `.tnum` (`font-variant-numeric: tabular-nums`). This prevents UI jitter during live recalculations.
+Every single numerical readout (watts, speeds, distances, countdown timers, elevation meters, percentages) MUST carry `.tnum` (`font-variant-numeric: tabular-nums`). Never set `font-feature-settings: "tnum" 1` directly on `.tnum` or it would overwrite Allo's active `ss03`/`cv03`/`cv05`/`zero`/`clig` features.
 
 ```html
 <!-- Correct Implementation -->
@@ -625,7 +634,7 @@ High-resolution 1080×1920 canvas generator rendering vintage thermal cue sheets
   2. `transparent` (Sticker Mode): Zero-background HUD sticker ideal for overlaying onto real cycling photography.
 * **Data Hierarchy**:
   1. Top metadata pills (Route Distance, Moving Duration, Target Power).
-  2. Main route title (60px Extrabold SF Pro Rounded / Nunito).
+  2. Main route title (60px Extrabold Allo).
   3. Aspect-corrected GPX route trace with yellow-vest pennant pins.
   4. Elevation terrain strip ($D+$ ascent / $D-$ descent).
   5. 6-cell aerodynamic power & speed grid (Speed, Watts, CdA, Crr, Headwind penalty, Work kJ).
@@ -786,7 +795,7 @@ The application uses an **Apple-inspired motion graphics system** for typography
 
 ### ✅ Mandatory Best Practices (ALWAYS DO)
 1. **Use semantic CSS variables for surfaces**: `bg-card`, `bg-pod`, `bg-canvas`, `text-ink`, `text-ink-secondary`, `text-ink-muted`.
-2. **Apply `.font-rounded` to all KPIs, headers, and badges**: Ensure SF Pro Rounded / Nunito voice is active for numerical readouts.
+2. **Apply `.font-rounded` to all KPIs, headers, and badges**: Ensure Allo Rounded (`ROND 100`, dotted zeroes) is active for numerical readouts.
 3. **Use `active:scale-[0.98]`** on interactive pills and buttons for tactile physical feedback.
 4. **Isolate duotone icons with `CHIP_DUOTONE_ISOLATION_CLASSES`** so secondary layers render at 30% visual weight.
 5. **Provide a `solidBacker` for icon badges placed over dashed timeline spines** to prevent background lines showing through translucent dark surfaces.

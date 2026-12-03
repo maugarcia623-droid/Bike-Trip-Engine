@@ -699,7 +699,7 @@ export const GpxStageSlicerModal: React.FC<GpxStageSlicerModalProps> = ({
     const endPt = spine.coordinates[spine.coordinates.length - 1];
     const startIcon = L.divIcon({
       className: 'cadence-slicer-pin',
-      html: `<div style="width:28px;height:28px;border-radius:999px;background:#111111;color:#F2F455;border:2.5px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;font-family:Nunito,sans-serif;">A</div>`,
+      html: `<div style="width:28px;height:28px;border-radius:999px;background:#111111;color:#F2F455;border:2.5px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;font-family:'Allo',system-ui,sans-serif;font-variation-settings:'ROND' 100;font-feature-settings:'clig' 1,'calt' 1,'ss03' 1,'cv03' 1,'cv05' 1;">A</div>`,
       iconSize: [28, 28],
       iconAnchor: [14, 14],
     });
@@ -709,7 +709,7 @@ export const GpxStageSlicerModal: React.FC<GpxStageSlicerModalProps> = ({
 
     const endIcon = L.divIcon({
       className: 'cadence-slicer-pin',
-      html: `<div style="width:28px;height:28px;border-radius:999px;background:#F2F455;color:#111111;border:2.5px solid #111111;box-shadow:0 3px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;font-family:Nunito,sans-serif;">B</div>`,
+      html: `<div style="width:28px;height:28px;border-radius:999px;background:#F2F455;color:#111111;border:2.5px solid #111111;box-shadow:0 3px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;font-family:'Allo',system-ui,sans-serif;font-variation-settings:'ROND' 100;font-feature-settings:'clig' 1,'calt' 1,'ss03' 1,'cv03' 1,'cv05' 1;">B</div>`,
       iconSize: [28, 28],
       iconAnchor: [14, 14],
     });
@@ -802,7 +802,7 @@ export const GpxStageSlicerModal: React.FC<GpxStageSlicerModalProps> = ({
 
       return L.divIcon({
         className: 'cadence-slicer-cut-pin',
-        html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px 3px 6px;border-radius:999px;background:${isSelected ? '#111111' : color};color:#FFFFFF;border:2.5px solid ${isSelected ? '#F2F455' : '#FFFFFF'};box-shadow:0 4px 14px rgba(0,0,0,0.38);font-family:Nunito,sans-serif;font-weight:800;font-size:11px;white-space:nowrap;cursor:grab;transform:translate(-50%,-50%);">
+        html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px 3px 6px;border-radius:999px;background:${isSelected ? '#111111' : color};color:#FFFFFF;border:2.5px solid ${isSelected ? '#F2F455' : '#FFFFFF'};box-shadow:0 4px 14px rgba(0,0,0,0.38);font-family:'Allo',system-ui,sans-serif;font-variation-settings:'ROND' 100;font-feature-settings:'clig' 1,'calt' 1,'ss03' 1,'cv03' 1,'cv05' 1;font-weight:800;font-size:11px;white-space:nowrap;cursor:grab;transform:translate(-50%,-50%);">
           <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:999px;background:rgba(0,0,0,0.22);font-size:9.5px;">${badgeLabel}</span>
           <span>${shortPlace}</span>
         </div>`,
@@ -908,7 +908,7 @@ export const GpxStageSlicerModal: React.FC<GpxStageSlicerModalProps> = ({
       );
       const icon = L.divIcon({
         className: 'cadence-overnight-spot-pin',
-        html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:#FFFFFF;color:#111111;border:2px solid ${kindColor[spot.kind]};box-shadow:0 3px 10px rgba(0,0,0,0.28);font-size:10.5px;font-weight:700;font-family:Inter,sans-serif;white-space:nowrap;cursor:pointer;transform:translate(-50%,-100%);">
+        html: `<div style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:#FFFFFF;color:#111111;border:2px solid ${kindColor[spot.kind]};box-shadow:0 3px 10px rgba(0,0,0,0.28);font-size:10.5px;font-weight:700;font-family:'Allo',system-ui,sans-serif;font-variation-settings:'ROND' 0;font-feature-settings:'clig' 1,'calt' 1,'ss03' 1,'cv03' 1,'zero' 1;white-space:nowrap;cursor:pointer;transform:translate(-50%,-100%);">
           <span style="display:inline-flex;align-items:center;color:${kindColor[spot.kind]};">${spotIconSvg}</span>
           <span>${spot.name.slice(0, 18)}</span>
         </div>`,

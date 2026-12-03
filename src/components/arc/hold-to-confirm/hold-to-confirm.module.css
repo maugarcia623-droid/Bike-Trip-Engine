@@ -11,6 +11,8 @@
   border: 0;
   border-radius: var(--radius-control, 9999px);
   font-family: var(--font-body);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
   font-size: var(--text-xs, 0.75rem);
   font-weight: 700;
   overflow: hidden;

@@ -165,9 +165,27 @@ allowedHosts: true,
                 'sub-pod': '0.5rem',/* 8px — Nested elements inside pods */
               },
               fontFamily: {
-                sans: ['ui-rounded', '-apple-system-rounded', '"SF Pro Rounded"', 'Nunito', 'Inter', 'sans-serif'],
-                mono: ['ui-rounded', '-apple-system-rounded', '"SF Pro Rounded"', 'Nunito', 'Inter', 'sans-serif'],
-                body: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'system-ui', 'sans-serif'],
+                sans: [
+                  ['"Allo"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                  {
+                    fontVariationSettings: '"ROND" 100',
+                    fontFeatureSettings: '"clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "cv05" 1',
+                  },
+                ],
+                mono: [
+                  ['"Allo"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                  {
+                    fontVariationSettings: '"ROND" 100',
+                    fontFeatureSettings: '"clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "cv05" 1',
+                  },
+                ],
+                body: [
+                  ['"Allo"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                  {
+                    fontVariationSettings: '"ROND" 0',
+                    fontFeatureSettings: '"clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "zero" 1',
+                  },
+                ],
               },
               backdropBlur: {
                 xs: '3px',

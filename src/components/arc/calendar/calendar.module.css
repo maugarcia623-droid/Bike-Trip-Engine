@@ -2,7 +2,7 @@
 /* The header is its own size container: below 260px the title takes a full row and the controls sit under it, decided by width alone so a long month name never reflows it. */
 .header { container-type: inline-size; display: grid; min-height: 34px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin-bottom: 14px; }
 @container (max-width: 259px) { .heading, .navigation { grid-column: 1 / -1; } .navigation { justify-self: end; } }
-.heading { min-width: 0; margin: 0; font-family: var(--font-body); font-size: var(--text-base); font-weight: 500; line-height: var(--leading-body); letter-spacing: var(--tracking-body); }
+.heading { min-width: 0; margin: 0; font-family: var(--font-body); font-variation-settings: var(--allo-variation-rounded); font-feature-settings: var(--allo-features-rounded); font-size: var(--text-base); font-weight: 500; line-height: var(--leading-body); letter-spacing: var(--tracking-body); }
 /* The global heading rule forces a tight line-height on h2, so the title row sets its own to center with the controls. */
 .title { display: grid; line-height: var(--leading-body); }
 /* Old and new titles share one cell while they cross, so the heading never changes height or jumps. */

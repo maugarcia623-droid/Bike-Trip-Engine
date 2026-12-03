@@ -84,9 +84,9 @@
   --focus-outline: #A3B300;
   --focus-outline-offset: 2px;
 
-  /* ── Typography ── */
-  --font-geist: ui-rounded, -apple-system-rounded, "SF Pro Rounded", Nunito, Inter, sans-serif;
-  --font-inter: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  /* ── Typography (Allo Dual-Voice: Roundness 100 Rounded / Roundness 0 Sharp) ── */
+  --font-geist: "Allo", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-inter: "Allo", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: var(--font-geist);
   --font-body: var(--font-geist);
 
@@ -102,7 +102,7 @@
   --text-5xl: 2.5rem;     /* 40px */
 
   --tracking-display: -0.02em;
-  --tracking-body: -0.01em;
+  --tracking-body: normal;
   --leading-display: 1.1;
   --leading-body: 1.4;
 

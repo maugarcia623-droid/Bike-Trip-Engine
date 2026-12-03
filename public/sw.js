@@ -1,6 +1,6 @@
 // Cadence Service Worker — App Shell, Map Tiles, Offline Prefetch & Share Target
 const SHARE_CACHE_NAME = 'cadence-share-v1';
-const SHELL_CACHE_NAME = 'cadence-shell-v2';
+const SHELL_CACHE_NAME = 'cadence-shell-v3';
 const TILE_CACHE_NAME = 'cadence-tiles-v1';
 const SHARED_FILE_KEY = '/__cadence_shared_route_file__';
 const MAX_CACHED_TILES = 300;
@@ -12,14 +12,8 @@ const TILE_HOSTS = [
   'server.arcgisonline.com',
 ];
 
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
-
 function isTileRequest(url) {
   return TILE_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
-}
-
-function isFontAsset(url) {
-  return FONT_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
 }
 
 function isStaticShellAsset(url) {
@@ -190,8 +184,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Same-origin static assets & Google Fonts: Cache-first with network fill
-  if (isStaticShellAsset(url) || isFontAsset(url)) {
+  // 3. Same-origin static assets (including self-hosted Allo .woff2 fonts): Cache-first with network fill
+  if (isStaticShellAsset(url)) {
     event.respondWith(
       caches.open(SHELL_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(event.request);

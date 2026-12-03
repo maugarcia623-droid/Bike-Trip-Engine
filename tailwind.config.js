@@ -12,7 +12,7 @@ export default {
         '5.5': '1.375rem',
         '84': '21rem',
       },
-      /* Rounded data/headers are set in 700/800 (SF Pro Rounded 700/800, Nunito 600/700/800) */
+      /* Allo variable weights (100–900): rounded data/headers stay bold at 700/800 */
       fontWeight: {
         semibold: '700',
         bold: '800',
@@ -62,11 +62,29 @@ export default {
         'sub-pod': '0.75rem',/* 12px — Secondary nested elements inside pods */
       },
       fontFamily: {
-        /* Rounded voice (data, metrics, labels & headers): SF Pro Rounded on Mac, Nunito cross-platform fallback */
-        sans: ['ui-rounded', '-apple-system-rounded', '"SF Pro Rounded"', 'Nunito', 'Inter', 'sans-serif'],
-        mono: ['"SF Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
-        /* Inter: comfortable reading text — paragraphs, placeholders, buttons, inputs */
-        body: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'system-ui', 'sans-serif'],
+        /* Rounded voice (Allo ROND 100): data, metrics, labels & headers — dotted zeroes, open figures, tailed l, typed arrows */
+        sans: [
+          ['"Allo"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          {
+            fontVariationSettings: '"ROND" 100',
+            fontFeatureSettings: '"clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "cv05" 1',
+          },
+        ],
+        mono: [
+          ['"Allo"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          {
+            fontVariationSettings: '"ROND" 100',
+            fontFeatureSettings: '"clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "cv05" 1',
+          },
+        ],
+        /* Sharp voice (Allo ROND 0): comfortable reading text — paragraphs, placeholders, inputs — slashed zeroes, open figures, tailed l, typed arrows */
+        body: [
+          ['"Allo"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          {
+            fontVariationSettings: '"ROND" 0',
+            fontFeatureSettings: '"clig" 1, "calt" 1, "ss03" 1, "cv03" 1, "zero" 1',
+          },
+        ],
       },
       backdropBlur: {
         xs: '3px',

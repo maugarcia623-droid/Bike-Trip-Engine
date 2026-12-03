@@ -61,9 +61,11 @@
   background: var(--timeline-surface, var(--surface));
   color: var(--foreground);
   font-family: var(--font-geist);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
   font-size: var(--text-xs);
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: normal;
   line-height: var(--leading-body);
 }
 
@@ -90,6 +92,8 @@
 .count {
   color: var(--text-muted);
   font-family: var(--font-geist);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
   font-size: var(--text-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -290,6 +294,8 @@ button.trigger:active {
 .title {
   color: var(--text-secondary);
   font-family: var(--font-geist);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1.35;
@@ -309,6 +315,8 @@ button.trigger:active {
 .meta {
   color: var(--text-muted);
   font-family: var(--font-inter);
+  font-variation-settings: var(--allo-variation-sharp);
+  font-feature-settings: var(--allo-features-sharp);
   font-size: var(--text-xs);
   line-height: var(--leading-body);
   overflow-wrap: break-word;
@@ -328,6 +336,8 @@ button.trigger:active {
   justify-content: flex-end;
   color: var(--text-muted);
   font-family: var(--font-geist);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
   font-size: var(--text-sm);
   font-weight: 600;
   line-height: 1.2;
@@ -369,6 +379,8 @@ button.trigger:active {
   padding: 0 var(--space-3) var(--space-3);
   color: var(--text-secondary);
   font-family: var(--font-inter);
+  font-variation-settings: var(--allo-variation-sharp);
+  font-feature-settings: var(--allo-features-sharp);
   font-size: var(--text-xs);
   line-height: 1.55;
 }

@@ -4,6 +4,8 @@
   border-radius: var(--arc-radius-lg, 14px);
   overflow: hidden;
   font-family: var(--arc-font-rounded);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
 }
 
 :where(.secondary) {
@@ -22,6 +24,8 @@
   justify-content: center;
   gap: 6px;
   font-family: var(--arc-font-rounded);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
   font-weight: 600;
   color: var(--arc-text-secondary);
   background: transparent;

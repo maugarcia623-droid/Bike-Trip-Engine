@@ -230,7 +230,8 @@ export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
 
     const buildSegmentTooltip = (name: string, detail: string): HTMLElement => {
       const container = document.createElement('div');
-      container.style.cssText = 'font-family:ui-rounded,Nunito,sans-serif;font-size:11px;';
+      container.style.cssText =
+        'font-family:"Allo",system-ui,sans-serif;font-variation-settings:"ROND" 100;font-feature-settings:"clig" 1,"calt" 1,"ss03" 1,"cv03" 1,"cv05" 1;font-size:11px;';
       const strong = document.createElement('strong');
       strong.textContent = name;
       container.appendChild(strong);
@@ -294,7 +295,7 @@ export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
       }
 
       const el = document.createElement('div');
-      el.style.cssText = `display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;${bg}font-family:ui-rounded,SF Pro Rounded,Nunito,sans-serif;font-weight:800;font-size:12px;box-shadow:0 3px 10px rgba(0,0,0,0.35);cursor:pointer;transition:transform 0.15s ease;`;
+      el.style.cssText = `display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;${bg}font-family:"Allo",system-ui,sans-serif;font-variation-settings:"ROND" 100;font-feature-settings:"clig" 1,"calt" 1,"ss03" 1,"cv03" 1,"cv05" 1;font-weight:800;font-size:12px;box-shadow:0 3px 10px rgba(0,0,0,0.35);cursor:pointer;transition:transform 0.15s ease;`;
       el.title = title;
       el.textContent = label;
 

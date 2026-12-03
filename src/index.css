@@ -29,6 +29,13 @@
     --icon-secondary: currentColor;
     --icon-secondary-opacity: 0.3;
 
+    /* Allo Dual-Voice Typography Tokens */
+    --font-allo: 'Allo', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --allo-variation-rounded: 'ROND' 100;
+    --allo-features-rounded: 'clig' 1, 'calt' 1, 'ss03' 1, 'cv03' 1, 'cv05' 1;
+    --allo-variation-sharp: 'ROND' 0;
+    --allo-features-sharp: 'clig' 1, 'calt' 1, 'ss03' 1, 'cv03' 1, 'zero' 1;
+
     /* Unified sticky top navigation bar height (keeps sticky sub-navs flush beneath Top Bar) */
     --cadence-nav-h: calc(57px + env(safe-area-inset-top, 0px));
   }
@@ -93,9 +100,13 @@
     max-width: 100%;
     background-color: rgb(var(--ds-canvas));
     color: rgb(var(--ds-ink));
-    /* Rounded voice is the default for headers, labels, metrics & data: SF Pro Rounded on Mac, Nunito fallback */
-    font-family: ui-rounded, -apple-system-rounded, 'SF Pro Rounded', Nunito, Inter, sans-serif;
-    letter-spacing: 0;
+    /* Rounded voice (Allo ROND 100, dotted zeroes) is the default for headers, labels, metrics & data */
+    font-family: var(--font-allo);
+    font-optical-sizing: auto;
+    font-variation-settings: var(--allo-variation-rounded);
+    font-feature-settings: var(--allo-features-rounded);
+    font-variant-ligatures: contextual common-ligatures;
+    letter-spacing: normal;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -160,14 +171,18 @@
     text-align: left;
   }
 
-  /* Inter is reserved for comfortable reading text: paragraphs & form text/placeholders */
+  /* Sharp voice (Allo ROND 0, slashed zeroes) is reserved for comfortable reading text: paragraphs & form controls */
   p,
   input,
   textarea,
   select,
   option {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
-    letter-spacing: -0.01em;
+    font-family: var(--font-allo);
+    font-optical-sizing: auto;
+    font-variation-settings: var(--allo-variation-sharp);
+    font-feature-settings: var(--allo-features-sharp);
+    font-variant-ligatures: contextual common-ligatures;
+    letter-spacing: normal;
   }
 
   /* Prevent iOS Safari auto-zoom on focus across all mobile form controls */
@@ -179,17 +194,20 @@
     }
   }
 
-  /* Headers use the rounded voice at 700/800 */
+  /* Headers use the rounded voice (Allo ROND 100) at 700/800; optical sizing tightens display sizes cleanly */
   h1, h2, h3, h4 {
-    letter-spacing: -0.01em;
+    font-variation-settings: var(--allo-variation-rounded);
+    font-feature-settings: var(--allo-features-rounded);
+    letter-spacing: normal;
     font-weight: 700;
   }
 }
 
-/* Tabular figures for crisp alignment of KPIs, distances, and times */
+/* Tabular figures for crisp alignment of KPIs, distances, and times.
+   Uses font-variant-numeric alone so it composes with Allo's active OpenType features
+   (typed arrows, open figures, tailed l, dotted/slashed zeroes) instead of resetting them. */
 .tnum {
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
 }
 
 /* ── DESIGN SYSTEM COMPONENTS & ASPHALT GRAPHICAL ELEMENTS ── */
@@ -275,9 +293,17 @@
   }
 }
 
-/* ── ROUNDED TYPEFACE ENFORCEMENT ── */
+/* ── ALLO DUAL-VOICE ENFORCEMENT ── */
 .font-rounded {
-  font-family: ui-rounded, -apple-system-rounded, 'SF Pro Rounded', Nunito, sans-serif !important;
+  font-family: var(--font-allo) !important;
+  font-variation-settings: var(--allo-variation-rounded) !important;
+  font-feature-settings: var(--allo-features-rounded) !important;
+}
+
+.font-sharp {
+  font-family: var(--font-allo) !important;
+  font-variation-settings: var(--allo-variation-sharp) !important;
+  font-feature-settings: var(--allo-features-sharp) !important;
 }
 
 /* ── PRINT MEDIA ENFORCEMENT ── */
@@ -611,6 +637,7 @@ svg polyline[stroke-opacity="0.4"] {
 /* ── LEAFLET CONTAINER SMOOTH THEME BACKGROUND (PREVENTS DEFAULT #DDD WHITE FLASH) ── */
 .leaflet-container {
   background-color: transparent !important;
+  font-family: var(--font-allo) !important;
   outline: none;
 }
 

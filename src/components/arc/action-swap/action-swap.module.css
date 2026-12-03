@@ -9,6 +9,8 @@
   border: 0;
   border-radius: var(--radius-control, 9999px);
   font-family: var(--font-body);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;

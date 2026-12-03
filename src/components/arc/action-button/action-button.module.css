@@ -14,10 +14,12 @@
   color: var(--arc-btn-primary-fg, #4D5200);
   box-shadow: inset 0 0 0 2px var(--arc-btn-primary-ring, #A3B300), var(--shadow-resting);
   font-family: var(--font-body);
+  font-variation-settings: var(--allo-variation-rounded);
+  font-feature-settings: var(--allo-features-rounded);
   font-size: var(--text-sm, 0.8125rem);
   font-weight: 700;
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  letter-spacing: normal;
   white-space: nowrap;
   user-select: none;
   cursor: pointer;
