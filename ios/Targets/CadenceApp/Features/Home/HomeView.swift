@@ -563,7 +563,7 @@ public struct HomeView: View {
                             }
                             .foregroundStyle(CadenceColors.ink)
                             .frame(width: 132)
-                            .frame(minHeight: 136)
+                            .frame(maxHeight: .infinity)
                             .background(CadenceColors.card)
                             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                             .overlay(
@@ -1681,8 +1681,7 @@ private struct CompactTripCarouselCard: View {
                 }
             }
             .padding(14)
-            .frame(width: 268)
-            .frame(minHeight: 136, alignment: .topLeading)
+            .frame(width: 268, alignment: .topLeading)
             .background(CadenceColors.card)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(
