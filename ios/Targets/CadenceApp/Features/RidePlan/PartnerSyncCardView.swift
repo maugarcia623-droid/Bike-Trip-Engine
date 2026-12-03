@@ -3,6 +3,7 @@ import CadenceCore
 import CadenceDesignSystem
 
 public struct PartnerSyncCardView: View {
+    @Environment(CadenceAppState.self) private var appState
     @Bindable var viewModel: RidePlanViewModel
     @State private var partnerPaceKmH: Double = 23.0
 
@@ -49,6 +50,25 @@ public struct PartnerSyncCardView: View {
                         textToCopy: url
                     )
                 }
+
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    appState.activeTripId = viewModel.trip.id
+                    appState.activeSheet = .shareStudio
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(isFr ? "Créer une carte Story (9:16)" : "Create 9:16 Story Card")
+                            .font(CadenceFonts.font(size: 13, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                    }
+                    .foregroundStyle(CadenceColors.ink)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(CadenceColors.pod)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
             }
         }
     }

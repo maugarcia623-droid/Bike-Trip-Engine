@@ -17,6 +17,7 @@
 		1C335EA930742795DA8B65E2 /* CadenceMap in Frameworks */ = {isa = PBXBuildFile; productRef = D26925E7C72875455F02AC5A /* CadenceMap */; };
 		381BE7E534196A9448FF4074 /* RideBriefCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BC6B5FFFFAD553B2599051B /* RideBriefCardView.swift */; };
 		46F293CC0D96E96CEB435658 /* ConfiguratorFuelSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 420794061BCC9D80577A2E8E /* ConfiguratorFuelSection.swift */; };
+		49F3046F978C5D68D9192861 /* ShareTelemetryStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B2858939D931683EB3BC64 /* ShareTelemetryStudioView.swift */; };
 		4E336E09D0E11F1BFAAA4D7E /* WeatherEffortTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EDB0B08485E7EFE09DDEB95 /* WeatherEffortTabView.swift */; };
 		51BCDCBC65ABAE42EDDB498B /* ConfiguratorRouteSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62043A59A929CB6CF4673FC1 /* ConfiguratorRouteSection.swift */; };
 		5E6C1D5BEE62E2FF6BD537EC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 778291D13952F20125EA796F /* Assets.xcassets */; };
@@ -37,6 +38,7 @@
 		A03E1835C78F95EBB3342E39 /* HeroMapCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7399E1128631C2BA432DACA /* HeroMapCardView.swift */; };
 		AA3BD2009DC32E6B2ABF3835 /* ConfiguratorStopsRulesSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EA561B120FF1DE0AFAC67EE /* ConfiguratorStopsRulesSection.swift */; };
 		AE27F11ABBADA5B711A74E3B /* GpxStageSlicerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29D53489F14AC4CFFEDF049C /* GpxStageSlicerViewModel.swift */; };
+		BCE7FF1B8A4226077FF87FCF /* ShareTelemetryCardRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70DF536AF4CAA5CE85566B7 /* ShareTelemetryCardRenderer.swift */; };
 		C32F1C74D4937EFD3F81F55C /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC03AC184FBE0EF269732D28 /* OnboardingFlowView.swift */; };
 		C3D00583C943409D075064FA /* ConfiguratorPhysicsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A0401185C2A0B7DC319863 /* ConfiguratorPhysicsSection.swift */; };
 		C80C07CF1D6A46B82C65E180 /* GpxStageSlicerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49A30B61235EA65AD209B47A /* GpxStageSlicerView.swift */; };
@@ -76,6 +78,7 @@
 		7B4A11575120B517E8481808 /* LongRouteChoiceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongRouteChoiceSheet.swift; sourceTree = "<group>"; };
 		8C75F7E65325D79F757F0211 /* RidePlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePlanView.swift; sourceTree = "<group>"; };
 		8EDB0B08485E7EFE09DDEB95 /* WeatherEffortTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherEffortTabView.swift; sourceTree = "<group>"; };
+		92B2858939D931683EB3BC64 /* ShareTelemetryStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareTelemetryStudioView.swift; sourceTree = "<group>"; };
 		939EF9725A8448600C8F1B11 /* SampleTrips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleTrips.swift; sourceTree = "<group>"; };
 		94A9A946AD9FC774BC2A9244 /* CadenceServices */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CadenceServices; path = Packages/CadenceServices; sourceTree = SOURCE_ROOT; };
 		9C6EAC89CE329432CB23052F /* RidePlanViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePlanViewModel.swift; sourceTree = "<group>"; };
@@ -91,6 +94,7 @@
 		DD98890470BF478A423B93D8 /* FuelResupplyTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuelResupplyTabView.swift; sourceTree = "<group>"; };
 		E7399E1128631C2BA432DACA /* HeroMapCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroMapCardView.swift; sourceTree = "<group>"; };
 		F0EE40D845778162A9C4795A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		F70DF536AF4CAA5CE85566B7 /* ShareTelemetryCardRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareTelemetryCardRenderer.swift; sourceTree = "<group>"; };
 		FE7A0E08A07B6D0F129FF6E7 /* ConfiguratorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfiguratorView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -151,6 +155,8 @@
 			children = (
 				415DD79245C4E6978E2725D4 /* CadencePDFRenderer.swift */,
 				A5F17D4D85A1333C85447BBB /* PrintPreviewSheet.swift */,
+				F70DF536AF4CAA5CE85566B7 /* ShareTelemetryCardRenderer.swift */,
+				92B2858939D931683EB3BC64 /* ShareTelemetryStudioView.swift */,
 				507AB0E8AE46520A7B85B7A8 /* UnifiedExportSheet.swift */,
 			);
 			path = Export;
@@ -380,6 +386,8 @@
 				95ADDD17C862E158E07E8DB9 /* SampleTrips.swift in Sources */,
 				0D3A55B14F111E20DAAB176B /* ScheduleChecklistTabView.swift in Sources */,
 				64041ACA1248B92751727654 /* SettingsView.swift in Sources */,
+				BCE7FF1B8A4226077FF87FCF /* ShareTelemetryCardRenderer.swift in Sources */,
+				49F3046F978C5D68D9192861 /* ShareTelemetryStudioView.swift in Sources */,
 				8B4F48A91118D2D139866056 /* SlicerElevationChartView.swift in Sources */,
 				1BFA6FF3A701A65B16FD0F20 /* TripSetupSheet.swift in Sources */,
 				7F9EB520D38F091C59F13143 /* TripSwitcherSheet.swift in Sources */,

@@ -31,6 +31,7 @@ public enum ActiveSheet: String, Identifiable, Sendable {
     case longRouteChoice
     case stageSlicer
     case exportSheet
+    case shareStudio
     case printRideSheet
     case printStemSticker
 

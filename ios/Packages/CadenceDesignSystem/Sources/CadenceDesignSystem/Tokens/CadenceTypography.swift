@@ -125,6 +125,51 @@ public enum CadenceFonts {
         #endif
     }
 
+    /// Fixed-size CoreText Allo Variable font (unaffected by Dynamic Type) for pixel-exact
+    /// graphics renderers such as 1080×1920 Share Studio cards and real-scale PDFs.
+    public static func fixedCTFont(
+        size: CGFloat,
+        weight: Font.Weight = .regular,
+        voice: CadenceFontVoice = .rounded,
+        tabular: Bool = false
+    ) -> CTFont {
+        _ = registerFontsIfNeeded()
+        return makeCTFont(size: size, weight: weight, voice: voice, tabular: tabular)
+    }
+
+    #if canImport(UIKit)
+    /// Fixed-size UIFont backed by Allo Variable for CoreGraphics / UIKit text rendering.
+    public static func fixedUIFont(
+        size: CGFloat,
+        weight: Font.Weight = .regular,
+        voice: CadenceFontVoice = .rounded,
+        tabular: Bool = false
+    ) -> UIFont {
+        guard registerFontsIfNeeded() else {
+            let uiWeight: UIFont.Weight = {
+                switch weight {
+                case .ultraLight: return .ultraLight
+                case .thin: return .thin
+                case .light: return .light
+                case .regular: return .regular
+                case .medium: return .medium
+                case .semibold: return .semibold
+                case .bold: return .bold
+                case .heavy: return .heavy
+                case .black: return .black
+                default: return .regular
+                }
+            }()
+            let base = UIFont.systemFont(ofSize: size, weight: uiWeight)
+            if voice == .rounded, let desc = base.fontDescriptor.withDesign(.rounded) {
+                return UIFont(descriptor: desc, size: size)
+            }
+            return base
+        }
+        return makeCTFont(size: size, weight: weight, voice: voice, tabular: tabular) as UIFont
+    }
+    #endif
+
     // MARK: - CoreText Variable Axes & OpenType Features
 
     private static func fourCC(_ s: String) -> NSNumber {

@@ -119,6 +119,14 @@ private struct RootNavigationView: View {
                         lang: appState.lang
                     )
                 }
+            case .shareStudio:
+                if let active = appState.activeTrip {
+                    ShareTelemetryStudioView(
+                        trip: active,
+                        riderSpecs: appState.riderSpecs,
+                        lang: appState.lang
+                    )
+                }
             case .printRideSheet:
                 if let active = appState.activeTrip {
                     PrintPreviewSheet(

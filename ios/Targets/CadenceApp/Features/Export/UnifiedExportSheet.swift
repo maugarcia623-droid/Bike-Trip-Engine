@@ -42,6 +42,7 @@ public struct UnifiedExportSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    shareStudioSection
                     fitSection
                     gpxTcxSection
                     partnerShareSection
@@ -64,6 +65,59 @@ public struct UnifiedExportSheet: View {
             .onChange(of: includeFuelingCues) { _, _ in rebuildFit() }
             .onChange(of: includeClimbCues) { _, _ in rebuildFit() }
             .onChange(of: fuelIntervalMinutes) { _, _ in rebuildFit() }
+        }
+    }
+
+    // MARK: - Share Studio (9:16 Ride Card)
+
+    private var shareStudioSection: some View {
+        let isFr = lang == .fr
+        let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
+        return CadenceCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: "sparkles.rectangle.stack.fill")
+                        .foregroundStyle(yellowVest.primary)
+                    Text(isFr ? "Studio de partage (9:16)" : "Share Studio (9:16 Story)")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(CadenceColors.ink)
+                    Spacer()
+                    Text("1080×1920")
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(CadenceColors.volt.opacity(0.35))
+                        .foregroundStyle(CadenceColors.ink)
+                        .clipShape(Capsule())
+                }
+
+                Text(
+                    isFr
+                        ? "Génère un ticket de sortie sur fond pierre chaude ou un sticker PNG transparent pour Instagram Stories & Strava."
+                        : "Generate a warm-stone ride receipt or transparent PNG sticker ready for Instagram Stories & Strava."
+                )
+                .font(.caption)
+                .foregroundStyle(CadenceColors.inkSecondary)
+
+                Button {
+                    Task { @MainActor in CadenceHaptics.impact(.light) }
+                    appState.activeTripId = trip.id
+                    appState.activeSheet = .shareStudio
+                } label: {
+                    Label(
+                        isFr ? "Ouvrir le Studio de partage" : "Open Share Studio",
+                        systemImage: "photo.on.rectangle.angled"
+                    )
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(CadenceColors.hex("#111111"))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(CadenceColors.volt)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().strokeBorder(yellowVest.selectedRing.opacity(0.7), lineWidth: 1))
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
+            }
         }
     }
 

@@ -171,6 +171,12 @@ private struct RidePlanContentView: View {
             // Profile / Bike / Switcher Menu
             Menu {
                 Button {
+                    appState.activeTripId = viewModel.trip.id
+                    appState.activeSheet = .shareStudio
+                } label: {
+                    Label(isFr ? "Studio de partage (9:16)" : "Share Studio (9:16)", systemImage: "photo.on.rectangle.angled")
+                }
+                Button {
                     appState.activeSheet = .garage
                 } label: {
                     Label(isFr ? "Mon vélo & réglages" : "Your bike & specs", systemImage: "bicycle")
