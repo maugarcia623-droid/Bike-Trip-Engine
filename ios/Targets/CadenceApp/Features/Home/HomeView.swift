@@ -563,7 +563,7 @@ public struct HomeView: View {
                             }
                             .foregroundStyle(CadenceColors.ink)
                             .frame(width: 132)
-                            .frame(minHeight: 184)
+                            .frame(minHeight: 136)
                             .background(CadenceColors.card)
                             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                             .overlay(
@@ -759,47 +759,50 @@ public struct HomeView: View {
                 LaneDivider()
                     .padding(.vertical, 2)
 
-                // Disclosure Toggle ("No route yet? Sketch a quick ride from scratch")
-                Button {
-                    Task { @MainActor in CadenceHaptics.selection() }
-                    withAnimation(CadenceMotion.standardSpring) {
-                        isComposerOpen.toggle()
+                // Disclosure Toggle + Collapsible Composer grouped with spacing: 0
+                // so collapsed state keeps exact 18pt symmetric bottom padding inside ConcentricCard.
+                VStack(alignment: .leading, spacing: 0) {
+                    Button {
+                        Task { @MainActor in CadenceHaptics.selection() }
+                        withAnimation(CadenceMotion.standardSpring) {
+                            isComposerOpen.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            CadenceKeylineIcon(.sparkles, size: 14)
+                                .foregroundStyle(teal.primary)
+                            Text(
+                                isFr
+                                    ? "Pas encore de trace ? Esquisser une sortie rapide"
+                                    : "No route yet? Sketch a quick ride from scratch"
+                            )
+                            .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                            .foregroundStyle(CadenceColors.inkSecondary)
+                            .lineLimit(1)
+                            Spacer()
+                            CadenceKeylineIcon(.chevronDown, size: 14)
+                                .foregroundStyle(CadenceColors.inkMuted)
+                                .rotationEffect(.degrees(isComposerOpen ? 180 : 0))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(CadenceColors.pod)
+                        .clipShape(Capsule())
                     }
-                } label: {
-                    HStack(spacing: 8) {
-                        CadenceKeylineIcon(.sparkles, size: 14)
-                            .foregroundStyle(teal.primary)
-                        Text(
-                            isFr
-                                ? "Pas encore de trace ? Esquisser une sortie rapide"
-                                : "No route yet? Sketch a quick ride from scratch"
-                        )
-                        .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                        .foregroundStyle(CadenceColors.inkSecondary)
-                        .lineLimit(1)
-                        Spacer()
-                        CadenceKeylineIcon(.chevronDown, size: 14)
-                            .foregroundStyle(CadenceColors.inkMuted)
-                            .rotationEffect(.degrees(isComposerOpen ? 180 : 0))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(CadenceColors.pod)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
+                    .buttonStyle(.plain)
 
-                // Complete QuickRideBuilder Composer (Mad-Libs + Locations + Fine-tune/Build + Vibes + 1-Tap Recipes)
-                CadenceCollapsible(isOpen: isComposerOpen) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        madLibsComposer
-                        LaneDivider()
-                        locationAndActionsSection
-                        vibeTogglesSection
-                        LaneDivider()
-                        recipesSection
+                    // Complete QuickRideBuilder Composer (Mad-Libs + Locations + Fine-tune/Build + Vibes + 1-Tap Recipes)
+                    CadenceCollapsible(isOpen: isComposerOpen) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            madLibsComposer
+                            LaneDivider()
+                            locationAndActionsSection
+                            vibeTogglesSection
+                            LaneDivider()
+                            recipesSection
+                        }
+                        .padding(.top, 14)
                     }
-                    .padding(.top, 4)
                 }
             }
         }
@@ -1617,8 +1620,8 @@ private struct CompactTripCarouselCard: View {
         let style = rideStyleInfo(trip.tag)
 
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 14) {
+                CadenceFlowLayout(spacing: 6, lineSpacing: 6) {
                     CadenceBadge(
                         dateBadge.text,
                         theme: dateBadge.theme,
@@ -1638,8 +1641,6 @@ private struct CompactTripCarouselCard: View {
                         CadenceBadge(style.label, theme: style.theme, icon: style.icon, size: .md)
                     }
                 }
-
-                Spacer(minLength: 0)
 
                 HStack(alignment: .bottom, spacing: 10) {
                     VStack(alignment: .leading, spacing: 7) {
@@ -1681,7 +1682,7 @@ private struct CompactTripCarouselCard: View {
             }
             .padding(14)
             .frame(width: 268)
-            .frame(minHeight: 184, alignment: .topLeading)
+            .frame(minHeight: 136, alignment: .topLeading)
             .background(CadenceColors.card)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(
