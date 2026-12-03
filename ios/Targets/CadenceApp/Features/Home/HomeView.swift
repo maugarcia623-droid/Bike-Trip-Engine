@@ -276,7 +276,7 @@ public struct HomeView: View {
             .padding(.bottom, 32)
         }
         .background(CadenceColors.canvas)
-        .navigationBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .fileImporter(
             isPresented: $showFileImporter,
             allowedContentTypes: allowedFileTypes,
@@ -285,7 +285,13 @@ public struct HomeView: View {
             if case .success(let urls) = result, let url = urls.first {
                 Task {
                     if let trip = await appState.importRouteFromFileURL(url) {
-                        appState.navigationPath.append(.ridePlan(tripId: trip.id))
+                        if trip.route.distanceKm >= CadenceAppState.longRoutePromptThresholdKm {
+                            appState.pendingLongRouteTrip = trip
+                            appState.slicerInitialDays = nil
+                            appState.activeSheet = .longRouteChoice
+                        } else {
+                            appState.navigationPath.append(.ridePlan(tripId: trip.id))
+                        }
                     }
                 }
             }
@@ -383,7 +389,17 @@ public struct HomeView: View {
                     }
                     .frame(width: 36, height: 36)
 
-                    if !appState.hasCompletedOnboarding {
+                    if appState.syncStatus == .synced {
+                        Circle()
+                            .fill(CadenceColors.beaconGreen)
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().strokeBorder(CadenceColors.canvas, lineWidth: 1.5))
+                    } else if appState.syncStatus == .syncing {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().strokeBorder(CadenceColors.canvas, lineWidth: 1.5))
+                    } else if !appState.hasCompletedOnboarding {
                         Circle()
                             .fill(CadenceColors.beaconRed)
                             .frame(width: 9, height: 9)
@@ -649,7 +665,7 @@ public struct HomeView: View {
                 // Disclosure Toggle ("No route yet? Sketch a quick ride from scratch")
                 Button {
                     Task { @MainActor in CadenceHaptics.selection() }
-                    withAnimation(CadenceMotion.snappySpring) {
+                    withAnimation(CadenceMotion.standardSpring) {
                         isComposerOpen.toggle()
                     }
                 } label: {
@@ -665,8 +681,9 @@ public struct HomeView: View {
                         .foregroundStyle(CadenceColors.inkSecondary)
                         .lineLimit(1)
                         Spacer()
-                        CadenceKeylineIcon(isComposerOpen ? .chevronUp : .chevronDown, size: 14)
+                        CadenceKeylineIcon(.chevronDown, size: 14)
                             .foregroundStyle(CadenceColors.inkMuted)
+                            .rotationEffect(.degrees(isComposerOpen ? 180 : 0))
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -985,7 +1002,9 @@ public struct HomeView: View {
                         .buttonStyle(CadencePressScaleButtonStyle())
                     }
                 }
+                .padding(.horizontal, 16)
             }
+            .padding(.horizontal, -16)
         }
     }
 
@@ -1087,11 +1106,13 @@ public struct HomeView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 Button {
-                    arriveAtMode = true
+                    withAnimation(CadenceMotion.standardSpring) {
+                        arriveAtMode = true
+                    }
                 } label: {
                     Text(isFr ? "Arrivée à" : "Arrive by")
                         .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                        .foregroundStyle(arriveAtMode ? teal.primary : CadenceColors.inkSecondary)
+                        .foregroundStyle(arriveAtMode ? CadenceColors.ink : CadenceColors.inkSecondary)
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .background(arriveAtMode ? teal.surface : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -1099,11 +1120,13 @@ public struct HomeView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    arriveAtMode = false
+                    withAnimation(CadenceMotion.standardSpring) {
+                        arriveAtMode = false
+                    }
                 } label: {
                     Text(isFr ? "Départ à" : "Depart at")
                         .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                        .foregroundStyle(!arriveAtMode ? teal.primary : CadenceColors.inkSecondary)
+                        .foregroundStyle(!arriveAtMode ? CadenceColors.ink : CadenceColors.inkSecondary)
                         .frame(maxWidth: .infinity, minHeight: 34)
                         .background(!arriveAtMode ? teal.surface : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -1364,7 +1387,13 @@ public struct HomeView: View {
         Task {
             if let trip = await appState.importRouteFromURL(trimmed) {
                 routeURLText = ""
-                appState.navigationPath.append(.ridePlan(tripId: trip.id))
+                if trip.route.distanceKm >= CadenceAppState.longRoutePromptThresholdKm {
+                    appState.pendingLongRouteTrip = trip
+                    appState.slicerInitialDays = nil
+                    appState.activeSheet = .longRouteChoice
+                } else {
+                    appState.navigationPath.append(.ridePlan(tripId: trip.id))
+                }
             }
         }
     }

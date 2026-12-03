@@ -131,7 +131,7 @@ public struct RideBriefCardView: View {
 
                             Button {
                                 Task { @MainActor in CadenceHaptics.selection() }
-                                withAnimation(CadenceMotion.snappySpring) {
+                                withAnimation(CadenceMotion.standardSpring) {
                                     showWhyThisScore.toggle()
                                 }
                             } label: {
@@ -139,8 +139,9 @@ public struct RideBriefCardView: View {
                                     Text(isFr ? "Détail du score" : "Why this score")
                                         .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
                                         .foregroundStyle(CadenceColors.inkSecondary)
-                                    CadenceKeylineIcon(showWhyThisScore ? .chevronUp : .chevronDown, size: 13)
+                                    CadenceKeylineIcon(.chevronDown, size: 13)
                                         .foregroundStyle(CadenceColors.inkSecondary)
+                                        .rotationEffect(.degrees(showWhyThisScore ? 180 : 0))
                                         .frame(width: 20, height: 20)
                                         .background(CadenceColors.pod)
                                         .clipShape(Circle())
@@ -234,6 +235,26 @@ public struct RideBriefCardView: View {
                             HStack(spacing: 6) {
                                 CadenceKeylineIcon(.slidersHorizontal, size: 14)
                                 Text(isFr ? "Configurer" : "Trip setup")
+                                    .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                            }
+                            .foregroundStyle(CadenceColors.ink)
+                            .padding(.horizontal, 14)
+                            .frame(height: 38)
+                            .background(CadenceColors.pod)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+
+                        Button {
+                            Task { @MainActor in CadenceHaptics.impact(.light) }
+                            appState.activeTripId = viewModel.trip.id
+                            appState.activeTripAmenities = viewModel.combinedAmenities
+                            appState.activeSheet = .exportSheet
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text(isFr ? "Exporter" : "Export & Print")
                                     .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
                             }
                             .foregroundStyle(CadenceColors.ink)

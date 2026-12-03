@@ -32,13 +32,13 @@ public struct HeroMapCardView: View {
         let cargoKg = viewModel.trip.physics.luggageWeightKg ?? viewModel.trip.physics.gearWeightKg
         let totalStopsMin = brief.totalStopsMin
 
-        VStack(alignment: .leading, spacing: 0) {
-            // 1. Full-Bleed Map Backdrop with Unified Floating Pill Toolbar
-            //    and Clean Dissolve into Title + Interactive Pills (Matches Web Mobile Image 3!)
-            ZStack(alignment: .top) {
+        ZStack(alignment: .top) {
+            // 1. Full-Bleed Map Backdrop + Exact 5-Stop Web Dissolve Gradient (HeroRouteCard.tsx:1460)
+            ZStack {
                 CadenceMapView(
                     state: viewModel.mapRenderState(for: mapTheme),
-                    edgePadding: UIEdgeInsets(top: 66, left: 28, bottom: 44, right: 28),
+                    edgePadding: UIEdgeInsets(top: 66, left: 28, bottom: 185, right: 28),
+                    showsMapChrome: false,
                     onSelectAmenity: { amenityId in
                         viewModel.selectedAmenityId = amenityId
                         if amenityId != nil {
@@ -46,33 +46,32 @@ public struct HeroMapCardView: View {
                         }
                     }
                 )
-                .frame(height: 256)
 
-                // Soft dissolve into white card surface at bottom of map
-                VStack {
-                    Spacer()
-                    LinearGradient(
-                        stops: [
-                            .init(color: CadenceColors.card.opacity(0.0), location: 0.0),
-                            .init(color: CadenceColors.card.opacity(0.75), location: 0.65),
-                            .init(color: CadenceColors.card, location: 1.0),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 58)
-                    .allowsHitTesting(false)
-                }
-                .frame(height: 256)
+                LinearGradient(
+                    stops: [
+                        .init(color: CadenceColors.card.opacity(0.0), location: 0.0),
+                        .init(color: CadenceColors.card.opacity(0.0), location: 0.35),
+                        .init(color: CadenceColors.card.opacity(0.45), location: 0.50),
+                        .init(color: CadenceColors.card.opacity(colorScheme == .dark ? 0.90 : 0.92), location: 0.70),
+                        .init(color: CadenceColors.card, location: 1.0),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+            }
+            .frame(height: 440)
 
+            VStack(alignment: .leading, spacing: 0) {
                 // Single Sleek Floating Pill Toolbar centered at top of map
                 floatingHeroToolbar
                     .padding(.top, 12)
                     .padding(.horizontal, 14)
-            }
 
-            // Overlaid Header: Title, Subtitle & Interactive Pills
-            VStack(alignment: .leading, spacing: 8) {
+                Spacer().frame(height: 175)
+
+                // Overlaid Header: Title, Subtitle & Interactive Pills
+                VStack(alignment: .leading, spacing: 8) {
                 Text(viewModel.trip.name)
                     .font(CadenceFonts.font(size: 22, weight: .bold, voice: .rounded, relativeTo: .title2))
                     .tracking(-0.45)
@@ -99,15 +98,28 @@ public struct HeroMapCardView: View {
                     }
                     .buttonStyle(CadencePressScaleButtonStyle())
 
-                    // Finish Target Pill
-                    CadenceBadge(
-                        isFr
-                            ? "Arrivée : \(viewModel.trip.route.destination ?? viewModel.trip.name) à \(timeline.gateArrivalTime)"
-                            : "Finish: \(viewModel.trip.route.destination ?? viewModel.trip.name) at \(timeline.gateArrivalTime)",
-                        theme: .rose,
-                        icon: .mapPin,
-                        size: .md
-                    )
+                    // Finish Target Pill (Destination truncates cleanly, time never cuts off)
+                    let rawDest = (viewModel.trip.route.destination ?? viewModel.trip.name)
+                        .replacingOccurrences(of: " (Finish)", with: "")
+                        .replacingOccurrences(of: " (Start)", with: "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    let finishTokens = CadenceChipTokens.tokens(for: LayeredTokenTheme.rose)
+                    HStack(spacing: 5) {
+                        CadenceKeylineIcon(.mapPin, size: 12)
+                            .foregroundStyle(finishTokens.primary)
+                        Text(rawDest.isEmpty ? viewModel.trip.name : rawDest)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text("· \(timeline.gateArrivalTime)")
+                            .monospacedDigit()
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                    .foregroundStyle(finishTokens.primary)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(finishTokens.surface)
+                    .clipShape(Capsule())
 
                     // Cargo Weight + Archetype Adjustable Pills Row
                     HStack(spacing: 8) {
@@ -161,7 +173,6 @@ public struct HeroMapCardView: View {
                 .padding(.top, 2)
             }
             .padding(.horizontal, 16)
-            .padding(.top, -10)
             .padding(.bottom, 12)
 
             // 2. Exact 1 Full-Width + 2x2 Bento KPI Pods (Matches Web Mobile Image 3!)
@@ -212,118 +223,129 @@ public struct HeroMapCardView: View {
                         .presentationCompactAdaptation(.popover)
                 }
 
-                // 2x2 Bento KPI Grid
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    // 1. Route Distance
-                    bentoKpiPod(
-                        label: isFr ? "Distance" : "Route distance",
-                        icon: .map,
-                        iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.rose).primary,
-                        value: String(format: "%.1f", viewModel.trip.route.distanceKm),
-                        unit: "km",
-                        subtitle: routeOriginDestSubtitle
-                    )
-
-                    // 2. Saddle Time (Tap to adjust Pace)
-                    Button {
-                        showPacePopover = true
-                    } label: {
-                        let totalWithStops = formatHoursMinutes(physics.movingTimeSeconds + Double(totalStopsMin * 60))
-                        let stopLine = totalStopsMin > 0
-                            ? "+\(totalStopsMin) min → \(totalWithStops)"
-                            : String(format: "%.1f km/h · %@", physics.effectiveSpeedKmH, isFr ? "Allure" : "Pace")
+                // 2x2 Bento KPI Grid (Equal-height rows)
+                VStack(spacing: 10) {
+                    HStack(alignment: .top, spacing: 10) {
+                        // 1. Route Distance
                         bentoKpiPod(
-                            label: isFr ? "En selle" : "Saddle time",
-                            icon: .timer,
-                            iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).primary,
-                            value: formatHoursMinutes(physics.movingTimeSeconds),
-                            unit: nil,
-                            subtitle: stopLine,
-                            subtitleColor: totalStopsMin > 0 ? CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).primary : CadenceColors.inkSecondary
+                            label: isFr ? "Distance" : "Route distance",
+                            icon: .map,
+                            iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.rose).primary,
+                            value: String(format: "%.1f", viewModel.trip.route.distanceKm),
+                            unit: "km",
+                            subtitle: routeOriginDestSubtitle
                         )
-                    }
-                    .buttonStyle(CadencePressScaleButtonStyle())
-                    .popover(isPresented: $showPacePopover) {
-                        paceEditorPopover
-                            .presentationCompactAdaptation(.popover)
-                    }
 
-                    // 3. Energy Burn / Fuel
-                    bentoKpiPod(
-                        label: isFr ? "Énergie" : "Energy burn",
-                        icon: .flame,
-                        iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.orange).primary,
-                        value: formatNumber(Int(physics.totalKcalBurn.rounded())),
-                        unit: "kcal",
-                        subtitle: "\(brief.carbsPerHr) g/h \(isFr ? "glucides" : "carbs")"
-                    )
-
-                    // 4. Elevation Gain + Inline Surface Mix Bar (Tap toggles Elevation Strip)
-                    Button {
-                        Task { @MainActor in CadenceHaptics.selection() }
-                        withAnimation(CadenceMotion.snappySpring) {
-                            viewModel.showElevationStrip.toggle()
+                        // 2. Saddle Time (Tap to adjust Pace)
+                        Button {
+                            showPacePopover = true
+                        } label: {
+                            let totalWithStops = formatHoursMinutes(physics.movingTimeSeconds + Double(totalStopsMin * 60))
+                            let stopLine = totalStopsMin > 0
+                                ? "+\(totalStopsMin) min → \(totalWithStops)"
+                                : String(format: "%.1f km/h · %@", physics.effectiveSpeedKmH, isFr ? "Allure" : "Pace")
+                            bentoKpiPod(
+                                label: isFr ? "En selle" : "Saddle time",
+                                icon: .timer,
+                                iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).primary,
+                                value: formatHoursMinutes(physics.movingTimeSeconds),
+                                unit: nil,
+                                subtitle: stopLine,
+                                subtitleColor: totalStopsMin > 0 ? CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).primary : CadenceColors.inkSecondary
+                            )
                         }
-                    } label: {
-                        ConcentricPod(padding: 12) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 4) {
-                                    Text(isFr ? "Dénivelé" : "Elevation gain")
-                                        .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
-                                        .foregroundStyle(CadenceColors.inkMuted)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 2)
-                                    CadenceKeylineIcon(.mountains, size: 13)
-                                        .foregroundStyle(CadenceChipTokens.tokens(for: LayeredTokenTheme.amber).primary)
-                                }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+                        .popover(isPresented: $showPacePopover) {
+                            paceEditorPopover
+                                .presentationCompactAdaptation(.popover)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
 
-                                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                    Text("+\(elevGain)")
-                                        .font(CadenceFonts.font(size: 21, weight: .bold, voice: .rounded, relativeTo: .title3))
-                                        .monospacedDigit()
-                                        .tracking(-0.35)
-                                        .foregroundStyle(CadenceColors.ink)
-                                    Text("m")
-                                        .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
-                                        .foregroundStyle(CadenceColors.inkMuted)
-                                }
+                    HStack(alignment: .top, spacing: 10) {
+                        // 3. Energy Burn / Fuel
+                        bentoKpiPod(
+                            label: isFr ? "Énergie" : "Energy burn",
+                            icon: .flame,
+                            iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.orange).primary,
+                            value: formatNumber(Int(physics.totalKcalBurn.rounded())),
+                            unit: "kcal",
+                            subtitle: "\(brief.carbsPerHr) g/h \(isFr ? "glucides" : "carbs")"
+                        )
 
-                                // Multi-color paved / gravel / singletrack mini bar
-                                GeometryReader { barGeo in
-                                    let w = barGeo.size.width
-                                    let pavedW = w * CGFloat(max(0, min(100, surface.pavedPct))) / 100.0
-                                    let gravelW = w * CGFloat(max(0, min(100, surface.gravelPct))) / 100.0
-                                    let singleW = max(0, w - pavedW - gravelW)
-                                    HStack(spacing: 1.5) {
-                                        if pavedW > 1 {
-                                            RoundedRectangle(cornerRadius: 3)
-                                                .fill(CadenceColors.hex("#0284C7"))
-                                                .frame(width: pavedW)
+                        // 4. Elevation Gain + Inline Surface Mix Bar (Tap toggles Elevation Strip)
+                        Button {
+                            Task { @MainActor in CadenceHaptics.selection() }
+                            withAnimation(CadenceMotion.standardSpring) {
+                                viewModel.showElevationStrip.toggle()
+                            }
+                        } label: {
+                            ConcentricPod(padding: 12) {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    HStack(spacing: 4) {
+                                        Text(isFr ? "Dénivelé" : "Elevation gain")
+                                            .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
+                                            .foregroundStyle(CadenceColors.inkMuted)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.8)
+                                        Spacer(minLength: 2)
+                                        CadenceKeylineIcon(.mountains, size: 13)
+                                            .foregroundStyle(CadenceChipTokens.tokens(for: LayeredTokenTheme.amber).primary)
+                                    }
+
+                                    Spacer(minLength: 6)
+
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                            Text("+\(elevGain)")
+                                                .font(CadenceFonts.font(size: 21, weight: .bold, voice: .rounded, relativeTo: .title3))
+                                                .monospacedDigit()
+                                                .tracking(-0.35)
+                                                .foregroundStyle(CadenceColors.ink)
+                                            Text("m")
+                                                .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
+                                                .foregroundStyle(CadenceColors.inkMuted)
                                         }
-                                        if gravelW > 1 {
-                                            RoundedRectangle(cornerRadius: 3)
-                                                .fill(CadenceColors.hex("#D97706"))
-                                                .frame(width: gravelW)
+
+                                        // Multi-color paved / gravel / singletrack mini bar
+                                        GeometryReader { barGeo in
+                                            let w = barGeo.size.width
+                                            let pavedW = w * CGFloat(max(0, min(100, surface.pavedPct))) / 100.0
+                                            let gravelW = w * CGFloat(max(0, min(100, surface.gravelPct))) / 100.0
+                                            let singleW = max(0, w - pavedW - gravelW)
+                                            HStack(spacing: 1.5) {
+                                                if pavedW > 1 {
+                                                    RoundedRectangle(cornerRadius: 3)
+                                                        .fill(CadenceColors.hex("#0284C7"))
+                                                        .frame(width: pavedW)
+                                                }
+                                                if gravelW > 1 {
+                                                    RoundedRectangle(cornerRadius: 3)
+                                                        .fill(CadenceColors.hex("#D97706"))
+                                                        .frame(width: gravelW)
+                                                }
+                                                if singleW > 1 {
+                                                    RoundedRectangle(cornerRadius: 3)
+                                                        .fill(CadenceColors.hex("#E11D48"))
+                                                        .frame(width: singleW)
+                                                }
+                                            }
                                         }
-                                        if singleW > 1 {
-                                            RoundedRectangle(cornerRadius: 3)
-                                                .fill(CadenceColors.hex("#E11D48"))
-                                                .frame(width: singleW)
-                                        }
+                                        .frame(height: 5)
+
+                                        Text("\(pavedPct)% \(isFr ? "bitume" : "paved") · \(unpavedPct)% \(isFr ? "chemins" : "unpaved")")
+                                            .font(CadenceFonts.font(size: 10.5, weight: .medium, voice: .sharp, relativeTo: .caption2))
+                                            .foregroundStyle(CadenceColors.inkSecondary)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
                                     }
                                 }
-                                .frame(height: 5)
-
-                                Text("\(pavedPct)% \(isFr ? "bitume" : "paved") · \(unpavedPct)% \(isFr ? "chemins" : "unpaved")")
-                                    .font(CadenceFonts.font(size: 10.5, weight: .medium, voice: .sharp, relativeTo: .caption2))
-                                    .foregroundStyle(CadenceColors.inkSecondary)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, minHeight: 94, maxHeight: 94, alignment: .topLeading)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .buttonStyle(CadencePressScaleButtonStyle())
                     }
-                    .buttonStyle(CadencePressScaleButtonStyle())
+                    .fixedSize(horizontal: false, vertical: true)
                 }
 
                 // Expandable Interactive Elevation Profile Scrub Strip
@@ -373,6 +395,7 @@ public struct HeroMapCardView: View {
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 16)
+            }
         }
         .background(CadenceColors.card)
         .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius, style: .continuous))
@@ -434,12 +457,13 @@ public struct HeroMapCardView: View {
                 label: isFr ? "Pack hors ligne" : "Offline map",
                 tint: viewModel.offlineResult != nil ? CadenceColors.beaconGreen : nil
             ) {
-                Task { await viewModel.downloadOfflinePack() }
+                Task { await viewModel.downloadOfflinePack(theme: mapTheme) }
             }
 
-            toolbarIconButton(icon: .shareNetwork, label: isFr ? "Partager" : "Share") {
-                viewModel.showPartnerSync.toggle()
-                Task { _ = await viewModel.createPartnerShareLink() }
+            toolbarIconButton(icon: .shareNetwork, label: isFr ? "Exporter" : "Export & Print") {
+                appState.activeTripId = viewModel.trip.id
+                appState.activeTripAmenities = viewModel.combinedAmenities
+                appState.activeSheet = .exportSheet
             }
 
             toolbarIconButton(icon: .maximize2, label: isFr ? "Plein écran" : "Fullscreen") {
@@ -488,38 +512,45 @@ public struct HeroMapCardView: View {
         subtitleColor: Color = CadenceColors.inkSecondary
     ) -> some View {
         ConcentricPod(padding: 12) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     Text(label)
                         .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
                         .foregroundStyle(CadenceColors.inkMuted)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Spacer(minLength: 2)
                     CadenceKeylineIcon(icon, size: 13)
                         .foregroundStyle(iconColor)
                 }
 
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(value)
-                        .font(CadenceFonts.font(size: 21, weight: .bold, voice: .rounded, relativeTo: .title3))
-                        .monospacedDigit()
-                        .tracking(-0.35)
-                        .foregroundStyle(CadenceColors.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    if let unit {
-                        Text(unit)
-                            .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
-                            .foregroundStyle(CadenceColors.inkMuted)
-                    }
-                }
+                Spacer(minLength: 6)
 
-                Text(subtitle)
-                    .font(CadenceFonts.font(size: 11, weight: .medium, voice: .sharp, relativeTo: .caption2))
-                    .foregroundStyle(subtitleColor)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(value)
+                            .font(CadenceFonts.font(size: 21, weight: .bold, voice: .rounded, relativeTo: .title3))
+                            .monospacedDigit()
+                            .tracking(-0.35)
+                            .foregroundStyle(CadenceColors.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        if let unit {
+                            Text(unit)
+                                .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
+                                .foregroundStyle(CadenceColors.inkMuted)
+                        }
+                    }
+
+                    Text(subtitle)
+                        .font(CadenceFonts.font(size: 11, weight: .medium, voice: .sharp, relativeTo: .caption2))
+                        .monospacedDigit()
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 94, maxHeight: 94, alignment: .topLeading)
         }
     }
 

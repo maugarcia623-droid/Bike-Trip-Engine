@@ -37,6 +37,28 @@ public enum MapGeoJSONBuilder {
         return try encodeFeatureCollection([feature])
     }
 
+    // MARK: - Colored Multi-Stage Polylines
+
+    public static func coloredPolylinesFeatureCollection(polylines: [MapColoredPolyline]) throws -> Data {
+        let features: [[String: Any]] = polylines.compactMap { line in
+            guard line.coordinates.count >= 2 else { return nil }
+            return [
+                "type": "Feature",
+                "properties": [
+                    "id": line.id,
+                    "colorHex": line.colorHex,
+                    "lineWidth": line.lineWidth,
+                    "opacity": line.opacity,
+                ],
+                "geometry": [
+                    "type": "LineString",
+                    "coordinates": geoJSONCoords(line.coordinates),
+                ],
+            ]
+        }
+        return try encodeFeatureCollection(features)
+    }
+
     // MARK: - Color-Coded OSM Surface Segments
 
     public static func surfaceSegmentsFeatureCollection(
@@ -291,11 +313,23 @@ public enum MapGeoJSONBuilder {
                 radius = 9.0
                 label = marker.label
             case .stageBoundary:
-                fillHex = theme == .oledDark ? "#161618" : "#111111"
+                fillHex = marker.customFillHex ?? (theme == .oledDark ? "#161618" : "#111111")
                 textHex = "#F2F455"
                 strokeHex = "#F2F455"
-                radius = 10.0
+                radius = marker.isHighlighted ? 12.0 : 10.0
                 label = marker.label
+            case .cutMarker:
+                fillHex = marker.customFillHex ?? "#111111"
+                textHex = "#FFFFFF"
+                strokeHex = marker.isHighlighted ? "#F2F455" : "#FFFFFF"
+                radius = marker.isHighlighted ? 13.0 : 10.5
+                label = marker.label
+            case .overnightSpot:
+                fillHex = marker.customFillHex ?? "#10B981"
+                textHex = "#FFFFFF"
+                strokeHex = theme == .oledDark ? "#161618" : "#FFFFFF"
+                radius = marker.isHighlighted ? 8.5 : 6.5
+                label = ""
             }
 
             var props: [String: Any] = [

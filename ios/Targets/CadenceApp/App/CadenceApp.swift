@@ -65,9 +65,79 @@ private struct RootNavigationView: View {
                 WeatherForecastSheet()
             case .tripSetup:
                 if let active = appState.activeTrip {
-                    TripSetupSheet(trip: active)
+                    ConfiguratorView(trip: active)
                 } else {
                     QuickRideBuilderSheet()
+                }
+            case .longRouteChoice:
+                if let pending = appState.pendingLongRouteTrip ?? appState.activeTrip {
+                    LongRouteChoiceSheet(
+                        trip: pending,
+                        onCutForMe: { suggestedDays in
+                            appState.slicerInitialDays = suggestedDays
+                            appState.activeSheet = .stageSlicer
+                        },
+                        onFineTune: {
+                            appState.activeTripId = pending.id
+                            appState.pendingLongRouteTrip = nil
+                            appState.activeSheet = .tripSetup
+                        },
+                        onKeepSingleDay: {
+                            appState.pendingLongRouteTrip = nil
+                            appState.activeSheet = nil
+                            appState.navigationPath.append(.ridePlan(tripId: pending.id))
+                        }
+                    )
+                }
+            case .stageSlicer:
+                if let target = appState.pendingLongRouteTrip ?? appState.activeTrip {
+                    GpxStageSlicerView(
+                        trip: target,
+                        initialDays: appState.slicerInitialDays,
+                        onApply: { updatedTrip in
+                            Task {
+                                await appState.saveTrip(updatedTrip)
+                                appState.pendingLongRouteTrip = nil
+                                appState.slicerInitialDays = nil
+                                appState.activeSheet = nil
+                                if !appState.navigationPath.contains(where: {
+                                    if case .ridePlan(let id) = $0 { return id == updatedTrip.id }
+                                    return false
+                                }) {
+                                    appState.navigationPath.append(.ridePlan(tripId: updatedTrip.id))
+                                }
+                            }
+                        }
+                    )
+                }
+            case .exportSheet:
+                if let active = appState.activeTrip {
+                    UnifiedExportSheet(
+                        trip: active,
+                        riderSpecs: appState.riderSpecs,
+                        amenities: appState.activeTripAmenities,
+                        lang: appState.lang
+                    )
+                }
+            case .printRideSheet:
+                if let active = appState.activeTrip {
+                    PrintPreviewSheet(
+                        trip: active,
+                        riderSpecs: appState.riderSpecs,
+                        amenities: appState.activeTripAmenities,
+                        lang: appState.lang,
+                        initialMode: .rideSheet
+                    )
+                }
+            case .printStemSticker:
+                if let active = appState.activeTrip {
+                    PrintPreviewSheet(
+                        trip: active,
+                        riderSpecs: appState.riderSpecs,
+                        amenities: appState.activeTripAmenities,
+                        lang: appState.lang,
+                        initialMode: .stemSticker
+                    )
                 }
             }
         }

@@ -5,8 +5,8 @@ import UIKit
 
 /// Fluid, interruptible Apple spring presets with automatic Reduce Motion support.
 public enum CadenceMotion {
-    /// Critically damped Apple default (`response: 0.4, dampingFraction: 1.0`).
-    public static let standardSpring: Animation = .spring(response: 0.4, dampingFraction: 1.0)
+    /// Critically damped Apple default (`response: 0.34, dampingFraction: 1.0`).
+    public static let standardSpring: Animation = .spring(response: 0.34, dampingFraction: 1.0)
     /// Snappy control / segmented-pill spring.
     public static let snappySpring: Animation = .spring(response: 0.3, dampingFraction: 0.88)
     /// Momentum-driven release spring (slight natural overshoot).

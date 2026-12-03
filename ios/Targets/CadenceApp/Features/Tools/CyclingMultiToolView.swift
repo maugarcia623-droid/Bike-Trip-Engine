@@ -1,6 +1,15 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import CadenceCore
+import CadenceServices
 import CadenceDesignSystem
+
+private enum WaterSourceMode: String, CaseIterable, Identifiable {
+    case active
+    case gpx
+    case originDest
+    var id: String { rawValue }
+}
 
 /// Full 7-calculator interactive Cycling Multi-Tool traced 1:1 from `src/components/tools/FreeWebToolsView.tsx`.
 public struct CyclingMultiToolView: View {
@@ -36,8 +45,33 @@ public struct CyclingMultiToolView: View {
     @State private var leaveArrivalTime: String = "09:00"
     @State private var leaveShowerMin: Double = 15
 
-    // Stem Sticker Preset
+    // Stem Sticker Preset & Print Sheet
     @State private var stemPresetId: String = "gravel"
+    @State private var showStemPrintSheet: Bool = false
+
+    // Shared GPX / TCX / FIT Import State
+    @State private var showFileImporter: Bool = false
+    @State private var importedMultiToolTrip: TripProfile?
+    @State private var importError: String?
+
+    // Flip My Loop State
+    @State private var loopAnalysis: RouteWeatherAnalysis?
+    @State private var isAnalyzingLoop: Bool = false
+    @State private var loopSavedNotice: String?
+
+    // Standalone Water & Bakery Finder State
+    @State private var waterSourceMode: WaterSourceMode = .active
+    @State private var originQuery: String = ""
+    @State private var destQuery: String = ""
+    @State private var originResults: [LocationSuggestion] = []
+    @State private var destResults: [LocationSuggestion] = []
+    @State private var selectedOrigin: LocationSuggestion?
+    @State private var selectedDest: LocationSuggestion?
+    @State private var scannedAmenities: [StageAmenity] = []
+    @State private var selectedAmenityCategory: AmenityCategory?
+    @State private var isScanningAmenities: Bool = false
+    @State private var waterScanError: String?
+    @State private var waterScanTrip: TripProfile?
 
     public init(initialTab: MultiToolTab? = nil) {
         _selectedTab = State(initialValue: initialTab)
@@ -50,12 +84,18 @@ public struct CyclingMultiToolView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if let active = selectedTab {
                     // Focused Tool View: horizontal switcher bar appears ONLY inside a focused tool
-                    focusedSwitcherBar(active: active)
-                    focusedQuestionHeader(active: active)
-                    activeCalculatorView(active)
+                    VStack(alignment: .leading, spacing: 18) {
+                        focusedSwitcherBar(active: active)
+                        focusedQuestionHeader(active: active)
+                        activeCalculatorView(active)
+                    }
+                    .id(active.rawValue)
+                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 } else {
                     // Hub View (/tools): NO top chip bar — exact trace of FreeWebToolsView.tsx:238-340
                     hubView
+                        .id("hub")
+                        .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 }
             }
             .padding(.horizontal, 16)
@@ -69,6 +109,24 @@ public struct CyclingMultiToolView: View {
             let activeBike = BikeSpecsCatalog.getActiveBike(appState.riderSpecs)
             tyreWidthMm = activeBike.tireWidthMm ?? 38
             isTubeless = activeBike.isTubeless
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.xml, .data, .item]
+        ) { result in
+            if case .success(let url) = result {
+                Task { await handleImportedRouteFile(url) }
+            }
+        }
+        .sheet(isPresented: $showStemPrintSheet) {
+            let trip = importedMultiToolTrip ?? appState.activeTrip ?? SampleTrips.gravelLoop
+            PrintPreviewSheet(
+                trip: trip,
+                riderSpecs: appState.riderSpecs,
+                amenities: scannedAmenities.isEmpty ? appState.activeTripAmenities : scannedAmenities,
+                lang: appState.lang,
+                initialMode: .stemSticker
+            )
         }
     }
 
@@ -251,7 +309,9 @@ public struct CyclingMultiToolView: View {
             HStack(spacing: 8) {
                 Button {
                     Task { @MainActor in CadenceHaptics.selection() }
-                    selectedTab = nil
+                    withAnimation(CadenceMotion.standardSpring) {
+                        selectedTab = nil
+                    }
                 } label: {
                     HStack(spacing: 5) {
                         CadenceKeylineIcon(.arrowLeft, size: 13)
@@ -273,7 +333,9 @@ public struct CyclingMultiToolView: View {
                         icon: toolIcon(tab),
                         isSelected: active == tab
                     ) {
-                        selectedTab = tab
+                        withAnimation(CadenceMotion.standardSpring) {
+                            selectedTab = tab
+                        }
                     }
                 }
             }
@@ -404,6 +466,111 @@ public struct CyclingMultiToolView: View {
                 toolSlider(title: isFr ? "Vent" : "Wind speed", valueText: "\(Int(windSpeedKmH)) km/h", value: $windSpeedKmH, range: 0...45, step: 1)
                 toolSlider(title: isFr ? "Distance" : "Distance", valueText: "\(Int(windDistanceKm)) km", value: $windDistanceKm, range: 10...200, step: 5)
                 toolSlider(title: isFr ? "Allure calme" : "Calm pace", valueText: "\(Int(windTargetSpeed)) km/h", value: $windTargetSpeed, range: 15...38, step: 1)
+
+                LaneDivider()
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(isFr ? "Comparer sens horaire vs anti-horaire (GPX / sortie active)" : "Flip My Loop (CW vs CCW on GPX or active ride)")
+                        .cadenceFont(.sectionHeading)
+                        .foregroundStyle(CadenceColors.ink)
+
+                    let targetTrip = importedMultiToolTrip ?? appState.activeTrip
+                    if let targetTrip {
+                        Text("\(targetTrip.name) · \(String(format: "%.1f km", targetTrip.route.distanceKm))")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(CadenceColors.inkSecondary)
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            showFileImporter = true
+                        } label: {
+                            Label(isFr ? "Importer GPX" : "Import GPX", systemImage: "doc.badge.plus")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button {
+                            Task { await analyzeFlipMyLoop() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if isAnalyzingLoop {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(CadenceColors.hex("#111111"))
+                                }
+                                Text(isFr ? "Comparer CW vs CCW" : "Compare CW vs CCW")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(CadenceColors.hex("#111111"))
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(CadenceColors.volt)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+                        .disabled(isAnalyzingLoop || (importedMultiToolTrip ?? appState.activeTrip) == nil)
+                    }
+
+                    if let cmp = loopAnalysis?.loopComparison {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 10) {
+                                MetricPillView(
+                                    label: cmp.forwardOrientation == .clockwise ? "CW" : "CCW",
+                                    value: "\(cmp.forwardTotalMin)",
+                                    unit: "min",
+                                    subValue: "\(cmp.forwardAvgWatts) W",
+                                    variant: cmp.recommendedDirection == .forward ? .volt : .zinc
+                                )
+                                MetricPillView(
+                                    label: cmp.forwardOrientation == .clockwise ? "CCW" : "CW",
+                                    value: "\(cmp.reverseTotalMin)",
+                                    unit: "min",
+                                    subValue: "\(cmp.reverseAvgWatts) W",
+                                    variant: cmp.recommendedDirection == .reverse ? .volt : .zinc
+                                )
+                            }
+
+                            let verdictText: String = {
+                                switch cmp.recommendedDirection {
+                                case .forward:
+                                    return isFr
+                                        ? "Sens actuel conseillé : économise \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
+                                        : "Keep current direction: saves \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
+                                case .reverse:
+                                    return isFr
+                                        ? "Inverser la boucle conseillé : économise \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
+                                        : "Flip your loop: saves \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
+                                case .neutral:
+                                    return isFr ? "Effort quasi identique dans les deux sens." : "Nearly identical wind impact in both directions."
+                                }
+                            }()
+
+                            Text(verdictText)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CadenceColors.ink)
+
+                            if cmp.recommendedDirection == .reverse {
+                                YellowVestButton(
+                                    isFr ? "Enregistrer le sens inversé dans Mes sorties" : "Save Flipped Direction to Trips",
+                                    icon: .refreshCw,
+                                    fullWidth: true
+                                ) {
+                                    Task { await savePreferredLoopDirection(flip: true) }
+                                }
+                            }
+                        }
+                        .padding(10)
+                        .background(CadenceColors.pod)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+
+                    if let loopSavedNotice {
+                        Text(loopSavedNotice)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(CadenceColors.beaconGreen)
+                    }
+                }
             }
         }
     }
@@ -450,31 +617,188 @@ public struct CyclingMultiToolView: View {
     }
 
     private var waterBakeryTool: some View {
-        CadenceCard(
+        let activeTrip = waterScanTrip ?? importedMultiToolTrip ?? appState.activeTrip
+        let gaps = activeTrip.map {
+            OverpassWaterGapEngine.calculateWaterGaps(
+                amenities: scannedAmenities,
+                totalDistanceKm: $0.route.distanceKm
+            )
+        }
+        let filteredAmenities = scannedAmenities.filter { item in
+            if let selectedAmenityCategory { return item.category == selectedAmenityCategory }
+            return true
+        }
+
+        return CadenceCard(
             title: isFr ? "Eau & boulangeries sur la trace" : "Water & bakery finder",
             subtitle: isFr ? "Vérifie les horaires d'ouverture à ton heure de passage." : "Checks live opening hours at your exact arrival ETA."
         ) {
             VStack(alignment: .leading, spacing: 12) {
-                if let active = appState.activeTrip {
-                    CadenceInsightText(
-                        headline: active.name,
-                        detail: isFr
-                            ? "Ouvre l'onglet Ravitaillement pour voir tous les points d'eau, boulangeries et horaires sur ta trace."
-                            : "Open the Fuel & Resupply tab inside your Ride plan to inspect every water tap, bakery, and ETA status."
-                    )
-                    YellowVestButton(
-                        isFr ? "Ouvrir le radar ravitaillement" : "Open resupply radar",
-                        icon: .droplet,
-                        fullWidth: true
-                    ) {
-                        appState.initialRidePlanTabRaw = RidePlanTab.fuel.rawValue
-                        appState.navigationPath.append(.ridePlan(tripId: active.id))
+                Picker("Source", selection: $waterSourceMode) {
+                    Text(isFr ? "Sortie active" : "Active Ride").tag(WaterSourceMode.active)
+                    Text("GPX / FIT").tag(WaterSourceMode.gpx)
+                    Text("A → B").tag(WaterSourceMode.originDest)
+                }
+                .pickerStyle(.segmented)
+
+                if waterSourceMode == .gpx {
+                    HStack {
+                        Button {
+                            showFileImporter = true
+                        } label: {
+                            Label(
+                                importedMultiToolTrip == nil ? (isFr ? "Importer GPX / TCX / FIT" : "Import GPX / TCX / FIT") : importedMultiToolTrip!.name,
+                                systemImage: "doc.badge.plus"
+                            )
+                            .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        Spacer()
                     }
-                } else {
-                    CadenceInsightText(
-                        headline: isFr ? "Importe une trace pour scanner les arrêts" : "Drop a route to scan stops",
-                        detail: isFr ? "Les fontaines et boulangeries apparaîtront automatiquement." : "Water fountains and bakeries will appear automatically."
-                    )
+                } else if waterSourceMode == .originDest {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            TextField(isFr ? "Départ (ville, adresse)" : "Origin (city, address)", text: $originQuery)
+                                .textFieldStyle(.roundedBorder)
+                            Button(isFr ? "Chercher" : "Find") {
+                                Task { await searchLocations(query: originQuery, isOrigin: true) }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        if !originResults.isEmpty && selectedOrigin == nil {
+                            ForEach(originResults.prefix(3)) { item in
+                                Button {
+                                    selectedOrigin = item
+                                    originQuery = item.name
+                                    originResults = []
+                                } label: {
+                                    Text(item.fullDisplayName)
+                                        .font(.caption)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+
+                        HStack {
+                            TextField(isFr ? "Arrivée (ville, adresse)" : "Destination (city, address)", text: $destQuery)
+                                .textFieldStyle(.roundedBorder)
+                            Button(isFr ? "Chercher" : "Find") {
+                                Task { await searchLocations(query: destQuery, isOrigin: false) }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        if !destResults.isEmpty && selectedDest == nil {
+                            ForEach(destResults.prefix(3)) { item in
+                                Button {
+                                    selectedDest = item
+                                    destQuery = item.name
+                                    destResults = []
+                                } label: {
+                                    Text(item.fullDisplayName)
+                                        .font(.caption)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button {
+                    Task { await scanWaterAndBakeries() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if isScanningAmenities {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text(isScanningAmenities
+                             ? (isFr ? "Recherche sur la trace…" : "Scanning corridor…")
+                             : (isFr ? "Scanner eau & boulangeries" : "Scan Water & Bakeries"))
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+                    .foregroundStyle(CadenceColors.inkInverse)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(CadenceColors.ink)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
+                .disabled(isScanningAmenities)
+
+                if let waterScanError {
+                    Text(waterScanError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
+                if let gaps, gaps.status != .clear, !scannedAmenities.isEmpty {
+                    ConcentricPod(
+                        padding: 10,
+                        backgroundColor: CadenceChipTokens.tokens(for: gaps.status == .critical ? LayeredTokenTheme.rose : LayeredTokenTheme.amber).surface
+                    ) {
+                        CadenceInsightText(
+                            headline: isFr
+                                ? "Écart sans eau max : \(Int(gaps.maxGapKm.rounded())) km"
+                                : "Longest water gap: \(Int(gaps.maxGapKm.rounded())) km",
+                            detail: isFr ? "Remplis tes bidons avant ce secteur." : "Top up bottles before this stretch.",
+                            compact: true
+                        )
+                    }
+                }
+
+                if !scannedAmenities.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            CadenceChip(isFr ? "Tous" : "All", theme: .greyscale, isSelected: selectedAmenityCategory == nil) {
+                                selectedAmenityCategory = nil
+                            }
+                            ForEach(AmenityCategory.allCases, id: \.self) { cat in
+                                CadenceChip(cat.rawValue.capitalized, theme: .sky, isSelected: selectedAmenityCategory == cat) {
+                                    selectedAmenityCategory = cat
+                                }
+                            }
+                        }
+                    }
+
+                    ForEach(filteredAmenities.prefix(20)) { amenity in
+                        let depTime = activeTrip?.departureTime ?? "08:30"
+                        let etaDetails = OverpassWaterGapEngine.calculateAmenityEtaDetails(
+                            departureTime: depTime,
+                            routeKm: amenity.routeKm,
+                            effectiveSpeedKmH: 22.0
+                        )
+                        let verdict = OpeningHoursParser.evaluateOpeningHoursAtArrival(
+                            openingHours: amenity.openingHours,
+                            targetDateStr: activeTrip?.departureDate,
+                            arrivalTimeHHMM: etaDetails.etaHHMM,
+                            lang: appState.lang
+                        )
+
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(amenity.name)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(CadenceColors.ink)
+                                Text("km \(String(format: "%.1f", amenity.routeKm)) · ETA \(etaDetails.etaHHMM) · \(amenity.category.rawValue)")
+                                    .font(.caption2)
+                                    .foregroundStyle(CadenceColors.inkSecondary)
+                            }
+                            Spacer()
+                            if let status = verdict?.status, status != .unknown {
+                                CadenceBadge(
+                                    status == .open ? (isFr ? "Ouvert" : "Open")
+                                        : (status == .closingSoon ? (isFr ? "Ferme tôt" : "Closing") : (isFr ? "Fermé" : "Closed")),
+                                    theme: status == .open ? .emerald : (status == .closingSoon ? .amber : .rose),
+                                    size: .sm
+                                )
+                            }
+                        }
+                        .padding(10)
+                        .background(CadenceColors.pod)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
                 }
             }
         }
@@ -571,10 +895,11 @@ public struct CyclingMultiToolView: View {
     }
 
     private var stemStickerTool: some View {
-        let activeTrip = appState.activeTrip ?? SampleTrips.gravelLoop
+        let activeTrip = importedMultiToolTrip ?? appState.activeTrip ?? SampleTrips.gravelLoop
         let sticker = StemStickerEngine.buildStemStickerData(
             trip: activeTrip,
             riderSpecs: appState.riderSpecs,
+            amenities: scannedAmenities.isEmpty ? appState.activeTripAmenities : scannedAmenities,
             presetId: stemPresetId,
             lang: appState.lang
         )
@@ -585,9 +910,40 @@ public struct CyclingMultiToolView: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
-                    CadenceChip("Road (28 mm)", theme: .sky, isSelected: stemPresetId == "road") { stemPresetId = "road" }
-                    CadenceChip("Gravel (36 mm)", theme: .amber, isSelected: stemPresetId == "gravel") { stemPresetId = "gravel" }
+                    CadenceChip("Road 36mm", theme: .sky, isSelected: stemPresetId == "road") { stemPresetId = "road" }
+                        .fixedSize(horizontal: true, vertical: false)
+                    CadenceChip("Gravel 46mm", theme: .amber, isSelected: stemPresetId == "gravel") { stemPresetId = "gravel" }
+                        .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 4)
+                    Button {
+                        showFileImporter = true
+                    } label: {
+                        Label("GPX", systemImage: "doc.badge.plus")
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(.bordered)
                 }
+
+                Button {
+                    showStemPrintSheet = true
+                } label: {
+                    Label(
+                        isFr ? "Imprimer le PDF échelle 1:1" : "Print Real-Scale PDF",
+                        systemImage: "printer.fill"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .foregroundStyle(CadenceColors.inkInverse)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(CadenceColors.ink)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -608,10 +964,12 @@ public struct CyclingMultiToolView: View {
 
                     ForEach(sticker.rows, id: \.id) { row in
                         HStack(spacing: 8) {
-                            Text(String(format: "%4.0f km", row.km))
+                            Text(String(format: "%.0f km", row.km))
                                 .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
                                 .foregroundStyle(CadenceColors.ink)
-                                .frame(width: 48, alignment: .leading)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(minWidth: 52, alignment: .leading)
                             Text(row.title)
                                 .font(CadenceFonts.font(size: 12, weight: row.emphasis == true ? .bold : .medium, voice: .sharp, relativeTo: .caption))
                                 .foregroundStyle(CadenceColors.ink)
@@ -704,6 +1062,147 @@ public struct CyclingMultiToolView: View {
         case .whatToWear: return .purple
         case .leaveBy: return .orange
         case .stemSticker: return .yellowVest
+        }
+    }
+
+    // MARK: - Standalone Multi-Tool Actions
+
+    private func handleImportedRouteFile(_ url: URL) async {
+        importError = nil
+        if let imported = await appState.importRouteFromFileURL(url) {
+            importedMultiToolTrip = imported
+            loopAnalysis = nil
+            loopSavedNotice = nil
+        } else {
+            importError = appState.importError ?? (isFr ? "Fichier illisible." : "Could not parse route file.")
+        }
+    }
+
+    private func analyzeFlipMyLoop() async {
+        guard let targetTrip = importedMultiToolTrip ?? appState.activeTrip else { return }
+        isAnalyzingLoop = true
+        loopSavedNotice = nil
+        defer { isAnalyzingLoop = false }
+
+        let targetDate = targetTrip.departureDate ?? ISO8601DateFormatter.string(
+            from: Date(),
+            timeZone: .current,
+            formatOptions: [.withFullDate]
+        )
+        loopAnalysis = await appState.routeWeatherService.analyzeRouteWeather(
+            trip: targetTrip,
+            targetDate: targetDate,
+            departureTime: targetTrip.departureTime ?? "08:30",
+            lang: appState.lang,
+            ftpWatts: appState.riderSpecs.ftpWatts
+        )
+    }
+
+    private func savePreferredLoopDirection(flip: Bool) async {
+        guard var target = importedMultiToolTrip ?? appState.activeTrip else { return }
+        if flip, let coords = target.route.coordinates, coords.count >= 2 {
+            target.route.coordinates = Array(coords.reversed())
+            if let profile = target.route.elevationProfile, !profile.isEmpty {
+                let total = target.route.distanceKm
+                target.route.elevationProfile = profile.reversed().map { pt in
+                    var copy = pt
+                    copy.distKm = max(0, total - pt.distKm)
+                    return copy
+                }
+            }
+        }
+        await appState.saveTrip(target)
+        importedMultiToolTrip = target
+        loopSavedNotice = isFr ? "Sens inversé enregistré dans tes sorties." : "Saved flipped loop to your trips."
+    }
+
+    private func searchLocations(query: String, isOrigin: Bool) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else { return }
+        if let results = try? await appState.locationSearchService.searchLocationSuggestions(
+            trimmed,
+            options: SearchLocationOptions(lang: appState.lang, limit: 5)
+        ) {
+            if isOrigin {
+                selectedOrigin = nil
+                originResults = results
+            } else {
+                selectedDest = nil
+                destResults = results
+            }
+        }
+    }
+
+    private func scanWaterAndBakeries() async {
+        isScanningAmenities = true
+        waterScanError = nil
+        defer { isScanningAmenities = false }
+
+        var tripToScan: TripProfile?
+        switch waterSourceMode {
+        case .active:
+            tripToScan = appState.activeTrip
+            if tripToScan == nil {
+                waterScanError = isFr ? "Aucune sortie active." : "No active ride selected."
+                return
+            }
+        case .gpx:
+            tripToScan = importedMultiToolTrip
+            if tripToScan == nil {
+                waterScanError = isFr ? "Importe d'abord un fichier GPX." : "Import a GPX / TCX / FIT file first."
+                return
+            }
+        case .originDest:
+            let origText = selectedOrigin?.fullDisplayName ?? originQuery
+            let destText = selectedDest?.fullDisplayName ?? destQuery
+            guard !origText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !destText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                waterScanError = isFr ? "Renseigne un départ et une arrivée." : "Enter both an origin and destination."
+                return
+            }
+            do {
+                let calculated = try await appState.routingService.calculateAutoBikeRoute(
+                    originText: origText,
+                    destText: destText,
+                    originCoordsOverride: selectedOrigin?.coordinates,
+                    destCoordsOverride: selectedDest?.coordinates,
+                    lang: appState.lang
+                )
+                var draft = SampleTrips.gravelLoop
+                draft.id = "water-scan-\(UUID().uuidString.prefix(6))"
+                draft.name = "\(originQuery) → \(destQuery)"
+                draft.route.origin = origText
+                draft.route.destination = destText
+                draft.route.distanceKm = calculated.distanceKm
+                draft.route.elevationGainM = calculated.elevationGainM
+                draft.route.coordinates = calculated.coordinates
+                draft.route.elevationProfile = calculated.elevationProfile
+                tripToScan = draft
+            } catch {
+                waterScanError = error.localizedDescription
+                return
+            }
+        }
+
+        guard let target = tripToScan,
+              let coords = target.route.coordinates,
+              coords.count >= 2 else {
+            waterScanError = isFr ? "Tracé sans coordonnées GPS." : "Route has no GPS coordinates."
+            return
+        }
+
+        waterScanTrip = target
+        do {
+            let found = try await appState.overpassService.scanCorridorAmenities(
+                coordinates: coords,
+                totalDistanceKm: target.route.distanceKm,
+                stageId: target.id,
+                elevationProfile: target.route.elevationProfile,
+                lang: appState.lang
+            )
+            scannedAmenities = found
+        } catch {
+            waterScanError = error.localizedDescription
         }
     }
 }

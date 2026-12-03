@@ -22,6 +22,8 @@ public struct RidePlanView: View {
                     .background(CadenceColors.canvas)
             }
         }
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
         .onAppear {
             if viewModel == nil {
                 let vm = RidePlanViewModel(trip: trip, appState: appState)
@@ -59,6 +61,12 @@ private struct RidePlanContentView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 8)
                     .background(CadenceColors.canvas)
+
+                if let stages = viewModel.trip.stages, stages.count > 1 {
+                    multiDayStageStrip(stages: stages)
+                        .padding(.bottom, 8)
+                        .background(CadenceColors.canvas)
+                }
 
                 ScrollView {
                     LazyVStack(spacing: 16, pinnedViews: [.sectionHeaders]) {
@@ -110,7 +118,6 @@ private struct RidePlanContentView: View {
             }
         }
         .background(CadenceColors.canvas)
-        .navigationBarHidden(true)
     }
 
     private var mobileRidePlanTopBar: some View {
@@ -190,7 +197,17 @@ private struct RidePlanContentView: View {
                     }
                     .frame(width: 38, height: 38)
 
-                    if !appState.hasCompletedOnboarding {
+                    if appState.syncStatus == .synced {
+                        Circle()
+                            .fill(CadenceColors.beaconGreen)
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().strokeBorder(CadenceColors.canvas, lineWidth: 1.5))
+                    } else if appState.syncStatus == .syncing {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 9, height: 9)
+                            .overlay(Circle().strokeBorder(CadenceColors.canvas, lineWidth: 1.5))
+                    } else if !appState.hasCompletedOnboarding {
                         Circle()
                             .fill(CadenceColors.beaconRed)
                             .frame(width: 9, height: 9)
@@ -199,6 +216,56 @@ private struct RidePlanContentView: View {
                 }
             }
             .accessibilityLabel(isFr ? "Profil et vélo" : "Profile and bike")
+        }
+    }
+
+    private func multiDayStageStrip(stages: [TripStage]) -> some View {
+        let activeIdx = max(0, min(viewModel.trip.activeStageIndex ?? 0, stages.count - 1))
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(stages.enumerated()), id: \.element.id) { idx, stage in
+                    let isActive = idx == activeIdx
+                    Button {
+                        Task { @MainActor in CadenceHaptics.selection() }
+                        viewModel.switchToStage(idx)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(isFr ? "Jour \(stage.dayNumber)" : "Day \(stage.dayNumber)")
+                                .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                            Text("\(Int(stage.route.distanceKm.rounded())) km")
+                                .font(CadenceFonts.font(size: 11, weight: .medium, voice: .rounded, relativeTo: .caption2))
+                                .opacity(0.75)
+                        }
+                        .foregroundStyle(isActive ? Color(red: 17 / 255, green: 17 / 255, blue: 17 / 255) : CadenceColors.ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(isActive ? CadenceColors.volt : CadenceColors.card)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(CadencePressScaleButtonStyle())
+                }
+
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    appState.activeTripId = viewModel.trip.id
+                    appState.pendingLongRouteTrip = nil
+                    appState.slicerInitialDays = nil
+                    appState.activeSheet = .stageSlicer
+                } label: {
+                    HStack(spacing: 4) {
+                        CadenceKeylineIcon(.slidersHorizontal, size: 12)
+                        Text(isFr ? "Étapes" : "Edit cuts")
+                            .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                    }
+                    .foregroundStyle(CadenceColors.inkSecondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(CadenceColors.pod)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
+            }
+            .padding(.horizontal, 16)
         }
     }
 }

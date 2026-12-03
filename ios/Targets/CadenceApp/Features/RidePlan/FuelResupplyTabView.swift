@@ -71,7 +71,7 @@ public struct FuelResupplyTabView: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 Button {
                                     Task { @MainActor in CadenceHaptics.selection() }
-                                    withAnimation(CadenceMotion.snappySpring) {
+                                    withAnimation(CadenceMotion.standardSpring) {
                                         if isExpanded {
                                             expandedPhaseIds.remove(phase.phaseId)
                                         } else {
@@ -79,23 +79,27 @@ public struct FuelResupplyTabView: View {
                                         }
                                     }
                                 } label: {
-                                    HStack(alignment: .center, spacing: 10) {
+                                    HStack(alignment: .top, spacing: 10) {
                                         CadenceIconBadge(
                                             theme: phaseTheme(index),
                                             icon: phaseIcon(index),
                                             size: .md
                                         )
 
-                                        VStack(alignment: .leading, spacing: 2) {
+                                        VStack(alignment: .leading, spacing: 3) {
                                             Text("\(index + 1). \(phase.title)")
                                                 .font(CadenceFonts.font(size: 14, weight: .bold, voice: .rounded, relativeTo: .subheadline))
                                                 .foregroundStyle(CadenceColors.ink)
                                                 .multilineTextAlignment(.leading)
+                                                .lineLimit(2)
+                                                .fixedSize(horizontal: false, vertical: true)
 
                                             Text("~\(phaseKcal) kcal · \(phaseCarbs) g C")
                                                 .font(CadenceFonts.font(size: 11.5, weight: .medium, voice: .rounded, relativeTo: .caption2))
                                                 .monospacedDigit()
                                                 .foregroundStyle(CadenceColors.inkSecondary)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.85)
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -104,6 +108,8 @@ public struct FuelResupplyTabView: View {
                                                 .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2))
                                                 .monospacedDigit()
                                                 .foregroundStyle(CadenceColors.inkMuted)
+                                                .lineLimit(1)
+                                                .fixedSize(horizontal: true, vertical: false)
                                             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                                 .font(.system(size: 11, weight: .bold))
                                                 .foregroundStyle(CadenceColors.inkMuted)
@@ -235,6 +241,66 @@ public struct FuelResupplyTabView: View {
                     }
                 }
 
+                if let pending = viewModel.pendingRerouteAmenity {
+                    ConcentricPod(
+                        padding: 12,
+                        backgroundColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.sky).surface
+                    ) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            CadenceInsightText(
+                                headline: isFr
+                                    ? "Passer par \(pending.name) ?"
+                                    : "Splice \(pending.name) into your route?",
+                                detail: isFr
+                                    ? "Recalcule la trace et le dénivelé pour passer directement devant cet arrêt."
+                                    : "Reroutes your GPX & elevation profile directly through this stop.",
+                                compact: true
+                            )
+                            HStack(spacing: 8) {
+                                Button {
+                                    Task { await viewModel.spliceAmenityIntoRoute(pending) }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        if viewModel.isReroutingAmenity {
+                                            ProgressView()
+                                                .controlSize(.small)
+                                                .tint(CadenceColors.hex("#111111"))
+                                        }
+                                        Text(isFr ? "Intégrer au tracé" : "Splice into route")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(CadenceColors.hex("#111111"))
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 36)
+                                    .background(CadenceColors.volt)
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(CadencePressScaleButtonStyle())
+                                .disabled(viewModel.isReroutingAmenity)
+
+                                Button {
+                                    viewModel.pendingRerouteAmenity = nil
+                                } label: {
+                                    Text(isFr ? "Garder hors trace" : "Pin only")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(CadenceColors.ink)
+                                        .padding(.horizontal, 14)
+                                        .frame(height: 36)
+                                        .background(CadenceColors.pod)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(CadencePressScaleButtonStyle())
+                            }
+                        }
+                    }
+                }
+
+                if let status = viewModel.rerouteStatusMessage {
+                    Text(status)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CadenceColors.beaconGreen)
+                }
+
                 if viewModel.isLoadingAmenities {
                     ProgressView(isFr ? "Recherche des arrêts..." : "Scanning route stops...")
                         .cadenceFont(.caption)
@@ -258,41 +324,92 @@ public struct FuelResupplyTabView: View {
                             lang: viewModel.lang
                         )
 
-                        HStack(spacing: 10) {
-                            CadenceIconBadge(
-                                theme: categoryTheme(amenity.category),
-                                icon: categoryIcon(amenity.category),
-                                size: .md,
-                                isSelected: isPinned
-                            )
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(amenity.name)
-                                    .font(CadenceFonts.font(size: 14, weight: .bold, voice: .rounded, relativeTo: .subheadline))
-                                    .foregroundStyle(CadenceColors.ink)
-                                    .lineLimit(1)
-                                HStack(spacing: 6) {
-                                    Text("km \(String(format: "%.1f", amenity.routeKm)) · ETA \(etaDetails.etaHHMM)")
-                                        .font(CadenceFonts.font(size: 11.5, weight: .medium, voice: .rounded, relativeTo: .caption2))
-                                        .monospacedDigit()
-                                        .foregroundStyle(CadenceColors.inkSecondary)
+                        let hasSecondaryAction = viewModel.isAmenitySpliced(amenity) || isPinned
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 10) {
+                                CadenceIconBadge(
+                                    theme: categoryTheme(amenity.category),
+                                    icon: categoryIcon(amenity.category),
+                                    size: .md,
+                                    isSelected: isPinned
+                                )
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(amenity.name)
+                                        .font(CadenceFonts.font(size: 14, weight: .bold, voice: .rounded, relativeTo: .subheadline))
+                                        .foregroundStyle(CadenceColors.ink)
+                                        .lineLimit(1)
+                                    HStack(spacing: 6) {
+                                        Text("km \(String(format: "%.1f", amenity.routeKm)) · ETA \(etaDetails.etaHHMM)")
+                                            .font(CadenceFonts.font(size: 11.5, weight: .medium, voice: .rounded, relativeTo: .caption2))
+                                            .monospacedDigit()
+                                            .foregroundStyle(CadenceColors.inkSecondary)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
 
-                                    if let status = verdict?.status, status != .unknown {
-                                        CadenceBadge(
-                                            status == .open ? (isFr ? "Ouvert" : "Open")
-                                                : (status == .closingSoon ? (isFr ? "Ferme tôt" : "Closing") : (isFr ? "Fermé" : "Closed")),
-                                            theme: status == .open ? .emerald : (status == .closingSoon ? .amber : .rose),
-                                            size: .sm
-                                        )
+                                        if let status = verdict?.status, status != .unknown {
+                                            CadenceBadge(
+                                                status == .open ? (isFr ? "Ouvert" : "Open")
+                                                    : (status == .closingSoon ? (isFr ? "Ferme tôt" : "Closing") : (isFr ? "Fermé" : "Closed")),
+                                                theme: status == .open ? .emerald : (status == .closingSoon ? .amber : .rose),
+                                                size: .sm
+                                            )
+                                        }
+                                        if viewModel.isAmenitySpliced(amenity) {
+                                            CadenceBadge(
+                                                isFr ? "Sur trace" : "On route",
+                                                theme: .emerald,
+                                                size: .sm
+                                            )
+                                        }
                                     }
                                 }
+                                Spacer(minLength: 4)
+                                if !hasSecondaryAction {
+                                    CadenceChip(
+                                        isFr ? "Épingler" : "Pin",
+                                        theme: .yellowVest,
+                                        isSelected: false
+                                    ) {
+                                        viewModel.togglePinAmenity(amenity)
+                                    }
+                                    .fixedSize(horizontal: true, vertical: false)
+                                }
                             }
-                            Spacer(minLength: 6)
-                            CadenceChip(
-                                isPinned ? (isFr ? "Épinglé" : "Pinned") : (isFr ? "Épingler" : "Pin"),
-                                theme: .yellowVest,
-                                isSelected: isPinned
-                            ) {
-                                viewModel.togglePinAmenity(amenity)
+
+                            if hasSecondaryAction {
+                                HStack(spacing: 8) {
+                                    if viewModel.isAmenitySpliced(amenity) {
+                                        CadenceChip(
+                                            isFr ? "Retirer détour" : "Remove detour",
+                                            theme: .rose,
+                                            isSelected: true
+                                        ) {
+                                            Task { await viewModel.removeAmenityDetour(amenity) }
+                                        }
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    } else if isPinned {
+                                        CadenceChip(
+                                            isFr ? "Intégrer au tracé" : "Splice into route",
+                                            theme: .sky,
+                                            isSelected: false
+                                        ) {
+                                            Task { await viewModel.spliceAmenityIntoRoute(amenity) }
+                                        }
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    }
+
+                                    CadenceChip(
+                                        isPinned ? (isFr ? "Épinglé" : "Pinned") : (isFr ? "Épingler" : "Pin"),
+                                        theme: .yellowVest,
+                                        isSelected: isPinned
+                                    ) {
+                                        viewModel.togglePinAmenity(amenity)
+                                    }
+                                    .fixedSize(horizontal: true, vertical: false)
+
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.leading, 46)
                             }
                         }
                         .padding(10)

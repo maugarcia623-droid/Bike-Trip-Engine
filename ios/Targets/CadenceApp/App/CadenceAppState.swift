@@ -17,12 +17,22 @@ public final class CadenceAppState {
     public let osmSurfaceService: OsmSurfaceService
     public let routeImportService: RouteImportService
     public let planShareService: PlanShareService
+    public let locationSearchService: LocationSearchService
+    public let routingService: RoutingService
+    public let elevationService: ElevationService
+    public let overnightFinderService: OvernightFinderService
+    public let syncCoordinator: CloudSyncCoordinator?
+    public let stravaAuthService: StravaAuthService
+
+    public static let longRoutePromptThresholdKm: Double = 180.0
 
     // MARK: - Observable App State
     public var trips: [TripProfile] = []
     public var activeTripId: String?
     public var riderSpecs: RiderBikeSpecs = .defaultSpecs
     public var userProfile: UserProfileDTO = UserProfileDTO()
+    public var pendingLongRouteTrip: TripProfile?
+    public var slicerInitialDays: Int?
 
     public var lang: CadenceLang {
         didSet {
@@ -45,12 +55,16 @@ public final class CadenceAppState {
     public var weeklyForecast: WeeklyForecast?
     public var syncStatus: SyncBadgeState = .local
     public var authState: AuthState = .signedOut
+    public var stravaStatus: StravaConnectionStatus = StravaConnectionStatus(connected: false)
+    public var lastSyncSummary: String?
+    public var lastSyncError: String?
     public var isImporting: Bool = false
     public var importError: String?
 
     public var navigationPath: [AppDestination] = []
     public var activeSheet: ActiveSheet?
     public var initialRidePlanTabRaw: String?
+    public var activeTripAmenities: [StageAmenity] = []
 
     private var didBootstrap = false
 
@@ -66,6 +80,16 @@ public final class CadenceAppState {
         self.osmSurfaceService = OsmSurfaceService(store: resolvedStore)
         self.routeImportService = RouteImportService(configuration: config)
         self.planShareService = PlanShareService(configuration: config)
+        let locService = LocationSearchService()
+        self.locationSearchService = locService
+        self.routingService = RoutingService()
+        self.elevationService = ElevationService()
+        self.overnightFinderService = OvernightFinderService(
+            locationService: locService,
+            overpassService: self.overpassService
+        )
+        self.syncCoordinator = resolvedStore.map { CloudSyncCoordinator(localStore: $0, configuration: config) }
+        self.stravaAuthService = StravaAuthService(configuration: config, authService: self.authService)
 
         let savedLangRaw = UserDefaults.standard.string(forKey: "cadence.lang")
         self.lang = CadenceLang(rawValue: savedLangRaw ?? "en") ?? .en
@@ -142,9 +166,10 @@ public final class CadenceAppState {
 
         await refreshHomeForecast()
         await authService.start()
+        self.stravaStatus = await stravaAuthService.cachedStatus()
         self.authState = await authService.currentSession() != nil ? .signedIn(await authService.currentSession()!) : .signedOut
         if case .signedIn = authState {
-            syncStatus = .synced
+            await syncWithCloud(fullSync: false)
         }
 
         // Optional launch arguments for automated UI preview & deep-link testing
@@ -178,6 +203,7 @@ public final class CadenceAppState {
         if let store {
             try? await store.upsertTrip(updated)
         }
+        await scheduleDebouncedCloudSync()
     }
 
     public func deleteTrip(_ tripId: String) async {
@@ -188,6 +214,7 @@ public final class CadenceAppState {
         if let store {
             try? await store.softDeleteTrip(clientId: tripId)
         }
+        await scheduleDebouncedCloudSync()
     }
 
     public func saveRiderSpecs(_ specs: RiderBikeSpecs, profile: UserProfileDTO) async {
@@ -205,6 +232,58 @@ public final class CadenceAppState {
                 hasCompletedOnboarding: hasCompletedOnboarding
             )
         }
+        await scheduleDebouncedCloudSync()
+    }
+
+    public func syncWithCloud(fullSync: Bool = false) async {
+        guard case .signedIn(let session) = authState,
+              let syncCoordinator else {
+            return
+        }
+        syncStatus = .syncing
+        lastSyncError = nil
+        do {
+            _ = try await syncCoordinator.sync(userId: session.user.id, fullSync: fullSync)
+            if let store {
+                let loadedTrips = try await store.fetchActiveTrips()
+                self.trips = loadedTrips
+                if let activeTripId, !loadedTrips.contains(where: { $0.id == activeTripId }) {
+                    self.activeTripId = loadedTrips.first?.id
+                }
+                let profileRecord = try await store.fetchRiderProfile()
+                self.riderSpecs = try await store.fetchEffectiveRiderSpecs()
+                self.userProfile = profileRecord.profile
+                if profileRecord.profile.completedAt != nil || !loadedTrips.isEmpty {
+                    self.hasCompletedOnboarding = true
+                }
+            }
+            syncStatus = .synced
+            let fmt = DateFormatter()
+            fmt.timeStyle = .short
+            lastSyncSummary = lang == .fr
+                ? "Synchronisé à \(fmt.string(from: Date()))"
+                : "Synced at \(fmt.string(from: Date()))"
+        } catch {
+            syncStatus = .local
+            lastSyncError = error.localizedDescription
+        }
+    }
+
+    public func signOutFromCloud() async {
+        await authService.signOut()
+        await syncCoordinator?.onSignOut()
+        authState = .signedOut
+        syncStatus = .local
+        lastSyncSummary = nil
+        lastSyncError = nil
+    }
+
+    private func scheduleDebouncedCloudSync() async {
+        guard case .signedIn(let session) = authState,
+              let syncCoordinator else {
+            return
+        }
+        await syncCoordinator.scheduleSync(userId: session.user.id)
     }
 
     // MARK: - Route Imports & Natural Language Creation
@@ -331,6 +410,18 @@ public final class CadenceAppState {
                     await saveTrip(imported)
                     navigationPath.append(.ridePlan(tripId: imported.id))
                 }
+            }
+            return
+        }
+
+        Task {
+            if let strava = await stravaAuthService.handleOAuthCallback(url) {
+                self.stravaStatus = strava
+                return
+            }
+            if let session = try? await authService.handleOpenURL(url) {
+                self.authState = .signedIn(session)
+                await syncWithCloud(fullSync: false)
             }
         }
     }

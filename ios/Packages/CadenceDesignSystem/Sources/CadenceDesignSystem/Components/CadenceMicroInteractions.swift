@@ -44,7 +44,10 @@ public struct CadenceSegmentedControl<Option: Hashable & Identifiable>: View {
                 } label: {
                     Text(titleProvider(option))
                         .cadenceFont(.chip)
-                        .foregroundStyle(isSelected ? CadenceColors.inkInverse : CadenceColors.inkSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                        .padding(.horizontal, 8)
+                        .foregroundStyle(isSelected ? CadenceColors.ink : CadenceColors.inkSecondary)
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .background {
                             if isSelected {
@@ -243,12 +246,13 @@ public struct CadenceCollapsible<Content: View>: View {
     }
 
     public var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if isOpen {
                 content
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
             }
         }
+        .clipped()
         .cadenceAnimation(CadenceMotion.standardSpring, value: isOpen)
     }
 }

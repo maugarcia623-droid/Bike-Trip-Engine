@@ -293,6 +293,8 @@ public struct YellowVestButton: View {
                 }
                 Text(title)
                     .cadenceFont(.sectionHeading)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .foregroundStyle(CadenceColors.hex("#111111"))
             .padding(.horizontal, 18)

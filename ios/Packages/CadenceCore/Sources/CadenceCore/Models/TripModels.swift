@@ -468,6 +468,56 @@ public struct TripStage: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+public enum RuleSettingValue: Codable, Sendable, Equatable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        // Check Bool BEFORE Double because Foundation/JSONDecoder may bridge booleans as numeric values.
+        if let boolValue = try? container.decode(Bool.self) {
+            self = .bool(boolValue)
+        } else if let doubleValue = try? container.decode(Double.self) {
+            self = .number(doubleValue)
+        } else if let stringValue = try? container.decode(String.self) {
+            self = .string(stringValue)
+        } else {
+            throw DecodingError.typeMismatch(
+                RuleSettingValue.self,
+                DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported rule setting value")
+            )
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let v):
+            try container.encode(v)
+        case .number(let v):
+            try container.encode(v)
+        case .bool(let v):
+            try container.encode(v)
+        }
+    }
+
+    public var stringValue: String? {
+        if case .string(let v) = self { return v }
+        return nil
+    }
+
+    public var numberValue: Double? {
+        if case .number(let v) = self { return v }
+        return nil
+    }
+
+    public var boolValue: Bool? {
+        if case .bool(let v) = self { return v }
+        return nil
+    }
+}
+
 public struct LogisticsSettings: Codable, Sendable, Equatable {
     public var preRideStyle: String? // "full-breakfast" | "light-liquid" | "fasted-rollout"
     public var hasDestinationFridge: Bool?
@@ -483,6 +533,7 @@ public struct LogisticsSettings: Codable, Sendable, Equatable {
     public var plannedLongStopLabel: String?
     public var extraMinutes: Double?
     public var picnicDurationMin: Double?
+    public var extraSettings: [String: RuleSettingValue]?
 
     public init(
         preRideStyle: String? = nil,
@@ -498,7 +549,8 @@ public struct LogisticsSettings: Codable, Sendable, Equatable {
         plannedLongStopMin: Double? = nil,
         plannedLongStopLabel: String? = nil,
         extraMinutes: Double? = nil,
-        picnicDurationMin: Double? = nil
+        picnicDurationMin: Double? = nil,
+        extraSettings: [String: RuleSettingValue]? = nil
     ) {
         self.preRideStyle = preRideStyle
         self.hasDestinationFridge = hasDestinationFridge
@@ -514,6 +566,127 @@ public struct LogisticsSettings: Codable, Sendable, Equatable {
         self.plannedLongStopLabel = plannedLongStopLabel
         self.extraMinutes = extraMinutes
         self.picnicDurationMin = picnicDurationMin
+        self.extraSettings = extraSettings
+    }
+
+    private struct DynamicCodingKey: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    private static let knownKeys: Set<String> = [
+        "preRideStyle", "hasDestinationFridge", "splitPostRideRecovery",
+        "timelineAnchorMode", "anchorTimeHHMM", "stage1LocationLabel",
+        "stage2LocationLabel", "coffeeDurationMin", "cafeName",
+        "rationType", "plannedLongStopMin", "plannedLongStopLabel",
+        "extraMinutes", "picnicDurationMin",
+    ]
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: DynamicCodingKey.self)
+        func decodeIfPresent<T: Decodable>(_ type: T.Type, for key: String) throws -> T? {
+            guard let codingKey = DynamicCodingKey(stringValue: key) else { return nil }
+            return try container.decodeIfPresent(type, forKey: codingKey)
+        }
+
+        self.preRideStyle = try decodeIfPresent(String.self, for: "preRideStyle")
+        self.hasDestinationFridge = try decodeIfPresent(Bool.self, for: "hasDestinationFridge")
+        self.splitPostRideRecovery = try decodeIfPresent(Bool.self, for: "splitPostRideRecovery")
+        self.timelineAnchorMode = try decodeIfPresent(String.self, for: "timelineAnchorMode")
+        self.anchorTimeHHMM = try decodeIfPresent(String.self, for: "anchorTimeHHMM")
+        self.stage1LocationLabel = try decodeIfPresent(String.self, for: "stage1LocationLabel")
+        self.stage2LocationLabel = try decodeIfPresent(String.self, for: "stage2LocationLabel")
+        self.coffeeDurationMin = try decodeIfPresent(Double.self, for: "coffeeDurationMin")
+        self.cafeName = try decodeIfPresent(String.self, for: "cafeName")
+        self.rationType = try decodeIfPresent(String.self, for: "rationType")
+        self.plannedLongStopMin = try decodeIfPresent(Double.self, for: "plannedLongStopMin")
+        self.plannedLongStopLabel = try decodeIfPresent(String.self, for: "plannedLongStopLabel")
+        self.extraMinutes = try decodeIfPresent(Double.self, for: "extraMinutes")
+        self.picnicDurationMin = try decodeIfPresent(Double.self, for: "picnicDurationMin")
+
+        var extras: [String: RuleSettingValue] = [:]
+        for key in container.allKeys where !Self.knownKeys.contains(key.stringValue) {
+            if let val = try? container.decode(RuleSettingValue.self, forKey: key) {
+                extras[key.stringValue] = val
+            }
+        }
+        self.extraSettings = extras.isEmpty ? nil : extras
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: DynamicCodingKey.self)
+        func encodeIfPresent<T: Encodable>(_ value: T?, for key: String) throws {
+            guard let value, let codingKey = DynamicCodingKey(stringValue: key) else { return }
+            try container.encode(value, forKey: codingKey)
+        }
+
+        try encodeIfPresent(preRideStyle, for: "preRideStyle")
+        try encodeIfPresent(hasDestinationFridge, for: "hasDestinationFridge")
+        try encodeIfPresent(splitPostRideRecovery, for: "splitPostRideRecovery")
+        try encodeIfPresent(timelineAnchorMode, for: "timelineAnchorMode")
+        try encodeIfPresent(anchorTimeHHMM, for: "anchorTimeHHMM")
+        try encodeIfPresent(stage1LocationLabel, for: "stage1LocationLabel")
+        try encodeIfPresent(stage2LocationLabel, for: "stage2LocationLabel")
+        try encodeIfPresent(coffeeDurationMin, for: "coffeeDurationMin")
+        try encodeIfPresent(cafeName, for: "cafeName")
+        try encodeIfPresent(rationType, for: "rationType")
+        try encodeIfPresent(plannedLongStopMin, for: "plannedLongStopMin")
+        try encodeIfPresent(plannedLongStopLabel, for: "plannedLongStopLabel")
+        try encodeIfPresent(extraMinutes, for: "extraMinutes")
+        try encodeIfPresent(picnicDurationMin, for: "picnicDurationMin")
+
+        if let extraSettings {
+            for (key, value) in extraSettings where !Self.knownKeys.contains(key) {
+                if let codingKey = DynamicCodingKey(stringValue: key) {
+                    try container.encode(value, forKey: codingKey)
+                }
+            }
+        }
+    }
+
+    public func ruleValue(forKey key: String) -> RuleSettingValue? {
+        switch key {
+        case "preRideStyle": return preRideStyle.map { .string($0) }
+        case "hasDestinationFridge": return hasDestinationFridge.map { .bool($0) }
+        case "splitPostRideRecovery": return splitPostRideRecovery.map { .bool($0) }
+        case "timelineAnchorMode": return timelineAnchorMode.map { .string($0) }
+        case "anchorTimeHHMM": return anchorTimeHHMM.map { .string($0) }
+        case "stage1LocationLabel": return stage1LocationLabel.map { .string($0) }
+        case "stage2LocationLabel": return stage2LocationLabel.map { .string($0) }
+        case "coffeeDurationMin": return coffeeDurationMin.map { .number($0) }
+        case "cafeName": return cafeName.map { .string($0) }
+        case "rationType": return rationType.map { .string($0) }
+        case "plannedLongStopMin": return plannedLongStopMin.map { .number($0) }
+        case "plannedLongStopLabel": return plannedLongStopLabel.map { .string($0) }
+        case "extraMinutes": return extraMinutes.map { .number($0) }
+        case "picnicDurationMin": return picnicDurationMin.map { .number($0) }
+        default: return extraSettings?[key]
+        }
+    }
+
+    public mutating func setRuleValue(_ value: RuleSettingValue?, forKey key: String) {
+        switch key {
+        case "preRideStyle": preRideStyle = value?.stringValue
+        case "hasDestinationFridge": hasDestinationFridge = value?.boolValue
+        case "splitPostRideRecovery": splitPostRideRecovery = value?.boolValue
+        case "timelineAnchorMode": timelineAnchorMode = value?.stringValue
+        case "anchorTimeHHMM": anchorTimeHHMM = value?.stringValue
+        case "stage1LocationLabel": stage1LocationLabel = value?.stringValue
+        case "stage2LocationLabel": stage2LocationLabel = value?.stringValue
+        case "coffeeDurationMin": coffeeDurationMin = value?.numberValue
+        case "cafeName": cafeName = value?.stringValue
+        case "rationType": rationType = value?.stringValue
+        case "plannedLongStopMin": plannedLongStopMin = value?.numberValue
+        case "plannedLongStopLabel": plannedLongStopLabel = value?.stringValue
+        case "extraMinutes": extraMinutes = value?.numberValue
+        case "picnicDurationMin": picnicDurationMin = value?.numberValue
+        default:
+            var dict = extraSettings ?? [:]
+            dict[key] = value
+            extraSettings = dict.isEmpty ? nil : dict
+        }
     }
 }
 

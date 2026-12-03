@@ -124,6 +124,29 @@ public struct MapResupplyPin: Sendable, Equatable, Identifiable {
     }
 }
 
+/// Colored stage polyline for multi-day stage slicer & tour overview maps.
+public struct MapColoredPolyline: Sendable, Equatable, Identifiable {
+    public var id: String
+    public var coordinates: [LatLon]
+    public var colorHex: String
+    public var lineWidth: Double
+    public var opacity: Double
+
+    public init(
+        id: String,
+        coordinates: [LatLon],
+        colorHex: String,
+        lineWidth: Double = 4.6,
+        opacity: Double = 0.95
+    ) {
+        self.id = id
+        self.coordinates = coordinates
+        self.colorHex = colorHex
+        self.lineWidth = lineWidth
+        self.opacity = opacity
+    }
+}
+
 /// Start/finish yellow-vest pennants, multi-day stage boundary badges, and numbered waypoints.
 public struct MapStageMarker: Sendable, Equatable, Identifiable {
     public enum Kind: String, Codable, Sendable, Equatable {
@@ -131,6 +154,8 @@ public struct MapStageMarker: Sendable, Equatable, Identifiable {
         case finish
         case stageBoundary = "stage-boundary"
         case waypoint
+        case cutMarker = "cut-marker"
+        case overnightSpot = "overnight-spot"
     }
 
     public var id: String
@@ -138,19 +163,25 @@ public struct MapStageMarker: Sendable, Equatable, Identifiable {
     public var label: String
     public var dayNumber: Int?
     public var coordinate: LatLon
+    public var customFillHex: String?
+    public var isHighlighted: Bool
 
     public init(
         id: String,
         kind: Kind,
         label: String,
         dayNumber: Int? = nil,
-        coordinate: LatLon
+        coordinate: LatLon,
+        customFillHex: String? = nil,
+        isHighlighted: Bool = false
     ) {
         self.id = id
         self.kind = kind
         self.label = label
         self.dayNumber = dayNumber
         self.coordinate = coordinate
+        self.customFillHex = customFillHex
+        self.isHighlighted = isHighlighted
     }
 }
 
@@ -158,6 +189,7 @@ public struct MapStageMarker: Sendable, Equatable, Identifiable {
 public struct MapRenderState: Sendable, Equatable {
     public var theme: CadenceMapTheme
     public var routeCoordinates: [LatLon]
+    public var stagePolylines: [MapColoredPolyline]
     public var surfaceSegments: [SurfaceSegment]
     public var scrubHighlight: MapScrubHighlight?
     public var resupplyPins: [MapResupplyPin]
@@ -167,6 +199,7 @@ public struct MapRenderState: Sendable, Equatable {
     public init(
         theme: CadenceMapTheme = .tarmacLight,
         routeCoordinates: [LatLon] = [],
+        stagePolylines: [MapColoredPolyline] = [],
         surfaceSegments: [SurfaceSegment] = [],
         scrubHighlight: MapScrubHighlight? = nil,
         resupplyPins: [MapResupplyPin] = [],
@@ -175,6 +208,7 @@ public struct MapRenderState: Sendable, Equatable {
     ) {
         self.theme = theme
         self.routeCoordinates = routeCoordinates
+        self.stagePolylines = stagePolylines
         self.surfaceSegments = surfaceSegments
         self.scrubHighlight = scrubHighlight
         self.resupplyPins = resupplyPins
@@ -243,6 +277,7 @@ public struct MapRenderState: Sendable, Equatable {
 public struct MapStateDiff: Sendable, Equatable {
     public let styleChanged: Bool
     public let routeChanged: Bool
+    public let stagePolylinesChanged: Bool
     public let surfaceChanged: Bool
     public let scrubChanged: Bool
     public let poisChanged: Bool
@@ -250,7 +285,7 @@ public struct MapStateDiff: Sendable, Equatable {
     public let cameraFitChanged: Bool
 
     public var hasAnyChange: Bool {
-        styleChanged || routeChanged || surfaceChanged || scrubChanged || poisChanged || markersChanged || cameraFitChanged
+        styleChanged || routeChanged || stagePolylinesChanged || surfaceChanged || scrubChanged || poisChanged || markersChanged || cameraFitChanged
     }
 }
 
@@ -261,6 +296,7 @@ public enum MapStateDiffer {
             return MapStateDiff(
                 styleChanged: true,
                 routeChanged: true,
+                stagePolylinesChanged: true,
                 surfaceChanged: true,
                 scrubChanged: true,
                 poisChanged: true,
@@ -273,6 +309,7 @@ public enum MapStateDiffer {
         return MapStateDiff(
             styleChanged: styleChanged,
             routeChanged: styleChanged || previous.routeCoordinates != next.routeCoordinates,
+            stagePolylinesChanged: styleChanged || previous.stagePolylines != next.stagePolylines,
             surfaceChanged: styleChanged || previous.surfaceSegments != next.surfaceSegments,
             scrubChanged: styleChanged || previous.scrubHighlight != next.scrubHighlight,
             poisChanged: styleChanged || previous.resupplyPins != next.resupplyPins,

@@ -44,6 +44,11 @@ public final class RidePlanViewModel {
     public var offlineResult: OfflineVectorPackResult?
     public var isDownloadingOffline: Bool = false
 
+    public var pendingRerouteAmenity: StageAmenity?
+    public var splicedAmenityIds: Set<String> = []
+    public var isReroutingAmenity: Bool = false
+    public var rerouteStatusMessage: String?
+
     public var shareCodeURL: String?
 
     public init(trip: TripProfile, appState: CadenceAppState) {
@@ -423,13 +428,74 @@ public final class RidePlanViewModel {
         var pinned = trip.pinnedAmenities ?? []
         if let idx = pinned.firstIndex(where: { $0.id == amenity.id }) {
             pinned.remove(at: idx)
+            if pendingRerouteAmenity?.id == amenity.id {
+                pendingRerouteAmenity = nil
+            }
         } else {
             var copy = amenity
             copy.isPinned = true
             pinned.append(copy)
+            if !splicedAmenityIds.contains(amenity.id) {
+                pendingRerouteAmenity = copy
+            }
         }
         trip.pinnedAmenities = pinned
         Task { await appState.saveTrip(trip) }
+    }
+
+    public func isAmenitySpliced(_ amenity: StageAmenity) -> Bool {
+        splicedAmenityIds.contains(amenity.id)
+    }
+
+    public func spliceAmenityIntoRoute(_ amenity: StageAmenity) async {
+        guard !isReroutingAmenity else { return }
+        isReroutingAmenity = true
+        rerouteStatusMessage = nil
+        defer { isReroutingAmenity = false }
+
+        let result = await appState.routingService.rerouteTripThroughAmenity(
+            trip: trip,
+            amenity: amenity,
+            currentAmenities: combinedAmenities,
+            lang: lang
+        )
+        trip = result.updatedTrip
+        resupplyAmenities = result.updatedAmenities
+        splicedAmenityIds.insert(amenity.id)
+        if pendingRerouteAmenity?.id == amenity.id {
+            pendingRerouteAmenity = nil
+        }
+        appState.activeTripAmenities = combinedAmenities
+        cameraFitToken += 1
+        let delta = String(format: "+%.1f km", max(0, result.actualDetourKm))
+        rerouteStatusMessage = lang == .fr
+            ? "\(amenity.name) ajouté au tracé (\(delta))"
+            : "Spliced \(amenity.name) into route (\(delta))"
+        await appState.saveTrip(trip)
+    }
+
+    public func removeAmenityDetour(_ amenity: StageAmenity) async {
+        guard !isReroutingAmenity else { return }
+        isReroutingAmenity = true
+        rerouteStatusMessage = nil
+        defer { isReroutingAmenity = false }
+
+        let result = await appState.routingService.removeAmenityFromRoute(
+            trip: trip,
+            amenity: amenity,
+            currentAmenities: combinedAmenities,
+            unpin: false,
+            lang: lang
+        )
+        trip = result.updatedTrip
+        resupplyAmenities = result.updatedAmenities
+        splicedAmenityIds.remove(amenity.id)
+        appState.activeTripAmenities = combinedAmenities
+        cameraFitToken += 1
+        rerouteStatusMessage = lang == .fr
+            ? "Détour vers \(amenity.name) retiré"
+            : "Removed detour to \(amenity.name)"
+        await appState.saveTrip(trip)
     }
 
     public func refreshCorridorAmenities() async {
@@ -444,10 +510,11 @@ public final class RidePlanViewModel {
             lang: lang
         ) {
             self.resupplyAmenities = found
+            appState.activeTripAmenities = combinedAmenities
         }
     }
 
-    public func downloadOfflinePack() async {
+    public func downloadOfflinePack(theme: CadenceMapTheme = .oledDark) async {
         guard !isDownloadingOffline else { return }
         isDownloadingOffline = true
         defer { isDownloadingOffline = false }
@@ -455,7 +522,7 @@ public final class RidePlanViewModel {
         do {
             let result = try await offlineManager.downloadOfflineReadyPack(
                 for: trip,
-                theme: .tarmacLight,
+                theme: theme,
                 lang: lang,
                 ftpWattsOverride: riderSpecs.ftpWatts
             ) { progress in
@@ -486,5 +553,17 @@ public final class RidePlanViewModel {
         let result = await appState.planShareService.createShortShareURL(trip: trip, extras: extras)
         self.shareCodeURL = result.url.absoluteString
         return result.url.absoluteString
+    }
+
+    public func switchToStage(_ index: Int) {
+        let updated = StageManagerEngine.switchActiveStage(trip, targetIndex: index)
+        self.trip = updated
+        self.scrubDistanceKm = nil
+        self.selectedAmenityId = nil
+        self.cameraFitToken += 1
+        Task {
+            await appState.saveTrip(updated)
+            await refreshCorridorAmenities()
+        }
     }
 }

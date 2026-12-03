@@ -28,6 +28,11 @@ public enum ActiveSheet: String, Identifiable, Sendable {
     case quickRideBuilder
     case weatherConditions
     case tripSetup
+    case longRouteChoice
+    case stageSlicer
+    case exportSheet
+    case printRideSheet
+    case printStemSticker
 
     public var id: String { rawValue }
 }
@@ -43,16 +48,16 @@ public enum CadenceAppearanceMode: String, CaseIterable, Identifiable, Sendable 
     public var labelEn: String {
         switch self {
         case .system: return "System"
-        case .light: return "Warm Tarmac Light"
-        case .dark: return "OLED Dark"
+        case .light: return "Light"
+        case .dark: return "Dark"
         }
     }
 
     public var labelFr: String {
         switch self {
         case .system: return "Système"
-        case .light: return "Tarmac Clair"
-        case .dark: return "Sombre OLED"
+        case .light: return "Clair"
+        case .dark: return "Sombre"
         }
     }
 }

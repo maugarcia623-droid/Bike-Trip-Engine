@@ -12,22 +12,37 @@ public struct CadenceMapView: UIViewRepresentable {
     public let state: MapRenderState
     public let styleProvider: CadenceMapStyleProvider
     public let edgePadding: UIEdgeInsets
+    public let showsMapChrome: Bool
     public let onSelectAmenity: ((String?) -> Void)?
+    public let onSelectMarker: ((String) -> Void)?
+    public let onTapCoordinate: ((LatLon) -> Void)?
 
     public init(
         state: MapRenderState,
         styleProvider: CadenceMapStyleProvider = CadenceMapStyleProvider(),
         edgePadding: UIEdgeInsets = UIEdgeInsets(top: 44, left: 32, bottom: 44, right: 32),
-        onSelectAmenity: ((String?) -> Void)? = nil
+        showsMapChrome: Bool = true,
+        onSelectAmenity: ((String?) -> Void)? = nil,
+        onSelectMarker: ((String) -> Void)? = nil,
+        onTapCoordinate: ((LatLon) -> Void)? = nil
     ) {
         self.state = state
         self.styleProvider = styleProvider
         self.edgePadding = edgePadding
+        self.showsMapChrome = showsMapChrome
         self.onSelectAmenity = onSelectAmenity
+        self.onSelectMarker = onSelectMarker
+        self.onTapCoordinate = onTapCoordinate
     }
 
     public func makeCoordinator() -> Coordinator {
-        Coordinator(styleProvider: styleProvider, edgePadding: edgePadding, onSelectAmenity: onSelectAmenity)
+        Coordinator(
+            styleProvider: styleProvider,
+            edgePadding: edgePadding,
+            onSelectAmenity: onSelectAmenity,
+            onSelectMarker: onSelectMarker,
+            onTapCoordinate: onTapCoordinate
+        )
     }
 
     public func makeUIView(context: Context) -> MLNMapView {
@@ -35,8 +50,13 @@ public struct CadenceMapView: UIViewRepresentable {
         let mapView = MLNMapView(frame: .zero, styleURL: styleURL)
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         mapView.delegate = context.coordinator
-        mapView.logoView.isHidden = false
-        mapView.logoView.alpha = 0.65
+        mapView.backgroundColor = state.theme == .oledDark
+            ? .black
+            : UIColor(red: 229 / 255, green: 227 / 255, blue: 221 / 255, alpha: 1)
+        mapView.logoView.isHidden = !showsMapChrome
+        mapView.logoView.alpha = 0.25
+        mapView.attributionButton.isHidden = !showsMapChrome
+        mapView.attributionButton.alpha = 0.32
         mapView.attributionButton.tintColor = .secondaryLabel
         mapView.compassView.compassVisibility = .adaptive
         mapView.showsUserLocation = false
@@ -51,12 +71,15 @@ public struct CadenceMapView: UIViewRepresentable {
         }
         mapView.addGestureRecognizer(tapGesture)
 
+        context.coordinator.requestedTheme = state.theme
         context.coordinator.pendingState = state
         return mapView
     }
 
     public func updateUIView(_ mapView: MLNMapView, context: Context) {
         context.coordinator.onSelectAmenity = onSelectAmenity
+        context.coordinator.onSelectMarker = onSelectMarker
+        context.coordinator.onTapCoordinate = onTapCoordinate
         context.coordinator.edgePadding = edgePadding
         context.coordinator.apply(state: state, to: mapView)
     }
@@ -67,6 +90,9 @@ public struct CadenceMapView: UIViewRepresentable {
         static let routeSource = "cadence-route-source"
         static let routeCasingLayer = "cadence-route-casing-layer"
         static let routeBaseLayer = "cadence-route-base-layer"
+
+        static let stagePolylinesSource = "cadence-stage-polylines-source"
+        static let stagePolylinesLayer = "cadence-stage-polylines-layer"
 
         static let surfaceSource = "cadence-surface-source"
         static let surfacePavedLayer = "cadence-surface-paved-layer"
@@ -94,8 +120,11 @@ public struct CadenceMapView: UIViewRepresentable {
         private let styleProvider: CadenceMapStyleProvider
         var edgePadding: UIEdgeInsets
         var onSelectAmenity: ((String?) -> Void)?
+        var onSelectMarker: ((String) -> Void)?
+        var onTapCoordinate: ((LatLon) -> Void)?
 
         var pendingState: MapRenderState?
+        var requestedTheme: CadenceMapTheme?
         private var renderedState: MapRenderState?
         private var styleLoaded = false
         private var needsCameraFitAfterLayout = false
@@ -103,11 +132,15 @@ public struct CadenceMapView: UIViewRepresentable {
         init(
             styleProvider: CadenceMapStyleProvider,
             edgePadding: UIEdgeInsets,
-            onSelectAmenity: ((String?) -> Void)?
+            onSelectAmenity: ((String?) -> Void)?,
+            onSelectMarker: ((String) -> Void)?,
+            onTapCoordinate: ((LatLon) -> Void)?
         ) {
             self.styleProvider = styleProvider
             self.edgePadding = edgePadding
             self.onSelectAmenity = onSelectAmenity
+            self.onSelectMarker = onSelectMarker
+            self.onTapCoordinate = onTapCoordinate
         }
 
         private func fitCameraSafely(bounds: MapCoordinateBounds, on mapView: MLNMapView, animated: Bool, attempt: Int = 0) {
@@ -152,12 +185,17 @@ public struct CadenceMapView: UIViewRepresentable {
 
         func apply(state: MapRenderState, to mapView: MLNMapView) {
             let diff = MapStateDiffer.diff(from: renderedState, to: state)
-            guard diff.hasAnyChange else { return }
+            let themeMismatch = requestedTheme != state.theme
+            guard diff.hasAnyChange || themeMismatch else { return }
 
             pendingState = state
 
-            if diff.styleChanged && renderedState != nil {
+            if themeMismatch || (diff.styleChanged && renderedState != nil) {
+                requestedTheme = state.theme
                 styleLoaded = false
+                mapView.backgroundColor = state.theme == .oledDark
+                    ? .black
+                    : UIColor(red: 229 / 255, green: 227 / 255, blue: 221 / 255, alpha: 1)
                 if let url = try? styleProvider.resolvedStyleURL(for: state.theme) {
                     mapView.styleURL = url
                 }
@@ -184,6 +222,16 @@ public struct CadenceMapView: UIViewRepresentable {
         @objc func handleMapTap(_ gesture: UITapGestureRecognizer) {
             guard let mapView = gesture.view as? MLNMapView else { return }
             let point = gesture.location(in: mapView)
+            if let onSelectMarker {
+                let markerFeatures = mapView.visibleFeatures(
+                    at: point,
+                    styleLayerIdentifiers: [IDs.markerCircleLayer, IDs.markerLabelLayer]
+                )
+                if let first = markerFeatures.first, let id = first.attribute(forKey: "id") as? String {
+                    onSelectMarker(id)
+                    return
+                }
+            }
             let features = mapView.visibleFeatures(
                 at: point,
                 styleLayerIdentifiers: [IDs.poiCircleLayer, IDs.poiLabelLayer]
@@ -192,6 +240,10 @@ public struct CadenceMapView: UIViewRepresentable {
                 onSelectAmenity?(id)
             } else {
                 onSelectAmenity?(nil)
+                if let onTapCoordinate {
+                    let coord = mapView.convert(point, toCoordinateFrom: mapView)
+                    onTapCoordinate(LatLon(lat: coord.latitude, lon: coord.longitude))
+                }
             }
         }
 
@@ -219,6 +271,20 @@ public struct CadenceMapView: UIViewRepresentable {
                 baseLine.lineCap = NSExpression(forConstantValue: "round")
                 baseLine.lineJoin = NSExpression(forConstantValue: "round")
                 style.addLayer(baseLine)
+            }
+
+            // 1b. Multi-stage colored polylines (Stage Slicer / Tour Overview)
+            if style.source(withIdentifier: IDs.stagePolylinesSource) == nil {
+                let source = MLNShapeSource(identifier: IDs.stagePolylinesSource, shape: nil, options: nil)
+                style.addSource(source)
+
+                let stageLines = MLNLineStyleLayer(identifier: IDs.stagePolylinesLayer, source: source)
+                stageLines.lineColor = NSExpression(forKeyPath: "colorHex")
+                stageLines.lineWidth = NSExpression(forKeyPath: "lineWidth")
+                stageLines.lineOpacity = NSExpression(forKeyPath: "opacity")
+                stageLines.lineCap = NSExpression(forConstantValue: "round")
+                stageLines.lineJoin = NSExpression(forConstantValue: "round")
+                style.addLayer(stageLines)
             }
 
             // 2. Color-coded OSM surface segments
@@ -348,6 +414,13 @@ public struct CadenceMapView: UIViewRepresentable {
                 source.shape = shape
             }
 
+            if diff.stagePolylinesChanged,
+               let source = style.source(withIdentifier: IDs.stagePolylinesSource) as? MLNShapeSource,
+               let data = try? MapGeoJSONBuilder.coloredPolylinesFeatureCollection(polylines: state.stagePolylines),
+               let shape = try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue) {
+                source.shape = shape
+            }
+
             if diff.surfaceChanged,
                let source = style.source(withIdentifier: IDs.surfaceSource) as? MLNShapeSource,
                let data = try? MapGeoJSONBuilder.surfaceSegmentsFeatureCollection(
@@ -388,8 +461,11 @@ public struct CadenceMapView: UIViewRepresentable {
                 source.shape = shape
             }
 
+            let fitCoords = state.routeCoordinates.isEmpty
+                ? state.stagePolylines.flatMap(\.coordinates)
+                : state.routeCoordinates
             if diff.cameraFitChanged,
-               let bounds = MapCoordinateBounds.enclosing(state.routeCoordinates) {
+               let bounds = MapCoordinateBounds.enclosing(fitCoords) {
                 fitCameraSafely(bounds: bounds, on: mapView, animated: renderedState != nil)
             }
         }
