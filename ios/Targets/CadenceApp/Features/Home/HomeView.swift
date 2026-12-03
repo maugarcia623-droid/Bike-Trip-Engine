@@ -460,7 +460,9 @@ public struct HomeView: View {
     // MARK: - Your Planned Trips Carousel + Trailing "See all →" Card
 
     private var plannedTripsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let classified = TripScheduleClassifier.partition(appState.trips)
+
+        return VStack(alignment: .leading, spacing: 12) {
             Button {
                 Task { @MainActor in CadenceHaptics.selection() }
                 appState.activeSheet = .tripSwitcher
@@ -482,46 +484,89 @@ public struct HomeView: View {
             }
             .buttonStyle(.plain)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
-                    ForEach(appState.trips) { trip in
-                        CompactTripCarouselCard(
-                            trip: trip,
-                            riderSpecs: appState.riderSpecs,
-                            lang: appState.lang
-                        ) {
-                            Task { @MainActor in CadenceHaptics.selection() }
-                            appState.activeTripId = trip.id
-                            appState.navigationPath.append(.ridePlan(tripId: trip.id))
+            if !classified.planned.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(classified.planned) { trip in
+                            CompactTripCarouselCard(
+                                trip: trip,
+                                riderSpecs: appState.riderSpecs,
+                                lang: appState.lang
+                            ) {
+                                Task { @MainActor in CadenceHaptics.selection() }
+                                appState.activeTripId = trip.id
+                                appState.navigationPath.append(.ridePlan(tripId: trip.id))
+                            }
                         }
-                    }
 
-                    // Trailing "See all →" card (Matches HomeScreen.tsx:423-430)
-                    Button {
-                        Task { @MainActor in CadenceHaptics.selection() }
-                        appState.activeSheet = .tripSwitcher
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(isFr ? "Tout voir" : "See all")
-                                .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
-                            CadenceKeylineIcon(.arrowRight, size: 15)
+                        // Trailing "See all →" card (Matches HomeScreen.tsx:423-430)
+                        Button {
+                            Task { @MainActor in CadenceHaptics.selection() }
+                            appState.activeSheet = .tripSwitcher
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(isFr ? "Tout voir" : "See all")
+                                    .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                                CadenceKeylineIcon(.arrowRight, size: 15)
+                            }
+                            .foregroundStyle(CadenceColors.ink)
+                            .frame(width: 132)
+                            .frame(minHeight: 184)
+                            .background(CadenceColors.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(0.05), lineWidth: 1)
+                            )
                         }
-                        .foregroundStyle(CadenceColors.ink)
-                        .frame(width: 132)
-                        .frame(minHeight: 184)
-                        .background(CadenceColors.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.05), lineWidth: 1)
-                        )
+                        .buttonStyle(CadencePressScaleButtonStyle())
                     }
-                    .buttonStyle(CadencePressScaleButtonStyle())
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                .scrollTargetBehavior(.viewAligned)
+                .scrollClipDisabled()
+            } else {
+                ConcentricCard(padding: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(isFr ? "Aucune sortie prévue pour le moment" : "No upcoming rides planned yet")
+                            .font(CadenceFonts.font(size: 15, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                            .foregroundStyle(CadenceColors.ink)
+
+                        Text(
+                            isFr
+                                ? "Importe une trace ci-dessous ou change la date d'une sortie existante pour la planifier."
+                                : "Drop a route below or pick a future date on an existing ride to schedule it."
+                        )
+                        .font(CadenceFonts.font(size: 12.5, weight: .regular, voice: .sharp, relativeTo: .caption))
+                        .foregroundStyle(CadenceColors.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        if !classified.past.isEmpty {
+                            Button {
+                                Task { @MainActor in CadenceHaptics.selection() }
+                                appState.activeSheet = .tripSwitcher
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(
+                                        isFr
+                                            ? "Voir \(classified.past.count) sortie\(classified.past.count > 1 ? "s" : "") passée\(classified.past.count > 1 ? "s" : "")"
+                                            : "View \(classified.past.count) past ride\(classified.past.count > 1 ? "s" : "")"
+                                    )
+                                    .font(CadenceFonts.font(size: 13, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                                    CadenceKeylineIcon(.arrowRight, size: 13)
+                                }
+                                .foregroundStyle(CadenceColors.ink)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(CadenceColors.pod)
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(CadencePressScaleButtonStyle())
+                            .padding(.top, 2)
+                        }
+                    }
+                }
             }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollClipDisabled()
         }
     }
 
