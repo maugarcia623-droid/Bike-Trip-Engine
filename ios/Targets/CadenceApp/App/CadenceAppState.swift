@@ -208,6 +208,13 @@ public final class CadenceAppState {
 
     public func deleteTrip(_ tripId: String) async {
         trips.removeAll { $0.id == tripId }
+        navigationPath.removeAll { destination in
+            if case .ridePlan(let id) = destination { return id == tripId }
+            return false
+        }
+        if pendingLongRouteTrip?.id == tripId {
+            pendingLongRouteTrip = nil
+        }
         if activeTripId == tripId {
             activeTripId = trips.first?.id
         }
@@ -215,6 +222,28 @@ public final class CadenceAppState {
             try? await store.softDeleteTrip(clientId: tripId)
         }
         await scheduleDebouncedCloudSync()
+    }
+
+    @discardableResult
+    public func duplicateTrip(_ trip: TripProfile) async -> TripProfile {
+        var copy = trip
+        copy.id = UUID().uuidString
+        let suffix = lang == .fr ? " (Copie)" : " (Copy)"
+        if !copy.name.hasSuffix(suffix) {
+            copy.name = "\(copy.name)\(suffix)"
+        }
+        copy.updatedAt = ISO8601DateFormatter().string(from: Date())
+        if let idx = trips.firstIndex(where: { $0.id == trip.id }) {
+            trips.insert(copy, at: idx + 1)
+        } else {
+            trips.insert(copy, at: 0)
+        }
+        activeTripId = copy.id
+        if let store {
+            try? await store.upsertTrip(copy)
+        }
+        await scheduleDebouncedCloudSync()
+        return copy
     }
 
     public func saveRiderSpecs(_ specs: RiderBikeSpecs, profile: UserProfileDTO) async {

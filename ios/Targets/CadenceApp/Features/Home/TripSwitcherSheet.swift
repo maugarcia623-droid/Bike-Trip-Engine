@@ -90,6 +90,7 @@ public struct TripSwitcherSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchQuery: String = ""
+    @State private var tripPendingDeletion: TripProfile?
 
     public init() {}
 
@@ -153,6 +154,32 @@ public struct TripSwitcherSheet: View {
                     }
                 }
             }
+            .confirmationDialog(
+                isFr ? "Supprimer cette sortie ?" : "Delete this ride?",
+                isPresented: Binding(
+                    get: { tripPendingDeletion != nil },
+                    set: { if !$0 { tripPendingDeletion = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: tripPendingDeletion
+            ) { trip in
+                Button(isFr ? "Supprimer « \(trip.name) »" : "Delete \"\(trip.name)\"", role: .destructive) {
+                    Task {
+                        CadenceHaptics.warning()
+                        await appState.deleteTrip(trip.id)
+                        tripPendingDeletion = nil
+                    }
+                }
+                Button(isFr ? "Annuler" : "Cancel", role: .cancel) {
+                    tripPendingDeletion = nil
+                }
+            } message: { _ in
+                Text(
+                    isFr
+                        ? "Cette sortie sera supprimée de cet iPhone et de ton compte cloud."
+                        : "This ride will be removed from this iPhone and synced to your cloud account."
+                )
+            }
         }
     }
 
@@ -177,6 +204,56 @@ public struct TripSwitcherSheet: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(CadenceColors.beaconGreen)
                 }
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                tripPendingDeletion = trip
+            } label: {
+                Label(isFr ? "Supprimer" : "Delete", systemImage: "trash")
+            }
+
+            Button {
+                Task {
+                    CadenceHaptics.success()
+                    await appState.duplicateTrip(trip)
+                }
+            } label: {
+                Label(isFr ? "Dupliquer" : "Duplicate", systemImage: "doc.on.doc")
+            }
+            .tint(.indigo)
+        }
+        .contextMenu {
+            Button {
+                appState.activeTripId = trip.id
+                dismiss()
+                appState.navigationPath = [.ridePlan(tripId: trip.id)]
+            } label: {
+                Label(isFr ? "Ouvrir le plan" : "Open ride plan", systemImage: "map")
+            }
+
+            Button {
+                appState.activeTripId = trip.id
+                appState.activeSheet = .tripSetup
+            } label: {
+                Label(isFr ? "Configurer" : "Trip setup", systemImage: "slider.horizontal.3")
+            }
+
+            Button {
+                Task {
+                    CadenceHaptics.success()
+                    await appState.duplicateTrip(trip)
+                }
+            } label: {
+                Label(isFr ? "Dupliquer" : "Duplicate", systemImage: "doc.on.doc")
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                tripPendingDeletion = trip
+            } label: {
+                Label(isFr ? "Supprimer la sortie" : "Delete ride", systemImage: "trash")
             }
         }
     }

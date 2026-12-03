@@ -50,6 +50,7 @@ private struct RidePlanContentView: View {
     @Environment(CadenceAppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     @Bindable var viewModel: RidePlanViewModel
+    @State private var showDeleteConfirmation = false
     private var isFr: Bool { viewModel.lang == .fr }
 
     var body: some View {
@@ -118,6 +119,27 @@ private struct RidePlanContentView: View {
             }
         }
         .background(CadenceColors.canvas)
+        .confirmationDialog(
+            isFr ? "Supprimer cette sortie ?" : "Delete this ride?",
+            isPresented: $showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(isFr ? "Supprimer « \(viewModel.trip.name) »" : "Delete \"\(viewModel.trip.name)\"", role: .destructive) {
+                let idToDelete = viewModel.trip.id
+                Task {
+                    CadenceHaptics.warning()
+                    await appState.deleteTrip(idToDelete)
+                    dismiss()
+                }
+            }
+            Button(isFr ? "Annuler" : "Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                isFr
+                    ? "Cette sortie sera supprimée de cet iPhone et de ton compte cloud."
+                    : "This ride will be removed from this iPhone and synced to your cloud account."
+            )
+        }
     }
 
     private var mobileRidePlanTopBar: some View {
@@ -186,11 +208,26 @@ private struct RidePlanContentView: View {
                 } label: {
                     Label(isFr ? "Changer de sortie" : "Switch ride", systemImage: "arrow.left.arrow.right")
                 }
+                Button {
+                    Task {
+                        CadenceHaptics.success()
+                        let copy = await appState.duplicateTrip(viewModel.trip)
+                        appState.navigationPath = [.ridePlan(tripId: copy.id)]
+                    }
+                } label: {
+                    Label(isFr ? "Dupliquer cette sortie" : "Duplicate ride", systemImage: "doc.on.doc")
+                }
                 Divider()
                 Button {
                     appState.navigationPath.append(.settings)
                 } label: {
                     Label(isFr ? "Réglages" : "Settings", systemImage: "gearshape")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    showDeleteConfirmation = true
+                } label: {
+                    Label(isFr ? "Supprimer cette sortie" : "Delete ride", systemImage: "trash")
                 }
             } label: {
                 ZStack(alignment: .bottomTrailing) {
