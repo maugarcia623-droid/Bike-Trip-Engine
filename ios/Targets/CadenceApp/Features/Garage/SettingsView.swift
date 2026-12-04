@@ -44,10 +44,18 @@ public struct SettingsView: View {
                     headerIcon: { Image(systemName: "globe") }
                 ) {
                     HStack(spacing: 8) {
-                        CadenceChip("English", theme: .yellowVest, isSelected: appState.lang == .en) {
+                        CadenceChip(
+                            "English",
+                            theme: appState.lang == .en ? .yellowVest : .greyscale,
+                            isSelected: appState.lang == .en
+                        ) {
                             appState.lang = .en
                         }
-                        CadenceChip("Français (tu)", theme: .yellowVest, isSelected: appState.lang == .fr) {
+                        CadenceChip(
+                            "Français (tu)",
+                            theme: appState.lang == .fr ? .yellowVest : .greyscale,
+                            isSelected: appState.lang == .fr
+                        ) {
                             appState.lang = .fr
                         }
                     }
@@ -105,7 +113,7 @@ public struct SettingsView: View {
                                     Text(isFr ? "Se déconnecter" : "Sign out")
                                         .cadenceFont(.chip)
                                         .foregroundStyle(CadenceColors.beaconRed)
-                                        .padding(.horizontal, 14)
+                                        .padding(.horizontal, 16)
                                         .frame(height: 38)
                                         .background(CadenceColors.pod)
                                         .clipShape(Capsule())

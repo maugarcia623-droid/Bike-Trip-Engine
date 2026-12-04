@@ -120,7 +120,7 @@ public struct CadenceCard<HeaderIcon: View, Badge: View, Action: View, Content: 
         ConcentricCard {
             VStack(alignment: .leading, spacing: 14) {
                 if title != nil || subtitle != nil || HeaderIcon.self != EmptyView.self || Badge.self != EmptyView.self || Action.self != EmptyView.self {
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: subtitle == nil ? .center : .top, spacing: 12) {
                         if HeaderIcon.self != EmptyView.self {
                             headerIcon
                                 .frame(width: 36, height: 36)

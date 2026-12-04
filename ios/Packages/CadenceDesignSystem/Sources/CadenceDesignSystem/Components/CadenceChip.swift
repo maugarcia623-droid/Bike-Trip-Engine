@@ -73,16 +73,15 @@ public struct CadenceChip: View {
                     .lineLimit(1)
             }
             .foregroundStyle(tokens.primary)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 32)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
             .background(tokens.surface)
             .clipShape(Capsule())
             .overlay(
                 Capsule()
                     .strokeBorder(isSelected ? tokens.selectedRing : .clear, lineWidth: 2)
             )
-            .frame(minHeight: CadenceGeometry.minTouchTarget)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
         }
         .buttonStyle(CadencePressScaleButtonStyle())
         .disabled(isDisabled)

@@ -46,18 +46,19 @@ public struct CadenceSegmentedControl<Option: Hashable & Identifiable>: View {
                         .cadenceFont(.chip)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 10)
                         .foregroundStyle(isSelected ? CadenceColors.ink : CadenceColors.inkSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
                         .background {
                             if isSelected {
                                 Capsule()
                                     .fill(CadenceColors.elevated)
+                                    .shadow(color: Color.black.opacity(0.08), radius: 3, x: 0, y: 1)
                                     .matchedGeometryEffect(id: "active-pill", in: pillNamespace)
                             }
                         }
-                        .frame(minHeight: CadenceGeometry.minTouchTarget)
-                        .contentShape(Rectangle())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
