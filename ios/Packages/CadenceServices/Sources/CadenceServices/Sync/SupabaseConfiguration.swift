@@ -115,3 +115,15 @@ public struct SupabaseConfiguration: Sendable {
         )
     }
 }
+
+/// Holds a single shared `SupabaseClient` instance so `AuthService` and `CloudSyncCoordinator`
+/// share one live session and refresh-token lifecycle without requiring app targets to import `Supabase`.
+public final class SharedSupabaseClient: Sendable {
+    public let client: SupabaseClient
+    public let redirectURL: URL
+
+    public init(configuration: SupabaseConfiguration = SupabaseConfiguration()) {
+        self.client = configuration.makeSupabaseClient()
+        self.redirectURL = configuration.redirectURL
+    }
+}

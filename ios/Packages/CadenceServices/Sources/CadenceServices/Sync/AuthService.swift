@@ -391,6 +391,31 @@ public actor AuthService {
     }
 
     public init(
+        client: SupabaseClient,
+        redirectURL: URL = SupabaseConfiguration.defaultRedirectURL,
+        applePresenter: (any AppleSignInPresenting)? = nil
+    ) {
+        self.transport = SupabaseAuthClientTransport(client: client)
+        self.redirectURL = redirectURL
+        #if canImport(AuthenticationServices)
+        self.applePresenter = applePresenter ?? DefaultAppleSignInPresenter()
+        #else
+        self.applePresenter = applePresenter
+        #endif
+    }
+
+    public init(
+        sharedClient: SharedSupabaseClient,
+        applePresenter: (any AppleSignInPresenting)? = nil
+    ) {
+        self.init(
+            client: sharedClient.client,
+            redirectURL: sharedClient.redirectURL,
+            applePresenter: applePresenter
+        )
+    }
+
+    public init(
         transport: any AuthClientTransport,
         redirectURL: URL = SupabaseConfiguration.defaultRedirectURL,
         applePresenter: (any AppleSignInPresenting)? = nil

@@ -20,6 +20,7 @@
 		49F3046F978C5D68D9192861 /* ShareTelemetryStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B2858939D931683EB3BC64 /* ShareTelemetryStudioView.swift */; };
 		4E336E09D0E11F1BFAAA4D7E /* WeatherEffortTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EDB0B08485E7EFE09DDEB95 /* WeatherEffortTabView.swift */; };
 		51BCDCBC65ABAE42EDDB498B /* ConfiguratorRouteSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62043A59A929CB6CF4673FC1 /* ConfiguratorRouteSection.swift */; };
+		5CAB057430C32F9900AFD479 /* Cadence App Icon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 5CAB057330C32F9900AFD479 /* Cadence App Icon.icon */; };
 		5E6C1D5BEE62E2FF6BD537EC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 778291D13952F20125EA796F /* Assets.xcassets */; };
 		5F4ED6856C9FD39C61FBC2C7 /* PartnerSyncCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49971DED2F19C1E0DEB6FDD2 /* PartnerSyncCardView.swift */; };
 		6264E6D372CCDE90E5297BA2 /* RiderBikeSpecsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD48C89CE04F737272B3BAD0 /* RiderBikeSpecsSheet.swift */; };
@@ -69,6 +70,7 @@
 		507AB0E8AE46520A7B85B7A8 /* UnifiedExportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedExportSheet.swift; sourceTree = "<group>"; };
 		590E90D09F44D35A0D07E6FA /* SlicerElevationChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlicerElevationChartView.swift; sourceTree = "<group>"; };
 		5996B75D6F1A0D75EBCAB8CC /* AppRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
+		5CAB057330C32F9900AFD479 /* Cadence App Icon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = "Cadence App Icon.icon"; sourceTree = "<group>"; };
 		62043A59A929CB6CF4673FC1 /* ConfiguratorRouteSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfiguratorRouteSection.swift; sourceTree = "<group>"; };
 		642405E4F9C29B6337752E34 /* PresetRuleCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetRuleCardView.swift; sourceTree = "<group>"; };
 		6DB3E77860C28904E238F2E3 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -86,7 +88,7 @@
 		A5F17D4D85A1333C85447BBB /* PrintPreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintPreviewSheet.swift; sourceTree = "<group>"; };
 		AC03AC184FBE0EF269732D28 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
 		ACEA06010422F0122393E962 /* CadenceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceApp.swift; sourceTree = "<group>"; };
-		AFD1A00760D52C7E5C0062BA /* CadenceApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CadenceApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AFD1A00760D52C7E5C0062BA /* Cadence.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cadence.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BEC1CAD4043F4D731685B5E6 /* TripSetupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripSetupSheet.swift; sourceTree = "<group>"; };
 		D52246E1590999E08A3DAC25 /* ScheduleChecklistTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleChecklistTabView.swift; sourceTree = "<group>"; };
 		DA48B373A7292B061A81339D /* CadenceDesignSystem */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CadenceDesignSystem; path = Packages/CadenceDesignSystem; sourceTree = SOURCE_ROOT; };
@@ -199,6 +201,7 @@
 				86C69556A655AFDC20DCB75A /* App */,
 				9F36124F1735734845C8766D /* Features */,
 				78C7C3AB2193B2FDEB23237F /* Resources */,
+				5CAB057330C32F9900AFD479 /* Cadence App Icon.icon */,
 			);
 			name = CadenceApp;
 			path = Targets/CadenceApp;
@@ -207,7 +210,7 @@
 		ADFE63F9A7B11522B6C8E81A /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				AFD1A00760D52C7E5C0062BA /* CadenceApp.app */,
+				AFD1A00760D52C7E5C0062BA /* Cadence.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -299,7 +302,7 @@
 				94638CB4A377DC5E6AEAB0A3 /* CadenceDesignSystem */,
 			);
 			productName = CadenceApp;
-			productReference = AFD1A00760D52C7E5C0062BA /* CadenceApp.app */;
+			productReference = AFD1A00760D52C7E5C0062BA /* Cadence.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -347,6 +350,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5E6C1D5BEE62E2FF6BD537EC /* Assets.xcassets in Resources */,
+				5CAB057430C32F9900AFD479 /* Cadence App Icon.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -408,6 +412,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HLSXY77WQ6;
 				INFOPLIST_FILE = Targets/CadenceApp/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -445,6 +450,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HLSXY77WQ6;
 				INFOPLIST_FILE = Targets/CadenceApp/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

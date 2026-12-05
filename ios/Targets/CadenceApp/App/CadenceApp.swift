@@ -4,6 +4,7 @@ import CadenceDesignSystem
 
 @main
 struct CadenceApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var appState = CadenceAppState()
 
     init() {
@@ -20,6 +21,11 @@ struct CadenceApp: App {
                 }
                 .task {
                     await appState.bootstrap()
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    if newPhase == .active {
+                        Task { await appState.handleSceneBecameActive() }
+                    }
                 }
         }
     }

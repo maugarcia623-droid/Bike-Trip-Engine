@@ -1064,6 +1064,74 @@ struct SyncAndCoordinatorTests {
             #expect(error == .serverError(code: "42501", message: "new row violates row-level security policy for table \"user_trips\""))
         }
     }
+
+    @Test("Untouched sample seeds (distantPast, needsSync false) are never pushed and are retired when remote has trips")
+    func untouchedSampleSeedsNeverPushAndRetireWhenRemotePopulated() async throws {
+        let store = try CadenceModelContainer.makeStore(inMemory: true)
+        let transport = MockSyncTransport()
+
+        // Seed an untouched local sample trip + one real user-created offline trip
+        let sampleTrip = makeTrip(id: "sample-gravel-rambouillet", name: "Sample Loop")
+        try await store.upsertTrip(sampleTrip, clientUpdatedAt: .distantPast, markNeedsSync: false)
+
+        let offlineUserTrip = makeTrip(id: "trip-offline-1", name: "Offline User Ride")
+        let offlineTs = Date(timeIntervalSince1970: 1_700_000_500)
+        try await store.upsertTrip(offlineUserTrip, clientUpdatedAt: offlineTs, markNeedsSync: true)
+
+        // Cloud already has a trip created on the browser
+        let remoteWebTrip = makeTrip(id: "trip-web-1", name: "Browser Planned Ride")
+        transport.remoteTrips = [
+            RemoteUserTripRow(
+                userId: userId,
+                clientId: "trip-web-1",
+                name: "Browser Planned Ride",
+                tag: "Gravel",
+                payload: remoteWebTrip,
+                clientUpdatedAt: "2026-12-04T10:00:00.000Z",
+                updatedAt: "2026-12-04T10:00:01.000Z",
+                deletedAt: nil
+            )
+        ]
+
+        let coordinator = CloudSyncCoordinator(localStore: store, transport: transport)
+        let report = try await coordinator.sync(userId: userId, fullSync: true)
+
+        // Untouched sample must NOT be pushed; offline user trip MUST be pushed with matching payload.updatedAt
+        #expect(transport.upsertedTrips.map(\.clientId) == ["trip-offline-1"])
+        #expect(transport.upsertedTrips.first?.payload.updatedAt == SyncTimestamp.format(offlineTs))
+        #expect(report.tripsPushed == 1)
+        #expect(report.tripsPulled == 1)
+        #expect(report.tripsDeletedLocally == 1)
+
+        // Active trips should contain ONLY the real cloud + user trips (sample retired)
+        let activeIds = try await store.fetchActiveTrips().map(\.id).sorted()
+        #expect(activeIds == ["trip-offline-1", "trip-web-1"])
+    }
+
+    @Test("onSignOut clears server cursor so next sign-in performs a full sync")
+    func onSignOutClearsCursor() async throws {
+        let store = try CadenceModelContainer.makeStore(inMemory: true)
+        let transport = MockSyncTransport()
+        transport.remoteTrips = [
+            RemoteUserTripRow(
+                userId: userId,
+                clientId: "trip-1",
+                name: "Trip 1",
+                tag: "Gravel",
+                payload: makeTrip(id: "trip-1", name: "Trip 1"),
+                clientUpdatedAt: "2026-12-04T10:00:00.000Z",
+                updatedAt: "2026-12-04T10:00:01.000Z",
+                deletedAt: nil
+            )
+        ]
+
+        let coordinator = CloudSyncCoordinator(localStore: store, transport: transport)
+        _ = try await coordinator.sync(userId: userId, fullSync: false)
+        #expect(await coordinator.serverCursor(for: userId) != nil)
+
+        await coordinator.onSignOut()
+        #expect(await coordinator.serverCursor(for: userId) == nil)
+    }
 }
 
 private actor SyncGate {

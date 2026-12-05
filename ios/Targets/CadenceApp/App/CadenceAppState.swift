@@ -67,13 +67,17 @@ public final class CadenceAppState {
     public var activeTripAmenities: [StageAmenity] = []
 
     private var didBootstrap = false
+    private var authObserverTask: Task<Void, Never>?
+    private var debouncedSyncTask: Task<Void, Never>?
+    private var lastCloudSyncCompletedAt: Date?
 
     public init() {
         let resolvedStore = try? CadenceModelContainer.makeStore(allowUnentitledFallback: true)
         self.store = resolvedStore
 
         let config = SupabaseConfiguration()
-        self.authService = AuthService(configuration: config)
+        let sharedSupabase = SharedSupabaseClient(configuration: config)
+        self.authService = AuthService(sharedClient: sharedSupabase)
         self.weatherService = WeatherService(store: resolvedStore)
         self.routeWeatherService = RouteWeatherService(store: resolvedStore)
         self.overpassService = OverpassCorridorService(store: resolvedStore)
@@ -88,7 +92,7 @@ public final class CadenceAppState {
             locationService: locService,
             overpassService: self.overpassService
         )
-        self.syncCoordinator = resolvedStore.map { CloudSyncCoordinator(localStore: $0, configuration: config) }
+        self.syncCoordinator = resolvedStore.map { CloudSyncCoordinator(localStore: $0, sharedClient: sharedSupabase) }
         self.stravaAuthService = StravaAuthService(configuration: config, authService: self.authService)
 
         let savedLangRaw = UserDefaults.standard.string(forKey: "cadence.lang")
@@ -123,26 +127,42 @@ public final class CadenceAppState {
 
         if let store {
             do {
+                let allRecords = try await store.fetchAllTripRecordsIncludingDeleted()
                 var loadedTrips = try await store.fetchActiveTrips()
-                if loadedTrips.isEmpty {
+                if allRecords.isEmpty {
                     for sample in SampleTrips.defaultTrips {
-                        try await store.upsertTrip(sample, markNeedsSync: false)
+                        try await store.upsertTrip(
+                            sample,
+                            clientUpdatedAt: .distantPast,
+                            markNeedsSync: false
+                        )
                     }
                     loadedTrips = try await store.fetchActiveTrips()
                 } else {
+                    let recordById = Dictionary(uniqueKeysWithValues: allRecords.map { ($0.clientId, $0) })
                     // Upgrade untouched initial sample seeds so existing installs get the proper archetype, surface colors, and fresh dates
                     if let legacyIdx = loadedTrips.firstIndex(where: {
                         $0.id == SampleTrips.gravelLoop.id
                             && (($0.route.coordinates?.count ?? 0) == 20 || $0.tag == "gravel")
-                    }) {
-                        try await store.upsertTrip(SampleTrips.gravelLoop, markNeedsSync: false)
+                    }), let existingRec = recordById[SampleTrips.gravelLoop.id],
+                       !existingRec.needsSync, existingRec.serverUpdatedAt == nil {
+                        try await store.upsertTrip(
+                            SampleTrips.gravelLoop,
+                            clientUpdatedAt: .distantPast,
+                            markNeedsSync: false
+                        )
                         loadedTrips[legacyIdx] = SampleTrips.gravelLoop
                     }
                     if let commuteIdx = loadedTrips.firstIndex(where: {
                         $0.id == SampleTrips.morningCommute.id
                             && (($0.route.coordinates?.count ?? 0) == 5 || $0.tag == "commute")
-                    }) {
-                        try await store.upsertTrip(SampleTrips.morningCommute, markNeedsSync: false)
+                    }), let existingRec = recordById[SampleTrips.morningCommute.id],
+                       !existingRec.needsSync, existingRec.serverUpdatedAt == nil {
+                        try await store.upsertTrip(
+                            SampleTrips.morningCommute,
+                            clientUpdatedAt: .distantPast,
+                            markNeedsSync: false
+                        )
                         loadedTrips[commuteIdx] = SampleTrips.morningCommute
                     }
                 }
@@ -167,10 +187,13 @@ public final class CadenceAppState {
         await refreshHomeForecast()
         await authService.start()
         self.stravaStatus = await stravaAuthService.cachedStatus()
-        self.authState = await authService.currentSession() != nil ? .signedIn(await authService.currentSession()!) : .signedOut
-        if case .signedIn = authState {
+        if let session = await authService.currentSession() {
+            self.authState = .signedIn(session)
             await syncWithCloud(fullSync: false)
+        } else {
+            self.authState = .signedOut
         }
+        startAuthStateObserver()
 
         // Optional launch arguments for automated UI preview & deep-link testing
         let args = ProcessInfo.processInfo.arguments
@@ -192,8 +215,9 @@ public final class CadenceAppState {
     }
 
     public func saveTrip(_ trip: TripProfile) async {
+        let now = Date()
         var updated = trip
-        updated.updatedAt = ISO8601DateFormatter().string(from: Date())
+        updated.updatedAt = SyncTimestamp.format(now)
         if let idx = trips.firstIndex(where: { $0.id == updated.id }) {
             trips[idx] = updated
         } else {
@@ -201,7 +225,7 @@ public final class CadenceAppState {
         }
         activeTripId = updated.id
         if let store {
-            try? await store.upsertTrip(updated)
+            try? await store.upsertTrip(updated, clientUpdatedAt: now)
         }
         await scheduleDebouncedCloudSync()
     }
@@ -219,20 +243,21 @@ public final class CadenceAppState {
             activeTripId = trips.first?.id
         }
         if let store {
-            try? await store.softDeleteTrip(clientId: tripId)
+            try? await store.softDeleteTrip(clientId: tripId, deletedAt: Date())
         }
         await scheduleDebouncedCloudSync()
     }
 
     @discardableResult
     public func duplicateTrip(_ trip: TripProfile) async -> TripProfile {
+        let now = Date()
         var copy = trip
         copy.id = UUID().uuidString
         let suffix = lang == .fr ? " (Copie)" : " (Copy)"
         if !copy.name.hasSuffix(suffix) {
             copy.name = "\(copy.name)\(suffix)"
         }
-        copy.updatedAt = ISO8601DateFormatter().string(from: Date())
+        copy.updatedAt = SyncTimestamp.format(now)
         if let idx = trips.firstIndex(where: { $0.id == trip.id }) {
             trips.insert(copy, at: idx + 1)
         } else {
@@ -240,28 +265,44 @@ public final class CadenceAppState {
         }
         activeTripId = copy.id
         if let store {
-            try? await store.upsertTrip(copy)
+            try? await store.upsertTrip(copy, clientUpdatedAt: now)
         }
         await scheduleDebouncedCloudSync()
         return copy
     }
 
     public func saveRiderSpecs(_ specs: RiderBikeSpecs, profile: UserProfileDTO) async {
+        let now = Date()
         self.riderSpecs = specs
         self.userProfile = profile
         if let store {
+            let previousActiveBikes = (try? await store.fetchActiveBikes()) ?? []
+            let nextBikeIds = Set(specs.bikes.map(\.id))
+            for removed in previousActiveBikes where !nextBikeIds.contains(removed.id) {
+                try? await store.softDeleteBike(clientId: removed.id, deletedAt: now)
+            }
             for (idx, bike) in specs.bikes.enumerated() {
-                try? await store.upsertBike(bike, sortOrder: idx)
+                try? await store.upsertBike(bike, sortOrder: idx, clientUpdatedAt: now)
             }
             try? await store.saveRiderProfile(
                 specs: specs,
                 userProfile: profile,
                 activeTripClientId: activeTripId,
                 activeBikeClientId: specs.activeBikeId,
-                hasCompletedOnboarding: hasCompletedOnboarding
+                hasCompletedOnboarding: hasCompletedOnboarding,
+                clientUpdatedAt: now
             )
         }
         await scheduleDebouncedCloudSync()
+    }
+
+    public func handleSceneBecameActive() async {
+        guard didBootstrap else { return }
+        guard case .signedIn = authState else { return }
+        if let last = lastCloudSyncCompletedAt, Date().timeIntervalSince(last) < 5 {
+            return
+        }
+        await syncWithCloud(fullSync: false)
     }
 
     public func syncWithCloud(fullSync: Bool = false) async {
@@ -269,6 +310,8 @@ public final class CadenceAppState {
               let syncCoordinator else {
             return
         }
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = nil
         syncStatus = .syncing
         lastSyncError = nil
         do {
@@ -276,43 +319,96 @@ public final class CadenceAppState {
             if let store {
                 let loadedTrips = try await store.fetchActiveTrips()
                 self.trips = loadedTrips
-                if let activeTripId, !loadedTrips.contains(where: { $0.id == activeTripId }) {
+                let profileRecord = try await store.fetchRiderProfile()
+                if let activeTripId, loadedTrips.contains(where: { $0.id == activeTripId }) {
+                    self.activeTripId = activeTripId
+                } else if let profileActive = profileRecord.activeTripClientId,
+                          loadedTrips.contains(where: { $0.id == profileActive }) {
+                    self.activeTripId = profileActive
+                } else {
                     self.activeTripId = loadedTrips.first?.id
                 }
-                let profileRecord = try await store.fetchRiderProfile()
                 self.riderSpecs = try await store.fetchEffectiveRiderSpecs()
                 self.userProfile = profileRecord.profile
                 if profileRecord.profile.completedAt != nil || !loadedTrips.isEmpty {
                     self.hasCompletedOnboarding = true
                 }
             }
+            let completedAt = Date()
+            lastCloudSyncCompletedAt = completedAt
             syncStatus = .synced
             let fmt = DateFormatter()
             fmt.timeStyle = .short
             lastSyncSummary = lang == .fr
-                ? "Synchronisé à \(fmt.string(from: Date()))"
-                : "Synced at \(fmt.string(from: Date()))"
+                ? "Synchronisé à \(fmt.string(from: completedAt))"
+                : "Synced at \(fmt.string(from: completedAt))"
         } catch {
+            if error is CancellationError {
+                return
+            }
             syncStatus = .local
             lastSyncError = error.localizedDescription
         }
     }
 
     public func signOutFromCloud() async {
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = nil
         await authService.signOut()
         await syncCoordinator?.onSignOut()
         authState = .signedOut
         syncStatus = .local
+        lastCloudSyncCompletedAt = nil
         lastSyncSummary = nil
         lastSyncError = nil
     }
 
+    private func startAuthStateObserver() {
+        authObserverTask?.cancel()
+        authObserverTask = Task { [weak self] in
+            guard let self else { return }
+            let stream = await self.authService.stateStream()
+            for await newState in stream {
+                guard !Task.isCancelled else { return }
+                let previousUserId = self.authState.session?.user.id
+                self.authState = newState
+                switch newState {
+                case .signedIn(let session):
+                    if previousUserId != session.user.id {
+                        await self.syncWithCloud(fullSync: false)
+                    }
+                case .signedOut:
+                    if previousUserId != nil {
+                        self.debouncedSyncTask?.cancel()
+                        self.debouncedSyncTask = nil
+                        await self.syncCoordinator?.onSignOut()
+                        self.syncStatus = .local
+                        self.lastCloudSyncCompletedAt = nil
+                        self.lastSyncSummary = nil
+                        self.lastSyncError = nil
+                    }
+                case .loading:
+                    break
+                }
+            }
+        }
+    }
+
     private func scheduleDebouncedCloudSync() async {
-        guard case .signedIn(let session) = authState,
-              let syncCoordinator else {
+        guard case .signedIn = authState,
+              syncCoordinator != nil else {
             return
         }
-        await syncCoordinator.scheduleSync(userId: session.user.id)
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(1000))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self else { return }
+            await self.syncWithCloud(fullSync: false)
+        }
     }
 
     // MARK: - Route Imports & Natural Language Creation

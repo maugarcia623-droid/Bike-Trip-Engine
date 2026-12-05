@@ -57,6 +57,10 @@ public struct SupabaseSyncTransport: SyncTransport, Sendable {
         }
     }
 
+    /// Overlap subtracted from delta `updated_at >=` queries so concurrent Postgres transactions
+    /// whose start timestamp slightly precedes the previous cursor are never missed.
+    private static let deltaCursorOverlapSeconds: TimeInterval = 60
+
     public func fetchRiderBikes(userId: UUID, updatedSince: Date?) async throws -> [RemoteRiderBikeRow] {
         try await executeMapped {
             var query = client
@@ -64,7 +68,8 @@ public struct SupabaseSyncTransport: SyncTransport, Sendable {
                 .select("user_id,client_id,schema_version,name,category,payload,sort_order,client_updated_at,updated_at,deleted_at")
                 .eq("user_id", value: userId.uuidString.lowercased())
             if let updatedSince {
-                query = query.gte("updated_at", value: SyncTimestamp.format(updatedSince))
+                let overlapped = updatedSince.addingTimeInterval(-Self.deltaCursorOverlapSeconds)
+                query = query.gte("updated_at", value: SyncTimestamp.format(overlapped))
             }
             return try await query
                 .order("sort_order", ascending: true)
@@ -92,7 +97,8 @@ public struct SupabaseSyncTransport: SyncTransport, Sendable {
                 .select("user_id,client_id,schema_version,name,tag,departure_date,payload,client_updated_at,updated_at,deleted_at")
                 .eq("user_id", value: userId.uuidString.lowercased())
             if let updatedSince {
-                query = query.gte("updated_at", value: SyncTimestamp.format(updatedSince))
+                let overlapped = updatedSince.addingTimeInterval(-Self.deltaCursorOverlapSeconds)
+                query = query.gte("updated_at", value: SyncTimestamp.format(overlapped))
             }
             return try await query
                 .order("updated_at", ascending: false)
@@ -185,6 +191,16 @@ public actor CloudSyncCoordinator {
         self.transport = SupabaseSyncTransport(configuration: configuration)
     }
 
+    public init(localStore: any SyncLocalStore, supabaseClient: SupabaseClient) {
+        self.localStore = localStore
+        self.transport = SupabaseSyncTransport(client: supabaseClient)
+    }
+
+    public init(localStore: any SyncLocalStore, sharedClient: SharedSupabaseClient) {
+        self.localStore = localStore
+        self.transport = SupabaseSyncTransport(client: sharedClient.client)
+    }
+
     deinit {
         debounceTask?.cancel()
         inFlightSync?.task.cancel()
@@ -230,6 +246,7 @@ public actor CloudSyncCoordinator {
         activeSyncToken = nil
         inFlightSync?.task.cancel()
         inFlightSync = nil
+        lastCursorByUserId.removeAll()
         syncStatus = .idle
         lastSyncedAt = nil
     }
@@ -485,6 +502,22 @@ public actor CloudSyncCoordinator {
                 }
 
             case (let local?, nil):
+                // Untouched local placeholder/sample seeds (clientUpdatedAt == .distantPast, never synced or edited)
+                // must never be pushed to cloud or overwrite a signed-in user's library.
+                let isUntouchedSeed = !local.needsSync
+                    && local.serverUpdatedAt == nil
+                    && local.clientUpdatedAt == Date.distantPast
+                if isUntouchedSeed {
+                    if isFullSync && !remoteTrips.isEmpty && local.deletedAt == nil {
+                        var retired = local
+                        retired.deletedAt = Date.distantPast
+                        retired.needsSync = false
+                        plan.localUpdates.append(retired)
+                        plan.deletedLocallyCount += 1
+                    }
+                    continue
+                }
+
                 let shouldPush: Bool
                 if isFullSync {
                     shouldPush = (local.deletedAt == nil) || local.needsSync
@@ -576,6 +609,8 @@ public actor CloudSyncCoordinator {
     private func makeTripUpsert(userId: UUID, record: SyncTripRecord) -> RemoteUserTripUpsert {
         var payload = record.trip
         payload.id = record.clientId
+        let formattedUpdatedAt = SyncTimestamp.format(record.clientUpdatedAt)
+        payload.updatedAt = formattedUpdatedAt
         let normalizedDate = SyncTimestamp.normalizeDepartureDate(payload.departureDate)
         return RemoteUserTripUpsert(
             userId: userId,
@@ -585,7 +620,7 @@ public actor CloudSyncCoordinator {
             tag: payload.tag,
             departureDate: normalizedDate,
             payload: payload,
-            clientUpdatedAt: SyncTimestamp.format(record.clientUpdatedAt),
+            clientUpdatedAt: formattedUpdatedAt,
             deletedAt: record.deletedAt.map(SyncTimestamp.format)
         )
     }

@@ -2,6 +2,37 @@
 
 All notable changes to **Cadence** (`ridecadence.cc`) are documented in this file.
 
+## [2026-12-05] — Native iOS Phase 4 Complete, Visual Polish, App Icon & Live Cloud Sync
+
+### Added
+- **Full Native iOS App Parity (`CadenceApp` — Phases 4C & 4D):**
+  - **4-Section Trip Configurator:** Replaced the slim setup sheet with a full modular Configurator (*Route & Stages* with GPX/TCX/FIT import, *Stops & Rules*, *Fuel & Packing*, and *Advanced Physics*).
+  - **Multi-Day GPX Slicer:** Added `LongRouteChoiceSheet` (`Cut it for me` vs. `Fine-tune`), `GpxStageSlicerView` with draggable cut pins and daily ride settings, and a multi-day stage switcher on the Ride Plan.
+  - **Print & Real-Scale Stem Sticker PDFs:** Added `CadencePDFRenderer` and `PrintPreviewSheet` with live PDFKit preview, AirPrint, Share PDF, Road 36 mm / Gravel 46 mm presets, 1×/2× copies, 5 cm verification ruler, fuel/climb toggles, and custom km cue notes.
+  - **Unified Export Sheet:** `.FIT` 2.0 Up Ahead binary export, `.GPX` (single stage & full tour), `.TCX`, Partner Live ETA (`/p/<code>`) link, and Print/PDF shortcuts.
+  - **1-Tap Resupply Detour Splicing:** Splice or remove pinned water/bakery stops directly into the route GPX and elevation profile.
+  - **Standalone 7-Tool Cycling Multi-Tool Parity:** Added GPX/TCX/FIT import inside Flip My Loop (CW vs. CCW wind analysis), standalone Water & Bakery Overpass corridor scanner with water gaps & opening-hour badges, and 1:1 Stem Sticker printing.
+  - **Ride Lifecycle & Account Management:** Swipe/context Delete & Duplicate actions across Home, Rides, and Ride Plan; upcoming planned trips separated from past rides; full Supabase account login, Sign in with Apple, Bike Garage, working dietary filters, and Strava Connect.
+  - **Native App Icon:** Integrated the custom `Cadence App Icon.icon` bundle into `CadenceApp`.
+  - **Public Privacy Policy:** Added public privacy policy page for third-party API integrations (`ridecadence.cc`).
+
+### Changed
+- **Shared Cloud Sync Session & Foreground Refresh (`CadenceServices`, `CadenceApp`):** Unified `AuthService` and `CloudSyncCoordinator` on a single `SharedSupabaseClient` session lifecycle and added automatic sync refresh whenever Cadence returns to the foreground.
+- **4-Mission Apple HIG Visual & Motion Polish:**
+  - Fixed Light & Dark Mode segmented control contrast, button padding/scaling, bottle size pickers, and Cloud Sync status dot.
+  - Matched the Hero Route Card 1:1 to the web blueprint with a full-bleed map, 5-stop dissolve gradient, never-truncated Finish pill, and equalized 2×2 KPI tiles.
+  - Fixed Resupply Radar `Splice into route` + `Pinned` horizontal alignment, Stage Slicer chart pin headroom, and live Pantry dietary filtering.
+  - Removed the ghost `< Back` bar on Ride Plan, smoothed collapsible drawers (`CadenceCollapsible`) and Multi-Tool transitions, and preserved native iOS Liquid Glass on popovers.
+
+## [2026-12-02] — Native iOS Foundation (Phases 0–4B)
+
+### Added
+- **Phase 0 (`web-spec-freeze-v4.1`):** Froze the web app specification, exported 17 deterministic golden JSON fixtures, deployed normalized multi-client v2 Supabase sync tables (`rider_profiles`, `rider_bikes`, `user_trips`), and configured Apple Universal Links (`apple-app-site-association`).
+- **Phase 1 & 1.5 (`CadenceCore`):** Ported all 23 pure-Swift 6 cycling math, physics, nutrition, hydration, timeline, weather, GPX/TCX/FIT, and resupply engines with 100% golden fixture parity.
+- **Phase 2 (`CadenceServices`):** Built SwiftData offline persistence, row-level delta Cloud Sync, Auth, and 12 typed async network actors.
+- **Phase 3 (`CadenceMap` & `CadenceDesignSystem`):** Built native MapLibre Light/OLED Dark cycling maps with offline corridor downloads, bundled Allo Variable dual-voice typography, Keyline Duotone icons, pastel chip palettes, and a 1,172-key EN/FR catalog.
+- **Phase 4A & 4B (`CadenceApp`):** Built the XcodeGen project, import-first Home screen, 7-step Onboarding, Bike Garage & Settings, 2-Layer Ride Plan Cockpit, and initial 7-Tool Multi-Tool Hub.
+
 ## [2026-11-25] — Ride Plan Information Diet & Cockpit UI Polish
 
 ### Changed
