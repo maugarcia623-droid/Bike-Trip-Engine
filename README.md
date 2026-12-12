@@ -1,206 +1,92 @@
-# Cadence 🚲⚡
+# Cadence (`ridecadence.cc`)
 
-High-precision cycling route configurator, aerodynamic power modeling, real-time wind & headwind vectors, reverse schedule timeline countdown, real-food nutrition engine, tactile Strava/Story flight receipts, and seamless multi-device cloud synchronization.
-
----
-
-## 🚀 Key Architectural Features
-
-### 1. Multi-View Cockpit Architecture
-* **Home / Ride Hub**: Overview of saved trip profiles as interactive cards, real-time Open-Meteo weather summary widget with wind speed & bearing indicators, quick trip duplication, and one-click Cockpit launch.
-* **Configurator Screen**: High-density ride planner featuring:
-  * **Editable Ride Profile & Details**: Directly editable inline trip title and route summary subtitle in the header.
-  * **In-Line Route Generator**: Origin and destination inputs with autocomplete geocoding, reverse route button ($\rightleftharpoons$), and OSRM bicycle distance & elevation routing.
-  * **Wind & Schedule Sync**: Toggle between `Arrive at :` and `Depart at :` target modes, with Open-Meteo hourly weather sync (wind bearing, effective headwind/tailwind resistance, gusts, temperature, and calculated air density $\rho$).
-  * **4 Ride Archetypes**: `COMMUTE / VÉLOTAF`, `SPORT / FONDO`, `BIKEPACKING`, and `ESCAPADE`.
-  * **Material Design Preset Custom Chips**: 36 color-coded chips (9 per archetype) adhering to Material Design specifications (32px height, 20px solid icon badge, rounded typography, borderless default state, high-contrast offset ring when selected). Toggling chips cascades predetermined physical values, buffer minutes, and equipment settings.
-  * **Nested Constraints & Rules**: Sits directly beneath the custom chips inside the archetype card, displaying both the archetype baseline schedule protocol and dynamic rule cards for active chips.
-  * **Technical Parameter Tabs**: 3 physical tabs (**Physics & mass**, **Route & pace**, **Wind & weather**) with rider/bike garage autofill integration.
-  * **Live Ride Metrics Sidebar**: Sticky real-time feedback displaying calculated hard rollout, target wattage, mechanical drag breakdown, metabolic work, and carbohydrate burn.
-* **Bento Cockpit Dashboard**: Comprehensive ride dashboard featuring interactive Leaflet route maps, dynamic reverse timeline stepper, integrated Weather & Atmosphere bento with Wind & Visibility tabs, mechanical power breakdown, real-food nutrition plan, and pre-ride M-checklist.
-* **Weather & Atmosphere Bento (Wind & Visibility Tabs)**: Unified meteorological and optical command deck. Toggle seamlessly between aerodynamic headwind analysis (effective resistance, route bearing, gust envelope) and diurnal solar visibility (celestial elevation arc $\alpha$, 800–1000 lm high-beam illumination mandate, 360° retroreflective gear, and cold-battery alerts).
-* **Collapsible Bento Modules**: Modular, space-efficient bento cards powered by smooth animated accordion collapses (`Collapsible.tsx`) with persistent view state.
+Cycling ride planner, weather & headwind intelligence, real-food nutrition engine, wireless bike-computer sync, tactile share & print studio, and native iOS live riding companion—with seamless multi-device cloud sync across Web and iPhone.
 
 ---
 
-### 2. Pilot Onboarding & Personalization Wizard
-* **Interactive Multi-Step Setup**: Welcomes new cyclists with an Apple-inspired onboarding wizard (`OnboardingModal.jsx`) to personalize their cockpit before departure:
-  * **Pilot Identity**: Rider callsign / name.
-  * **Preferred Ride Archetype**: Quick selection among `COMMUTE`, `SPORT`, `BIKEPACKING`, or `ESCAPADE`.
-  * **Rider Physiology & Bio-Metrics**: Rider body mass ($M_{\text{rider}}$), height, baseline power output, and target cruising speed.
-  * **Bike Garage Calibration**: Multi-bike management (Gravel, Aero Road, Commuter, Touring) tracking bike mass ($M_{\text{bike}}$), aerodynamic frontal area ($CdA$), rolling resistance ($Crr$), and tubeless tire configuration.
-  * **Unit System**: Full metric (km, km/h, kg) vs. imperial (mi, mph, lbs) measurement support.
-* **Instant Autofill & Profile Management**: Automatically updates local storage (`userProfileStorage.ts`) and synchronizes with cloud storage when authenticated. Easily reconfigurable anytime via the top bar avatar, drawer menu, or Settings modal.
+## Source-of-Truth Map
+
+Everything you (and any AI session) need to stay oriented lives in four files—no digging through old chats:
+
+| File | Purpose |
+| :--- | :--- |
+| [ROADMAP.md](./ROADMAP.md) | **Master Tracker** — active work, parked ideas, and product decisions ("don't re-do" log) |
+| [CHANGELOG.md](./CHANGELOG.md) | **Release History** — dated record of every milestone shipped on Web and iOS |
+| [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) | **Visual Blueprint** — geometry, color tokens, Allo Variable typography, and Keyline Duotone icon rules |
+| [GEMINI.md](./GEMINI.md) & `.agents/skills/` | **Working Rules & Checklists** — plain-English communication, UI polish, Web/iOS parity, and session wrap-up |
 
 ---
 
-### 3. Supabase Cloud Sync & Authentication
-* **Full Authentication Lifecycle**: Secure user accounts powered by Supabase (`AuthModal.tsx`, `ResetPasswordModal.tsx`, `AuthContext.tsx`):
-  * Email and password registration & login.
-  * Magic Link (passwordless email) authentication.
-  * Secure password recovery and reset workflow.
-* **Bidirectional Cloud Synchronization**: Real-time cloud sync (`cloudSync.ts`, `supabase.ts`) connecting local device state to Supabase remote database (`user_state` table), syncing:
-  * All custom and saved trip profiles.
-  * Multi-bike garage specifications and rider bio-metrics.
-  * User profile details and UI preferences.
-* **Resilient Local-First Fallback**: Zero external dependencies required to run locally. If Supabase environment variables are missing or network drops, Cadence falls back smoothly to browser `localStorage` without disruption or warning dialogs.
-* **Live Sync Status Telemetry**: The top navigation bar displays a live cloud beacon (Synced green, Syncing amber pulse, Offline/Local-only muted).
+## Platforms & Architecture
+
+Cadence runs as **one unified product across two surfaces**, backed by shared math contracts and cloud sync:
+
+1. **Web App (`src/`, live at `https://ridecadence.cc`)**
+   - Built with React 18, TypeScript, Vite 6, Tailwind CSS, Leaflet maps, `@keyline-icons/react`, and self-hosted **Allo Variable** typography (`allo-font`).
+   - Hosted on Vercel with installable PWA support and a public Privacy Policy (`/privacy.html`).
+2. **Native iOS App (`ios/`)**
+   - Built in Swift 6 / SwiftUI via XcodeGen (`ios/project.yml`), organized into modular packages (`CadenceCore`, `CadenceServices`, `CadenceDesignSystem`, `CadenceMap`) and app targets (`CadenceApp`, `CadenceLiveActivity`).
+   - Uses native MapLibre Light Tarmac & OLED Dark cycling maps with offline corridor downloads, SwiftData offline persistence, and 100% golden-fixture parity (`contracts/golden-fixtures/`) with the web physics & nutrition engines.
+3. **Cloud Backend (`supabase/functions/` & Supabase DB)**
+   - Multi-client v2 sync tables (`rider_profiles`, `rider_bikes`, `user_trips`) with row-level delta reconciliation and deletion tombstones, plus graceful local-first fallback when offline or unauthenticated.
+   - Edge Functions for `headunit-auth` (Garmin & Wahoo OAuth 2.0 PKCE), `push-course` (Garmin Courses API 2.0 + Wahoo Cloud Routes `.FIT` upload), `strava-auth`, and `route-proxy`.
 
 ---
 
-### 4. Tactile Peloton Flight Receipt & Telemetry Share Studio
-* **High-Resolution 9:16 Canvas Generator**: Canvas-rendered 1080×1920 px shareable story card (`ShareTelemetryModal.tsx`, `renderTelemetryCard.ts`), specifically designed for Instagram Stories, Strava ride media, and cycling group chats.
-* **Dual Aesthetic Modes**:
-  * **Manifest Mode (Tactile Thermal Paper)**: Authentic cycling cue sheet rendered on warm `#F4F3EF` paper stock with realistic zigzag perforated top/bottom tear lines, authentic barcode/QR code glyphs, monospace tabular metrics, and circular rubber postage cancellation stamp (`• Cadence - Nutrition - Weather / Aerodynamics`).
-  * **Sticker Mode (Transparent HUD Overlay)**: Ultra-clean transparent background card designed to float directly over cycling photography in Strava or Instagram stories.
-* **Comprehensive Ride Telemetry Captured**:
-  * Aspect-ratio-corrected true GPX route trace with start/finish yellow-vest pennant badges.
-  * Elevation terrain strip with total climbing ($D+$) and descent ($D-$).
-  * Aerodynamic & mechanical physics breakdown: Average power ($W$), speed, $CdA$, $Crr$, and wind resistance penalty.
-  * Reverse countdown schedule: Hard rollout timestamp, target arrival, moving time, and safety buffer breakdown.
-  * Real-food nutrition rations and gross metabolic energy expenditure (kJ / kcal).
-  * Ambient meteorological conditions snapshot (temperature, wind velocity, gust envelope).
-* **Multi-Channel Distribution**:
-  * Native Web Share API (`navigator.share`) with direct image file attachment on iOS and Android.
-  * Direct clipboard image copy (`navigator.clipboard.write([ClipboardItem])`).
-  * Instant PNG file download fallback (`cadence-telemetry.png`).
+## What Cadence Can Do Today
+
+### 1. Two-Layer Ride Plan Cockpit (Web & iOS)
+- **Layer 1 — Quick Decision Summary:** Full-bleed **Hero Route Card** (map, editable Time / Route / Pace popovers, Fuel Units breakdown) and **Ride Brief Card** with 1-tap tab jumps (`Checklist`, `Weather`, `Fuel`), readiness status, and interactive **Readiness Action Cards** (1-tap fixes to ease effort load or resolve checklist gaps with undo).
+- **Layer 2 — 3 Zero-Duplication Tabs (collapsed by default):**
+  - *Schedule & Checklist:* Reverse countdown timeline + personalized Pre-Flight Checklist (global custom kit items, per-ride *"Skip for this ride"*, persistent *"I don't own this"* with zero score penalty, and quiet safety notes).
+  - *Fuel & Resupply:* Real-food fueling plan, interactive fuel units, and 1-tap Water & Bakery **Resupply Radar** detour splicing directly into the route GPX and elevation profile.
+  - *Weather & Effort:* **Route Wind Ribbon** (sector-by-sector headwind/crosswind/tailwind strip synced with route scrubbing), corridor weather & calmer departure recommendations, solar visibility / lighting guidance, and **Guided View** (*"How this ride will feel"*) alongside **Pro mode** raw telemetry.
+- **Understated Cadence Intelligence & Real-World Climbing Scale:** Calm, text-only companion notes and intuitive elevation comparisons (flights of stairs up to Mont Ventoux) in both English and warm `tu` French.
+
+### 2. Trip Configurator, Multi-Day Slicer & Rider Garage (Web & iOS)
+- **4-Section Trip Configurator:** *Route & Stages* (GPX/TCX/FIT import or inline OSRM routing), *Stops & Rules* (4 ride archetypes + color-coded preset chips), *Fuel & Packing*, and *Advanced Physics*.
+- **Multi-Day GPX Slicer:** Automatic (*Cut it for me*) or draggable cut pins (*Fine-tune*) to split long routes into multi-day stages.
+- **Onboarding & Bike Garage:** Multi-bike specs ($M_{\text{bike}}$, $C_dA$, $C_{rr}$, tires), rider physiology, dietary filters, Metric/Imperial toggle, and Strava Connect.
+
+### 3. Wireless Bike-Computer Push, Export, Print & Share Studio
+- **Unified Export & Send Menu:**
+  - **Wireless Route Push (live on Web):** 1-tap connect and wireless course push to **Garmin Connect** (Courses API 2.0 with *Up Ahead* climb & stop markers) and **Wahoo** (Cloud Routes `.FIT`). *(Hammerhead remains hidden until API approval.)*
+  - **File Exports:** `.FIT` 2.0 Up Ahead, `.GPX` (single stage & full tour), `.TCX`, and Partner Live ETA (`/p/<code>`) link.
+  - **Print & 1:1 Stem Stickers:** A4 ride cue sheets and real-scale handlebar stem sticker PDFs (Road 36 mm / Gravel 46 mm presets with 5 cm verification ruler).
+- **9:16 Share Studio:** Tactile thermal-paper *Flight Receipt* and transparent *HUD Sticker* cards for Strava and Instagram Stories.
+
+### 4. Standalone 7-Tool Cycling Multi-Tool (`/tools` & Native iOS)
+- Includes **Flip My Loop** (CW vs. CCW wind comparison), standalone **Water & Bakery Resupply Scanner**, **1:1 Stem Sticker** printer, and quick cycling utilities without needing a full trip plan.
+
+### 5. Native iOS Live Ride Mode & Tactile Ride Passport
+- **Live Ride Mode & Dynamic Island:** Real-time GPS route-snapped riding cockpit with Lock Screen and Dynamic Island Live Activities, weather-adaptive hydration reminders, and system-wide `.GPX` / `.TCX` / `.FIT` file opening.
+- **Tactile Ride Passport:** Collectible vintage rubber-stamp booklet (4 stamp styles, 6 ink palettes for paper and OLED dark mode, press/inspect animations, and shareable stamp postcards).
 
 ---
 
-### 5. In-App Diagnostic Feedback System
-* **Contextual Cockpit Dock**: Integrated into the Bento Cockpit footer dock with a live pulsing beacon (`Cadence Telemetry Online`) and top bar button.
-* **Categorized Issue Reporting**:
-  * Physics & Aerodynamic math adjustments ($CdA$, $Crr$, power wattage, buffer calculations).
-  * Bug reports with automatic active trip profile tagging.
-  * Feature requests and UX improvement suggestions.
-* **Direct Webhook Dispatch**: Submits asynchronously via Formspree webhook (`FeedbackModal.tsx`) with instant confirmation feedback.
+## Core Physics & Solar Models
 
----
-
-### 6. Progressive Web App (PWA) & iOS Standalone Optimization
-* **Installable Web App**: Configured with Web App Manifest (`site.webmanifest`, `manifest.json`), modern high-res icon assets (`apple-touch-icon.png`, `app-icon.png`, `favicon.png`), and standalone display mode.
-* **iOS Safe Area Compliance**: Custom `viewport-fit=cover` and dynamic `safe-area-inset-top` CSS rules prevent notch and dynamic island clipping on modern iPhones when running as an installed PWA.
-* **Full Bilingual Support (EN / FR)**: Instant toggle between English and French across all screens, metrics, badges, receipt printouts, and trip presets.
-
----
-
-## 🎨 Design System & Visual Language
-
-* **Concentric Pod & Bento Architecture**: Strict geometric corner concentricity obeying:
-  $$\text{Outer Radius} = \text{Inner Radius} + \text{Padding} \iff \text{Inner Radius} = \text{Outer Radius} - \text{Padding}$$
-  Pairing primary cards (`rounded-card` / 32px) and nested pods (`rounded-pod` / 16px) with uniform 16px padding (`p-4`) for perfectly parallel, gap-consistent corner curvature. Nested sub-elements inside pods follow 8px inner radius with 8px padding (`rounded-sub-pod` / 8px).
-* **Functional Color Palette**:
-  * **Volt Neon** (`#F2F455`) & **Volt Lime** (`#CAF164`): Primary highlights, live calculation indicators, active mode badges, and telemetry callouts.
-  * **Yellow-Vest Safety Accent**: High-visibility safety apparel tones (`#FAFFCB` / `#4D5200` / `#A3B300`) for primary action buttons and active selection rings.
-  * **Beacon Status System**: Green (`#3D9A00` / `#10B981`) for cleared states, Amber (`#F59E0B`) for atmospheric cautions, and Red (`#FF3B30`) for critical alerts.
-  * **Vibrant Pastel Custom Chips**: 9 distinct color families (Amber, Blue, Purple, Emerald, Orange, Teal, Lime, Sky, Rose) with deep hue-matched text and solid circular icon badges.
-* **Apple-Inspired Motion Graphics**:
-  * Fluid spring curves (`cubic-bezier(0.16, 1, 0.3, 1)`).
-  * Staggered entrance animations (`animate-apple-in stagger-1` ... `stagger-6`).
-  * Micro-pop bounce feedback (`animate-apple-check-pop`) on checklist items and copy actions.
-  * Static zero-lag numeral rendering during drag interactions to guarantee 60fps physics performance.
-* **Rounded Typography**: Defaulting to **SF Pro Rounded** on macOS and **Nunito** cross-platform (`.font-rounded`) in 700/800 bold weights for headers, KPIs, and chips, paired with **Inter** for long-form reading text and tabular figures (`.tnum`) for data alignment.
-* **Adaptive Dark & Light Themes**: Smooth transitions between deep dark canvas (`#000000` / `#161618`) and crisp light surfaces (`#E5E3DD` / `#FFFFFF`), respecting user preference and persisting across sessions.
-
----
-
-## ⚙️ Core Engines & Mathematical Models
-
-### 1. Aerodynamic & Mechanical Physics Engine
+### Aerodynamic & Mechanical Power
 $$\text{Total System Mass } M = M_{\text{rider}} + M_{\text{bike}} + M_{\text{gear}}$$
+$$P_{\text{rolling}} = C_{rr} \cdot M \cdot g \cdot v_{\text{ground}}, \quad P_{\text{aero}} = \frac{1}{2} \rho \cdot C_d A \cdot (v_{\text{ground}} + v_{\text{headwind}})^2 \cdot v_{\text{ground}}, \quad P_{\text{gravity}} = M \cdot g \cdot \sin(\arctan(\text{gradient})) \cdot v_{\text{ground}}$$
+$$P_{\text{legs}} = \frac{P_{\text{rolling}} + P_{\text{aero}} + P_{\text{gravity}}}{\eta_{\text{drivetrain}}}, \quad \text{Mechanical Work (kJ)} = \frac{P_{\text{legs}} \cdot t_{\text{moving}}}{1000}, \quad \text{kcal} = \frac{\text{Work (kJ)}}{\text{GME} \cdot 4.184}$$
 
-$$P_{\text{rolling}} = C_{rr} \cdot M \cdot g \cdot v_{\text{ground}}$$
-
-$$P_{\text{aero}} = \frac{1}{2} \cdot \rho \cdot C_d A \cdot (v_{\text{ground}} + v_{\text{headwind}})^2 \cdot v_{\text{ground}}$$
-
-$$P_{\text{gravity}} = M \cdot g \cdot \sin(\arctan(\text{gradient})) \cdot v_{\text{ground}}$$
-
-$$P_{\text{legs}} = \frac{P_{\text{rolling}} + P_{\text{aero}} + P_{\text{gravity}}}{\eta_{\text{drivetrain}}}$$
-
-$$\text{Mechanical Work (kJ)} = \frac{P_{\text{legs}} \cdot t_{\text{moving}}}{1000}$$
-
-$$\text{Gross Energy Expenditure (kcal)} = \frac{\text{Mechanical Work (kJ)}}{GME \cdot 4.184}$$
-*(where gross mechanical efficiency $GME \approx 0.21 - 0.22$)*
-
-$$\text{Carbohydrate Oxidation} \approx \frac{P_{\text{legs}} \cdot 3.6}{15} \text{ g/h}$$
+### Reverse Countdown & Solar Visibility
+- **Rollout Time:** $\text{Target Arrival} - (t_{\text{move}} + \text{Urban, Security, Wind \& Chip Buffers} + \text{Pre-Ride Staging})$
+- **Solar Altitude ($\alpha$):** $\sin(\alpha) = \sin(\phi)\sin(\delta) + \cos(\phi)\cos(\delta)\cos(\omega)$ — drives daylight, twilight (500–700 lm), and night (800–1,000 lm + 360° reflective + cold-battery margin) recommendations.
 
 ---
 
-### 2. Reverse Timeline Countdown Engine
-Works backwards from fixed arrival targets or forward from departure time:
-$$\text{Moving Time } t_{\text{move}} = \frac{\text{Distance}}{v_{\text{target}}}$$
-
-$$\text{Total Buffer} = \text{Urban Delay} + \text{Security Delay} + \text{Atmospheric Headwind Buffer} + \sum \text{Custom Chip Buffers}$$
-
-$$\text{Rollout Time} = \text{Target Arrival} - (t_{\text{move}} + \text{Total Buffer} + \text{Pre-Shift Staging})$$
-
----
-
-### 3. Solar Ephemeris & Winter Visibility Engine
-Computes solar altitude angle ($\alpha$) and ambient light phases across the ride:
-$$\sin(\alpha) = \sin(\phi) \cdot \sin(\delta) + \cos(\phi) \cdot \cos(\delta) \cdot \cos(\omega)$$
-*(where $\phi$ is latitude, $\delta$ is solar declination angle, and $\omega$ is solar hour angle)*
-
-* **Night / Deep Darkness**: $\alpha < -12^\circ \implies$ 800 to 1,000 lm focused front beam + 360° retroreflective gear mandated.
-* **Civil Twilight (Dawn/Dusk)**: $-6^\circ \le \alpha < 0^\circ \implies$ 500 to 700 lm wide beam.
-* **Winter Solstice Window**: Evaluates short daylight envelopes ($\approx 8\text{h } 20\text{m}$) and cold ambient battery capacity degradation ($-25\%\text{ to }-35\%$).
-
----
-
-## 🥑 Real-Food Nutrition Protocol
-
-Formulated specifically for clean digestion without commercial powders, cow's milk, or bananas:
-* **Pre-Ride Breakfast**: White baguette / artisanal toast + pure wildflower honey + double espresso + 300 ml electrolyte water.
-* **On-The-Bike Pocket Fuel**: 50/50 water-to-pressed grape/apple juice bidons + Medjool dates + Turkish figs + artisanal pâte de fruits.
-* **Phase 1 Arrival Refuel (Locker Room)**: 200g Skyr 0% + 250ml pure pressed grape juice consumed upon entry.
-* **Phase 2 Desk / Break Room Fuel**: Oat milk overnight oats + grated apple + raw walnuts + baguette sandwich + filter coffee prior to shift start.
-* **Open Space Desk Mandate**: Strictly enforced zero-food protocol at workstations; all refueling scheduled in locker bays or dedicated break rooms.
-
----
-
-## 📋 Interactive Verification & Print Cue Sheets
-
-* **Pre-Ride M-Checklist**: 16 categorized, stateful items covering Mechanics, Kit/Gear, Real Food Pack, and Bike Parking & Security with progress indicators.
-* **A4 Print / PDF Cue Sheet**: Dedicated `@media print` layout rendering a formatted ride cue sheet with route checkpoints, timetable, weather, and pre-ride checklist for offline handlebar mounting.
-
----
-
-## 🛠️ Development & Tooling
-
-Built with modern web standards:
-* **Vite 6** + **React 18** + **TypeScript 5.7**
-* **Tailwind CSS 3.4** with custom design tokens
-* **Supabase JS Client** (`@supabase/supabase-js`)
-* **Leaflet** mapping integration
-* **Lucide Icons**
-
-### Getting Started
+## Local Commands & Verification
 
 ```bash
-# 1. Install dependencies
-npm install
-
-# 2. Configure environment variables (optional, falls back gracefully to localStorage)
-cp .env.example .env
-
-# 3. Run local development server
-npm run dev
-
-# 4. Typecheck and compile production bundle
-npm run build
-
-# 5. Preview production build locally
-npm run preview
+npm install            # Install web dependencies
+npm run dev            # Run local web dev server
+npm test               # Run web engine & cloud sync unit tests
+npm run build          # Typecheck and build production web bundle
+npm run export:golden  # Regenerate shared golden math fixtures for iOS parity
+npm run export:i18n    # Export EN/FR localization catalog for iOS parity
 ```
 
-### Environment Configuration
-
-To enable cloud accounts and multi-device synchronization, create a `.env` file in the project root:
-
-```env
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-```
-
-> [!NOTE]
-> If these environment variables are omitted or invalid, Cadence automatically operates in **Local-First Mode**, persisting all profiles, garage specifications, and settings in browser `localStorage`.
+### Environment Variables (`.env`)
+Copy `.env.example` to `.env` and provide `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to enable cloud accounts and multi-device sync. Without them, the web app runs cleanly in local-first mode.
