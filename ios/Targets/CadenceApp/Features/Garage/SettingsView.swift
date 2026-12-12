@@ -1,5 +1,6 @@
 import SwiftUI
 import CadenceCore
+import CadenceServices
 import CadenceDesignSystem
 
 private enum SettingsAuthMode: String, CaseIterable, Identifiable {
@@ -157,6 +158,16 @@ public struct SettingsView: View {
                     .task {
                         await appState.liveTimeline.refreshAuthorizationStatus()
                     }
+                }
+
+                CadenceCard(
+                    title: isFr ? "Compteurs GPS" : "Bike computers",
+                    subtitle: isFr
+                        ? "Lie Garmin ou Wahoo une seule fois pour envoyer tes parcours sans fil depuis l'écran Export."
+                        : "Link Garmin or Wahoo once to wirelessly push planned routes right from the Export sheet.",
+                    headerIcon: { Image(systemName: "antenna.radiowaves.left.and.right") }
+                ) {
+                    HeadUnitConnectionsListView()
                 }
 
                 CadenceCard(
@@ -361,5 +372,170 @@ public struct SettingsView: View {
         case .min30: return "30m"
         case .off: return isFr ? "Désactivé" : "Off"
         }
+    }
+}
+
+/// Reusable Garmin / Wahoo connection rows shared between Settings and Garage -> Apps.
+/// Automatically hides unapproved providers (e.g. Hammerhead) via `HeadUnitSyncService.enabledProviders`.
+struct HeadUnitConnectionsListView: View {
+    @Environment(CadenceAppState.self) private var appState
+    @Environment(\.openURL) private var openURL
+
+    @State private var busyProvider: HeadUnitProvider?
+    @State private var inlineError: String?
+
+    private var isFr: Bool { appState.lang == .fr }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(HeadUnitSyncService.enabledProviders) { provider in
+                providerRow(provider)
+            }
+
+            if let errorMessage = activeErrorMessage {
+                Text(errorMessage)
+                    .cadenceFont(.caption)
+                    .foregroundStyle(CadenceColors.beaconRed)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .task {
+            await appState.refreshHeadUnitStatuses()
+        }
+    }
+
+    private var activeErrorMessage: String? {
+        if let inlineError, !inlineError.isEmpty {
+            return inlineError
+        }
+        guard let lastErr = appState.headUnitStatuses.lastError, !lastErr.isEmpty else {
+            return nil
+        }
+        if let errProvider = appState.headUnitStatuses.lastErrorProvider,
+           !HeadUnitSyncService.enabledProviders.contains(errProvider) {
+            return nil
+        }
+        let providerLabel = appState.headUnitStatuses.lastErrorProvider?.displayName ?? (isFr ? "Compteur" : "Bike computer")
+        return isFr
+            ? "Connexion \(providerLabel) interrompue (\(lastErr))."
+            : "\(providerLabel) connection interrupted (\(lastErr))."
+    }
+
+    @ViewBuilder
+    private func providerRow(_ provider: HeadUnitProvider) -> some View {
+        let isConnected = appState.headUnitStatuses[provider]
+        let isBusy = busyProvider == provider
+        let subtitle: String = {
+            switch provider {
+            case .garmin:
+                return isConnected
+                    ? (isFr ? "Synchronise vers Garmin Connect & Edge" : "Syncs to Garmin Connect & Edge")
+                    : (isFr ? "Envoi sans fil avec alertes Up Ahead" : "Wireless push with Up Ahead cues")
+            case .wahoo:
+                return isConnected
+                    ? (isFr ? "Synchronise vers Wahoo Cloud & ELEMNT" : "Syncs to Wahoo Cloud & ELEMNT")
+                    : (isFr ? "Envoi .FIT sans fil vers ELEMNT" : "Wireless .FIT push to ELEMNT")
+            case .hammerhead:
+                return isConnected
+                    ? (isFr ? "Synchronise vers Hammerhead Karoo" : "Syncs to Hammerhead Karoo")
+                    : (isFr ? "Envoi sans fil vers Karoo" : "Wireless push to Karoo")
+            }
+        }()
+
+        ConcentricPod(padding: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        BeaconDot(tone: isConnected ? .green : .muted, size: 7)
+                        Text(provider.displayName)
+                            .font(CadenceFonts.font(size: 14.5, weight: .bold, voice: .rounded, relativeTo: .subheadline))
+                            .foregroundStyle(CadenceColors.ink)
+                        if isConnected {
+                            Text(isFr ? "Connecté" : "Connected")
+                                .font(CadenceFonts.font(size: 10.5, weight: .bold, voice: .rounded, relativeTo: .caption2))
+                                .foregroundStyle(CadenceColors.beaconGreen)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(CadenceColors.beaconGreen.opacity(0.14))
+                                .clipShape(Capsule())
+                        }
+                    }
+                    Text(subtitle)
+                        .font(CadenceFonts.font(size: 12, weight: .regular, voice: .sharp, relativeTo: .caption))
+                        .foregroundStyle(CadenceColors.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                if isConnected {
+                    Button {
+                        Task { await disconnect(provider) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            if isBusy {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            }
+                            Text(isFr ? "Déconnecter" : "Disconnect")
+                                .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                                .foregroundStyle(CadenceColors.beaconRed)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(CadenceColors.card)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(CadencePressScaleButtonStyle())
+                    .disabled(busyProvider != nil)
+                } else {
+                    Button {
+                        Task { await connect(provider) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            if isBusy {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(CadenceColors.hex("#111111"))
+                            }
+                            Text(isBusy ? (isFr ? "Ouverture..." : "Opening...") : (isFr ? "Connecter" : "Connect"))
+                                .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                                .foregroundStyle(CadenceColors.hex("#111111"))
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: 34)
+                        .background(CadenceColors.volt)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(CadencePressScaleButtonStyle())
+                    .disabled(busyProvider != nil)
+                }
+            }
+        }
+    }
+
+    private func connect(_ provider: HeadUnitProvider) async {
+        busyProvider = provider
+        inlineError = nil
+        CadenceHaptics.impact(.light)
+        defer { busyProvider = nil }
+
+        do {
+            let url = try await appState.requestHeadUnitAuthorizeURL(for: provider)
+            openURL(url)
+        } catch {
+            inlineError = isFr
+                ? "Impossible d'ouvrir la connexion \(provider.displayName)."
+                : "Could not start \(provider.displayName) connection."
+        }
+    }
+
+    private func disconnect(_ provider: HeadUnitProvider) async {
+        busyProvider = provider
+        inlineError = nil
+        CadenceHaptics.selection()
+        defer { busyProvider = nil }
+
+        await appState.disconnectHeadUnit(provider)
     }
 }

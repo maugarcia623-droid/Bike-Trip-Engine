@@ -5,6 +5,7 @@ import CadenceDesignSystem
 
 public struct UnifiedExportSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @Environment(CadenceAppState.self) private var appState
 
     public let trip: TripProfile
@@ -26,6 +27,10 @@ public struct UnifiedExportSheet: View {
     @State private var partnerLinkError: String?
     @State private var copiedLink = false
 
+    @State private var pushingProvider: HeadUnitProvider?
+    @State private var connectingProvider: HeadUnitProvider?
+    @State private var headUnitFeedback: (provider: HeadUnitProvider, ok: Bool, message: String)?
+
     public init(
         trip: TripProfile,
         riderSpecs: RiderBikeSpecs,
@@ -43,24 +48,27 @@ public struct UnifiedExportSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     shareStudioSection
+                    headUnitPushSection
                     fitSection
                     gpxTcxSection
                     partnerShareSection
                     printPdfSection
-                    headUnitStatusSection
                 }
                 .padding(16)
             }
             .background(CadenceColors.canvas)
-            .navigationTitle("Export & Print")
+            .navigationTitle(lang == .fr ? "Exporter & Envoyer" : "Export & Print")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button(lang == .fr ? "Fermer" : "Done") { dismiss() }
                 }
             }
             .onAppear {
                 rebuildExports()
+            }
+            .task {
+                await appState.refreshHeadUnitStatuses()
             }
             .onChange(of: includeFuelingCues) { _, _ in rebuildFit() }
             .onChange(of: includeClimbCues) { _, _ in rebuildFit() }
@@ -376,22 +384,238 @@ public struct UnifiedExportSheet: View {
         }
     }
 
-    // MARK: - Honest Head-Unit Push Status
+    // MARK: - Wireless Head-Unit Push (Garmin & Wahoo)
 
-    private var headUnitStatusSection: some View {
-        CadenceCard {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "info.circle.fill")
-                    .foregroundStyle(CadenceColors.inkSecondary)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Garmin / Wahoo / Hammerhead Wireless Push")
-                        .font(.caption.weight(.bold))
+    private var headUnitPushSection: some View {
+        let isFr = lang == .fr
+        return CadenceCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .foregroundStyle(CadenceColors.beaconGreen)
+                    Text(isFr ? "Envoyer au compteur GPS" : "Send to Bike Computer")
+                        .font(.headline.weight(.bold))
                         .foregroundStyle(CadenceColors.ink)
-                    Text("Direct 1-tap cloud sync to head units requires Garmin & Wahoo partner API approval. Export the .FIT file above and open it in Garmin Connect, Wahoo ELEMNT, or Hammerhead Companion — all Up Ahead cues are included.")
+                    Spacer()
+                    Text("Garmin · Wahoo")
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(CadenceColors.beaconGreen.opacity(0.16))
+                        .foregroundStyle(CadenceColors.beaconGreen)
+                        .clipShape(Capsule())
+                }
+
+                Text(
+                    isFr
+                        ? "Envoie ce parcours sans fil vers ton compteur avec les alertes Cols et Ravitaillement choisies ci-dessous."
+                        : "Push this route wirelessly to your bike computer with your selected Climb & Fuel Up Ahead cues below."
+                )
+                .font(.caption)
+                .foregroundStyle(CadenceColors.inkSecondary)
+
+                VStack(spacing: 10) {
+                    ForEach(HeadUnitSyncService.enabledProviders) { provider in
+                        headUnitPushRow(provider)
+                    }
+                }
+
+                if let feedback = headUnitFeedback {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: feedback.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(feedback.ok ? CadenceColors.beaconGreen : CadenceColors.beaconRed)
+                            .padding(.top, 1)
+                        Text(feedback.message)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(feedback.ok ? CadenceColors.beaconGreen : CadenceColors.beaconRed)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background((feedback.ok ? CadenceColors.beaconGreen : CadenceColors.beaconRed).opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func headUnitPushRow(_ provider: HeadUnitProvider) -> some View {
+        let isFr = lang == .fr
+        let isConnected = appState.headUnitStatuses[provider]
+        let isPushing = pushingProvider == provider
+        let isConnecting = connectingProvider == provider
+        let isBusy = pushingProvider != nil || connectingProvider != nil
+
+        let title: String = {
+            if isPushing {
+                return isFr ? "Envoi vers \(provider.displayName)…" : "Sending to \(provider.displayName)…"
+            }
+            if isConnecting {
+                return isFr ? "Ouverture de \(provider.displayName)…" : "Opening \(provider.displayName)…"
+            }
+            if isConnected {
+                return isFr ? "Envoyer vers \(provider.displayName)" : "Send to \(provider.displayName)"
+            }
+            return isFr ? "Connecter \(provider.displayName)" : "Connect \(provider.displayName)"
+        }()
+
+        let subtitle: String = {
+            if isConnected {
+                switch provider {
+                case .garmin:
+                    return isFr ? "Synchronise vers Garmin Connect & Edge" : "Wireless course push to Garmin Connect"
+                case .wahoo:
+                    return isFr ? "Synchronise le .FIT vers Wahoo Cloud" : "Wireless .FIT push to Wahoo Cloud"
+                case .hammerhead:
+                    return isFr ? "Synchronise vers Hammerhead Karoo" : "Wireless push to Hammerhead Karoo"
+                }
+            }
+            return isFr
+                ? "Lier une fois pour l'envoi en 1 clic"
+                : "Link once for 1-tap wireless push"
+        }()
+
+        Button {
+            Task {
+                if isConnected {
+                    await pushCourse(to: provider)
+                } else {
+                    await connectHeadUnit(provider)
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        BeaconDot(tone: isConnected ? .green : .muted, size: 7)
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(CadenceColors.ink)
+                            .lineLimit(1)
+                    }
+                    Text(subtitle)
                         .font(.caption2)
                         .foregroundStyle(CadenceColors.inkSecondary)
+                        .lineLimit(1)
                 }
+
+                Spacer(minLength: 8)
+
+                if isPushing || isConnecting {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if isConnected {
+                    Text(isFr ? "Envoyer" : "Push")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CadenceColors.hex("#111111"))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(CadenceColors.volt)
+                        .clipShape(Capsule())
+                } else {
+                    Text(isFr ? "Lier" : "Connect")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CadenceColors.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(CadenceColors.card)
+                        .clipShape(Capsule())
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity)
+            .background(CadenceColors.pod)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(CadencePressScaleButtonStyle())
+        .disabled(isBusy)
+    }
+
+    private func connectHeadUnit(_ provider: HeadUnitProvider) async {
+        connectingProvider = provider
+        headUnitFeedback = nil
+        CadenceHaptics.impact(.light)
+        defer { connectingProvider = nil }
+
+        do {
+            let url = try await appState.requestHeadUnitAuthorizeURL(for: provider)
+            openURL(url)
+        } catch {
+            headUnitFeedback = (
+                provider: provider,
+                ok: false,
+                message: lang == .fr
+                    ? "Impossible de lancer la connexion \(provider.displayName)."
+                    : "Could not start \(provider.displayName) sign-in."
+            )
+        }
+    }
+
+    private func pushCourse(to provider: HeadUnitProvider) async {
+        pushingProvider = provider
+        headUnitFeedback = nil
+        CadenceHaptics.impact(.medium)
+        defer { pushingProvider = nil }
+
+        let options = FitExportOptions(
+            includeFuelingCues: includeFuelingCues,
+            includeClimbCues: includeClimbCues,
+            fuelIntervalMinutes: fuelIntervalMinutes,
+            lang: lang,
+            ftpWatts: riderSpecs.ftpWatts,
+            carbTargetGPerHr: riderSpecs.carbTargetGPerHr,
+            nutritionPreference: riderSpecs.nutritionPreference,
+            carbPacingMode: riderSpecs.carbPacingMode,
+            riderLevel: riderSpecs.riderLevel
+        )
+        let result = await appState.pushCourseToHeadUnit(
+            trip: trip,
+            provider: provider,
+            options: options
+        )
+        let isFr = lang == .fr
+        if result.ok {
+            CadenceHaptics.success()
+            let msg: String = {
+                switch provider {
+                case .garmin:
+                    return isFr
+                        ? "Envoyé vers Garmin Connect — synchronisation automatique vers ton Edge."
+                        : "Sent to Garmin Connect — syncs automatically to your Edge."
+                case .wahoo:
+                    return isFr
+                        ? "Envoyé vers Wahoo Cloud — synchronisation automatique vers ton ELEMNT."
+                        : "Sent to Wahoo Cloud — syncs automatically to your ELEMNT."
+                case .hammerhead:
+                    return isFr
+                        ? "Envoyé vers Hammerhead."
+                        : "Sent to Hammerhead."
+                }
+            }()
+            headUnitFeedback = (provider: provider, ok: true, message: msg)
+        } else {
+            let reason = result.reason ?? "push_failed"
+            let friendlyError: String = {
+                if reason == "garmin_permission_denied" {
+                    return isFr
+                        ? "Garmin n'a pas l'autorisation Parcours. Reconnecte Garmin dans Réglages en activant Parcours."
+                        : "Garmin Courses permission is off. Reconnect Garmin in Settings with Courses enabled."
+                }
+                if reason == "not_connected" {
+                    return isFr
+                        ? "\(provider.displayName) n'est plus connecté. Appuie sur Connecter pour relier ton compte."
+                        : "\(provider.displayName) isn't connected anymore. Tap Connect to link your account."
+                }
+                return isFr
+                    ? "Échec de l'envoi vers \(provider.displayName) (\(reason))."
+                    : "\(provider.displayName) push failed (\(reason))."
+            }()
+            headUnitFeedback = (provider: provider, ok: false, message: friendlyError)
+            if reason == "not_connected" {
+                await appState.refreshHeadUnitStatuses()
             }
         }
     }

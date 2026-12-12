@@ -1,10 +1,20 @@
 import Foundation
 import CadenceCore
 
-public enum HeadUnitProvider: String, Codable, Sendable, CaseIterable, Equatable {
+public enum HeadUnitProvider: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
     case wahoo
     case hammerhead
     case garmin
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .wahoo: return "Wahoo"
+        case .hammerhead: return "Hammerhead"
+        case .garmin: return "Garmin"
+        }
+    }
 }
 
 public struct HeadUnitStatuses: Codable, Sendable, Equatable {
@@ -93,12 +103,25 @@ private struct HeadUnitDisconnectResponse: Decodable, Sendable {
     let disconnected: String?
 }
 
+private struct PushCourseRouteMeta: Encodable, Sendable {
+    let externalId: String
+    let description: String
+    let startLat: Double?
+    let startLng: Double?
+    let distanceMeters: Double?
+    let ascentMeters: Double?
+    let descentMeters: Double?
+    let speedMetersPerSecond: Double?
+    let activityType: String
+}
+
 private struct PushCourseRequestBody: Encodable, Sendable {
     let provider: String
     let connectionKey: String
     let fileName: String
     let courseName: String
     let contentBase64: String
+    let routeMeta: PushCourseRouteMeta
 }
 
 private struct PushCourseResponse: Decodable, Sendable {
@@ -107,16 +130,19 @@ private struct PushCourseResponse: Decodable, Sendable {
     let externalId: String?
 }
 
-/// Manages Wahoo / Hammerhead / Garmin OAuth connections and `.fit` course pushes
-/// via the `headunit-auth` (`v4`) and `push-course` Edge Functions.
-/// Preserves `headUnitPushEnabled = false` (`HEADUNIT_PUSH_ENABLED = false`) default gate.
-/// Mirrors `src/services/headUnitIntegration.ts`.
+/// Manages Garmin / Wahoo / Hammerhead OAuth connections and wireless course pushes
+/// via the `headunit-auth` and `push-course` Supabase Edge Functions.
+/// Mirrors `src/services/headUnitIntegration.ts` (`ENABLED_HEADUNIT_PROVIDERS = ['garmin', 'wahoo']`).
 public actor HeadUnitSyncService {
-    public static let headUnitPushEnabled = false
+    /// Enabled head-unit providers backed by configured Supabase OAuth secrets.
+    /// Add `.hammerhead` here once Hammerhead developer keys are approved and saved.
+    public static let enabledProviders: [HeadUnitProvider] = [.garmin, .wahoo]
+    public static let headUnitPushEnabled: Bool = !enabledProviders.isEmpty
     public static let defaultRedirectOrigin = "cadence://oauth-callback"
     public static let statusStorageKey = "cadence_headunit_status_v1"
 
     public let isPushEnabled: Bool
+    public let enabledProviders: [HeadUnitProvider]
 
     private let edgeFunctionClient: any EdgeFunctionInvoking
     private let connectionKeyStore: any IntegrationConnectionKeyStore
@@ -129,6 +155,7 @@ public actor HeadUnitSyncService {
     public init(
         configuration: SupabaseConfiguration = SupabaseConfiguration(),
         isPushEnabled: Bool = HeadUnitSyncService.headUnitPushEnabled,
+        enabledProviders: [HeadUnitProvider] = HeadUnitSyncService.enabledProviders,
         authService: AuthService? = nil,
         authTokenProvider: (@Sendable () async -> String?)? = nil,
         connectionKeyStore: (any IntegrationConnectionKeyStore)? = nil,
@@ -136,6 +163,7 @@ public actor HeadUnitSyncService {
         edgeFunctionClient: (any EdgeFunctionInvoking)? = nil
     ) {
         self.isPushEnabled = isPushEnabled
+        self.enabledProviders = enabledProviders
         self.connectionKeyStore = connectionKeyStore ?? UserDefaultsIntegrationKeyStore()
         self.statusStore = statusStore ?? UserDefaultsIntegrationDataStore()
         self.edgeFunctionClient = edgeFunctionClient ?? SupabaseEdgeFunctionClient(
@@ -149,6 +177,10 @@ public actor HeadUnitSyncService {
         for continuation in continuations.values {
             continuation.finish()
         }
+    }
+
+    public func isProviderEnabled(_ provider: HeadUnitProvider) -> Bool {
+        isPushEnabled && enabledProviders.contains(provider)
     }
 
     private func hydrateStatusesIfNeeded() async {
@@ -203,7 +235,7 @@ public actor HeadUnitSyncService {
         provider: HeadUnitProvider,
         redirectOrigin: String = HeadUnitSyncService.defaultRedirectOrigin
     ) async throws -> URL {
-        guard isPushEnabled else {
+        guard isProviderEnabled(provider) else {
             throw HeadUnitSyncError.pushDisabled
         }
 
@@ -325,6 +357,10 @@ public actor HeadUnitSyncService {
         await hydrateStatusesIfNeeded()
         var next = currentStatuses
         next[provider] = false
+        if next.lastErrorProvider == provider {
+            next.lastError = nil
+            next.lastErrorProvider = nil
+        }
         await updateAndPersistStatuses(next)
 
         let connectionKey = await connectionKeyStore.getOrCreateConnectionKey()
@@ -363,13 +399,64 @@ public actor HeadUnitSyncService {
         return "\(baseName)-\(cleanKm)km.fit"
     }
 
+    public nonisolated static func inferGarminActivityType(for trip: TripProfile) -> String {
+        let breakdown = trip.route.surfaceBreakdown ?? trip.route.terrainSummary?.surfaceBreakdown
+        let singletrackPct = breakdown?.singletrackPct ?? trip.route.terrainSummary?.singletrackPct ?? 0
+        let gravelPct = breakdown?.gravelPct ?? trip.route.terrainSummary?.gravelPct ?? 0
+        if singletrackPct >= 40 {
+            return "MOUNTAIN_BIKING"
+        }
+        if trip.route.terrainSummary?.surfaceLabel == "gravel" || (gravelPct + singletrackPct) >= 25 {
+            return "GRAVEL_CYCLING"
+        }
+        return "ROAD_CYCLING"
+    }
+
+    private nonisolated static func buildRouteMeta(for trip: TripProfile, fallbackBaseName: String) -> PushCourseRouteMeta {
+        let startCoord = trip.route.coordinates?.first ?? trip.route.originCoords
+        let distanceMeters: Double? = (trip.route.distanceKm.isFinite && trip.route.distanceKm > 0)
+            ? (trip.route.distanceKm * 1000.0 * 10.0).rounded() / 10.0
+            : nil
+        let ascentMeters: Double? = {
+            guard let gain = trip.route.elevationGainM, gain.isFinite, gain >= 0 else { return nil }
+            return (gain * 10.0).rounded() / 10.0
+        }()
+        let descentMeters: Double? = {
+            guard let loss = trip.route.elevationLossM, loss.isFinite, loss >= 0 else { return nil }
+            return (loss * 10.0).rounded() / 10.0
+        }()
+        let speedMetersPerSecond: Double? = (trip.route.targetSpeedKmH.isFinite && trip.route.targetSpeedKmH > 0)
+            ? ((trip.route.targetSpeedKmH / 3.6) * 100.0).rounded() / 100.0
+            : nil
+        let trimmedDesc = trip.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        let roundedKm = trip.route.distanceKm.isFinite ? JSCompat.jsRoundInt(trip.route.distanceKm) : 0
+        let description = trimmedDesc.isEmpty
+            ? "Planned in Cadence (\(roundedKm) km)"
+            : String(trimmedDesc.prefix(200))
+        let externalId = trip.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? fallbackBaseName
+            : trip.id
+
+        return PushCourseRouteMeta(
+            externalId: externalId,
+            description: description,
+            startLat: startCoord?.lat,
+            startLng: startCoord?.lon,
+            distanceMeters: distanceMeters,
+            ascentMeters: ascentMeters,
+            descentMeters: descentMeters,
+            speedMetersPerSecond: speedMetersPerSecond,
+            activityType: inferGarminActivityType(for: trip)
+        )
+    }
+
     public func pushCourse(
         trip: TripProfile,
         to provider: HeadUnitProvider,
         options: FitExportOptions = FitExportOptions(),
         riderSpecs: RiderBikeSpecs = .defaultSpecs
     ) async -> HeadUnitPushResult {
-        guard isPushEnabled else {
+        guard isProviderEnabled(provider) else {
             return HeadUnitPushResult(ok: false, reason: "headunit_push_disabled")
         }
 
@@ -386,6 +473,8 @@ public actor HeadUnitSyncService {
         let courseName = trip.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Cadence Route"
             : trip.name
+        let baseName = fileName.replacingOccurrences(of: ".fit", with: "")
+        let routeMeta = Self.buildRouteMeta(for: trip, fallbackBaseName: baseName)
 
         let connectionKey = await connectionKeyStore.getOrCreateConnectionKey()
         let body = PushCourseRequestBody(
@@ -393,7 +482,8 @@ public actor HeadUnitSyncService {
             connectionKey: connectionKey,
             fileName: fileName,
             courseName: courseName,
-            contentBase64: contentBase64
+            contentBase64: contentBase64,
+            routeMeta: routeMeta
         )
 
         do {

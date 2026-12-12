@@ -5,8 +5,8 @@ import CadenceCore
 
 @Suite("HeadUnitSyncService")
 struct HeadUnitSyncServiceTests {
-    @Test("Default HEADUNIT_PUSH_ENABLED = false gate blocks authorize_url and pushCourse without firing network calls")
-    func defaultPushGateBlocksCalls() async throws {
+    @Test("Default enabledProviders enables Garmin & Wahoo while blocking Hammerhead and explicit disabled gates without network calls")
+    func defaultEnabledProvidersAndDisabledGate() async throws {
         let networkCalls = BoxedValue(0)
         let (mockID, session) = MockURLProtocol.registerSession { request, _ in
             networkCalls.mutate { $0 += 1 }
@@ -15,28 +15,47 @@ struct HeadUnitSyncServiceTests {
         }
         defer { MockURLProtocol.unregister(id: mockID) }
 
-        #expect(HeadUnitSyncService.headUnitPushEnabled == false)
+        #expect(HeadUnitSyncService.enabledProviders == [.garmin, .wahoo])
+        #expect(HeadUnitSyncService.headUnitPushEnabled == true)
 
         let config = SupabaseConfiguration(
             supabaseURL: URL(string: "https://example.supabase.co")!,
             supabaseAnonKey: "sb_publishable_test_key",
             urlSession: session
         )
-        let service = HeadUnitSyncService(
+
+        // Default service keeps Hammerhead hidden/blocked until approved
+        let defaultService = HeadUnitSyncService(
             configuration: config,
             connectionKeyStore: InMemoryIntegrationKeyStore(),
             statusStore: InMemoryIntegrationDataStore()
         )
-        #expect(await service.isPushEnabled == false)
+        #expect(await defaultService.isProviderEnabled(.garmin) == true)
+        #expect(await defaultService.isProviderEnabled(.wahoo) == true)
+        #expect(await defaultService.isProviderEnabled(.hammerhead) == false)
 
         await #expect(throws: HeadUnitSyncError.pushDisabled) {
-            try await service.requestAuthorizeURL(provider: .wahoo)
+            try await defaultService.requestAuthorizeURL(provider: .hammerhead)
         }
-
         let trip = M4CTestSupport.makeSampleTrip()
-        let pushResult = await service.pushCourse(trip: trip, to: .garmin)
-        #expect(pushResult.ok == false)
-        #expect(pushResult.reason == "headunit_push_disabled")
+        let hammerheadResult = await defaultService.pushCourse(trip: trip, to: .hammerhead)
+        #expect(hammerheadResult.ok == false)
+        #expect(hammerheadResult.reason == "headunit_push_disabled")
+
+        // Explicit isPushEnabled = false gate blocks all providers without network calls
+        let disabledService = HeadUnitSyncService(
+            configuration: config,
+            isPushEnabled: false,
+            connectionKeyStore: InMemoryIntegrationKeyStore(),
+            statusStore: InMemoryIntegrationDataStore()
+        )
+        #expect(await disabledService.isPushEnabled == false)
+        await #expect(throws: HeadUnitSyncError.pushDisabled) {
+            try await disabledService.requestAuthorizeURL(provider: .wahoo)
+        }
+        let disabledResult = await disabledService.pushCourse(trip: trip, to: .garmin)
+        #expect(disabledResult.ok == false)
+        #expect(disabledResult.reason == "headunit_push_disabled")
         #expect(networkCalls.get() == 0)
     }
 
@@ -172,15 +191,18 @@ struct HeadUnitSyncServiceTests {
         let service = HeadUnitSyncService(
             configuration: config,
             isPushEnabled: true,
+            enabledProviders: HeadUnitProvider.allCases,
             connectionKeyStore: InMemoryIntegrationKeyStore(initialKey: "44444444-4444-4444-8444-444444444444"),
             statusStore: InMemoryIntegrationDataStore()
         )
 
-        let trip = M4CTestSupport.makeSampleTrip(
+        var trip = M4CTestSupport.makeSampleTrip(
             name: "Loire -> Saumur (2026)!",
             coordinateCount: 12,
             distanceKm: 63.6
         )
+        trip.route.elevationGainM = 540
+        trip.route.elevationLossM = 515
 
         let okResult = await service.pushCourse(trip: trip, to: .wahoo)
         #expect(okResult.ok == true)
@@ -192,6 +214,14 @@ struct HeadUnitSyncServiceTests {
         #expect(reqBody["fileName"] as? String == "loire---saumur-2026-64km.fit")
         #expect(HeadUnitSyncService.sanitizeCourseFileName(tripName: "Loire Saumur (2026)!", distanceKm: 63.6) == "loire-saumur-2026-64km.fit")
         #expect(reqBody["courseName"] as? String == "Loire -> Saumur (2026)!")
+
+        let routeMeta = try #require(reqBody["routeMeta"] as? [String: Any])
+        #expect(routeMeta["distanceMeters"] as? Double == 63600.0)
+        #expect(routeMeta["ascentMeters"] as? Double == 540.0)
+        #expect(routeMeta["descentMeters"] as? Double == 515.0)
+        #expect(routeMeta["activityType"] as? String == "ROAD_CYCLING")
+        #expect(routeMeta["startLat"] as? Double != nil)
+        #expect(routeMeta["startLng"] as? Double != nil)
 
         let b64 = try #require(reqBody["contentBase64"] as? String)
         let fitData = try #require(Data(base64Encoded: b64))

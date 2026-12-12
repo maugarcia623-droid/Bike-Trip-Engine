@@ -37,6 +37,7 @@ public final class CadenceAppState {
     public let overnightFinderService: OvernightFinderService
     public let syncCoordinator: CloudSyncCoordinator?
     public let stravaAuthService: StravaAuthService
+    public let headUnitSyncService: HeadUnitSyncService
 
     public static let longRoutePromptThresholdKm: Double = 180.0
 
@@ -70,6 +71,7 @@ public final class CadenceAppState {
     public var syncStatus: SyncBadgeState = .local
     public var authState: AuthState = .signedOut
     public var stravaStatus: StravaConnectionStatus = StravaConnectionStatus(connected: false)
+    public var headUnitStatuses: HeadUnitStatuses = HeadUnitStatuses()
     public var lastSyncSummary: String?
     public var lastSyncError: String?
     public var isImporting: Bool = false
@@ -116,6 +118,7 @@ public final class CadenceAppState {
         )
         self.syncCoordinator = resolvedStore.map { CloudSyncCoordinator(localStore: $0, sharedClient: sharedSupabase) }
         self.stravaAuthService = StravaAuthService(configuration: config, authService: self.authService)
+        self.headUnitSyncService = HeadUnitSyncService(configuration: config, authService: self.authService)
 
         let savedLangRaw = UserDefaults.standard.string(forKey: "cadence.lang")
         self.lang = CadenceLang(rawValue: savedLangRaw ?? "en") ?? .en
@@ -273,12 +276,14 @@ public final class CadenceAppState {
         await refreshHomeForecast()
         await authService.start()
         self.stravaStatus = await stravaAuthService.cachedStatus()
+        self.headUnitStatuses = await headUnitSyncService.cachedStatuses()
         if let session = await authService.currentSession() {
             self.authState = .signedIn(session)
             await syncWithCloud(fullSync: false)
         } else {
             self.authState = .signedOut
         }
+        await refreshHeadUnitStatuses()
         startAuthStateObserver()
 
         // Optional launch arguments for automated UI preview & deep-link testing
@@ -411,11 +416,48 @@ public final class CadenceAppState {
             amenities: activeTripAmenities,
             lang: lang
         )
-        guard case .signedIn = authState else { return }
+        guard case .signedIn = authState else {
+            await refreshHeadUnitStatuses()
+            return
+        }
         if let last = lastCloudSyncCompletedAt, Date().timeIntervalSince(last) < 5 {
+            await refreshHeadUnitStatuses()
             return
         }
         await syncWithCloud(fullSync: false)
+        await refreshHeadUnitStatuses()
+    }
+
+    // MARK: - Head-Unit (Garmin / Wahoo) Sync
+
+    public func refreshHeadUnitStatuses() async {
+        guard HeadUnitSyncService.headUnitPushEnabled else { return }
+        let next = await headUnitSyncService.fetchStatuses()
+        self.headUnitStatuses = next
+    }
+
+    public func requestHeadUnitAuthorizeURL(for provider: HeadUnitProvider) async throws -> URL {
+        let url = try await headUnitSyncService.requestAuthorizeURL(provider: provider)
+        self.headUnitStatuses = await headUnitSyncService.cachedStatuses()
+        return url
+    }
+
+    public func disconnectHeadUnit(_ provider: HeadUnitProvider) async {
+        _ = await headUnitSyncService.disconnect(provider: provider)
+        self.headUnitStatuses = await headUnitSyncService.cachedStatuses()
+    }
+
+    public func pushCourseToHeadUnit(
+        trip: TripProfile,
+        provider: HeadUnitProvider,
+        options: FitExportOptions
+    ) async -> HeadUnitPushResult {
+        await headUnitSyncService.pushCourse(
+            trip: trip,
+            to: provider,
+            options: options,
+            riderSpecs: riderSpecs
+        )
     }
 
     public func syncWithCloud(fullSync: Bool = false) async {
@@ -693,9 +735,17 @@ public final class CadenceAppState {
                 self.stravaStatus = strava
                 return
             }
+            if let headUnits = await headUnitSyncService.handleOAuthCallback(url) {
+                self.headUnitStatuses = headUnits
+                if headUnits.lastError == nil {
+                    CadenceHaptics.success()
+                }
+                return
+            }
             if let session = try? await authService.handleOpenURL(url) {
                 self.authState = .signedIn(session)
                 await syncWithCloud(fullSync: false)
+                await refreshHeadUnitStatuses()
             }
         }
     }

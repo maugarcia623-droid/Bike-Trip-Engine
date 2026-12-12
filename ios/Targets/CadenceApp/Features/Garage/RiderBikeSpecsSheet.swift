@@ -1,5 +1,6 @@
 import SwiftUI
 import CadenceCore
+import CadenceServices
 import CadenceDesignSystem
 
 public struct RiderBikeSpecsSheet: View {
@@ -468,7 +469,19 @@ public struct RiderBikeSpecsSheet: View {
                     }
                 }
 
-                MetricPillView(label: "Wahoo / Hammerhead / Garmin", value: ".FIT", subValue: isFr ? "Export prêt · Push API en attente" : "Export ready · Wireless API pending", variant: .amber, systemImage: "antenna.radiowaves.left.and.right")
+                LaneDivider()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "antenna.radiowaves.left.and.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(CadenceColors.inkSecondary)
+                        Text(isFr ? "Compteurs GPS sans fil" : "Wireless bike computers")
+                            .font(CadenceFonts.font(size: 13, weight: .bold, voice: .rounded, relativeTo: .caption))
+                            .foregroundStyle(CadenceColors.ink)
+                    }
+                    HeadUnitConnectionsListView()
+                }
             }
         }
     }

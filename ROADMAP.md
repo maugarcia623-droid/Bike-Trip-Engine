@@ -10,7 +10,6 @@
 ## 1. Right Now (Active Work)
 
 - [ ] **Clear remaining Xcode alerts & warnings (device run)** — Simulator build is verified clean (0 errors, 0 warnings); check for any remaining device-signing or runtime alerts when running on your physical iPhone.
-- [ ] **Verify cross-device sync reliability** — Look deeper into Web ↔ iPhone cloud sync behavior (now that iPhone has the latest checklist/sync updates) to confirm trips never disappear when switching between browser and iPhone.
 - [ ] **Review old ideas in `Cadence Artifacts Project Ideas`** — Pull any still-relevant parked ideas into this tracker, then archive that older brainstorming chat.
 
 ---
@@ -19,7 +18,7 @@
 
 ### Integrations & Connectivity
 - [ ] **Hammerhead wireless route push** — Backend and UI are structured to keep Hammerhead cleanly hidden until official Hammerhead API approval arrives.
-- [ ] **Garmin & Wahoo wireless route push on Native iOS** — Already live on Web (`ridecadence.cc`), and the Supabase server already supports the `.FIT` fallback for iOS. Wire the Connect/Disconnect controls in iOS Settings and the wireless push action in the iOS Export sheet when ready.
+- [ ] **Wahoo Production app promotion** — Once early riders confirm Wahoo Sandbox sync works smoothly, submit a separate Wahoo Production app in Wahoo's developer portal and swap the two Wahoo secrets in Supabase.
 
 ### Product & UI Polish Queue
 - *(Add upcoming feature batches, small UI fixes, or rider-experience ideas here in plain English—any new chat can pick one up cleanly without needing a long "Master chat.")*
@@ -52,7 +51,7 @@
 
 *Full technical and feature details live in [CHANGELOG.md](./CHANGELOG.md)—keep this section to 3–5 one-line highlights.*
 
-- **2026-12-12:** Wireless Garmin & Wahoo route push (live on Web), Route Wind Ribbon (Web + iOS), Personalized Pre-Flight Checklist & Readiness Action Cards (Web + iOS), multi-client Cloud Sync upgrade, Native iOS Live Ride Mode, Dynamic Island, Tactile Ride Passport & "Start from Point A" loop builder (verified 0-warning build & backed up), plus single-source-of-truth workspace docs (`ROADMAP.md`, refreshed `README.md`, `GEMINI.md`, and 3 Cadence checklists).
+- **2026-12-12:** Wireless Garmin & Wahoo route push (live on Web + Native iOS), Route Wind Ribbon (Web + iOS), Personalized Pre-Flight Checklist & Readiness Action Cards (Web + iOS), multi-client Cloud Sync upgrade, Native iOS Live Ride Mode, Dynamic Island, Tactile Ride Passport & "Start from Point A" loop builder (verified 0-warning build & backed up), plus single-source-of-truth workspace docs (`ROADMAP.md`, refreshed `README.md`, `GEMINI.md`, and 3 Cadence checklists).
 - **2026-12-05:** Native iOS Phase 4 parity (4-section Configurator, Multi-Day GPX Slicer, Print/Stem Sticker PDFs, 9:16 Share Studio, 7-tool Multi-Tool, 1-tap Resupply Splicing, App Icon, foreground Cloud Sync) + self-hosted Allo Variable font on Web + public Privacy Policy.
 - **2026-12-02:** Native iOS foundation (Phases 0–4B: frozen math fixtures, Swift core engines, offline persistence, MapLibre cycling maps, Design System, initial app screens).
 - **2026-11-25:** Ride Plan information diet, Understated Cadence Intelligence, Guided View "How this ride will feel" story cards, and real-world climbing scale.
