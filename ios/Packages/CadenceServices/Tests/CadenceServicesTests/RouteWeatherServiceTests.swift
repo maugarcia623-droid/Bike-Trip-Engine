@@ -278,4 +278,79 @@ struct RouteWeatherServiceTests {
         ))
         #expect(offlineHit.source == .live)
     }
+
+    @Test("Effort mode respects explicit targetEffortWatts instead of stale targetSpeedKmH")
+    func effortModeRespectsTargetEffortWatts() async throws {
+        // Reproduces 73.4 km headwind commute with pacingMode="effort", targetEffortWatts=160, stale targetSpeedKmH=20
+        let coords = [
+            LatLon(47.2186, -1.5541),
+            LatLon(47.2600, -1.8500),
+            LatLon(47.2950, -2.1800),
+        ]
+        let trip = TripProfile(
+            departureDate: "2026-12-11",
+            departureTime: "07:38",
+            id: "effort-watts-regression",
+            name: "Effort Commute",
+            tag: "COMMUTE",
+            physics: PhysicsParams(
+                riderWeightKg: 68,
+                bikeWeightKg: 12.5,
+                gearWeightKg: 4.7,
+                cda: 0.38,
+                crr: 0.006,
+                rho: 1.257,
+                drivetrainEfficiency: 0.95,
+                grossMechanicalEfficiency: 0.21,
+                gradientPercent: 0.5
+            ),
+            route: RouteParams(
+                elevationGainM: 187,
+                distanceKm: 73.4,
+                targetSpeedKmH: 20.0,
+                pacingMode: "effort",
+                targetEffortWatts: 160.0,
+                coordinates: coords
+            ),
+            weather: WeatherCondition(
+                source: "planned",
+                airDensityRho: 1.257,
+                effectiveHeadwindKmH: 18.7,
+                isHeadwindActive: true,
+                baseWindSpeedKmH: 19.0,
+                windDirection: "headwind",
+                windDirectionDegrees: 291,
+                temperatureC: 9,
+                relativeHumidity: 94,
+                precipitationRiskPercent: 15,
+                estuaryGustKmH: 30,
+                visibilityKm: 27
+            ),
+            arriveAtMode: true
+        )
+
+        let cacheKey = try #require(RouteWeatherService.buildSectorCacheKey(
+            trip: trip,
+            targetDate: "2026-12-11",
+            departureTime: "05:00",
+            lang: .en
+        ))
+        #expect(cacheKey.hasSuffix(":160w"))
+
+        // Use a date beyond forecast horizon so simulated sector weather uses trip.weather (19 km/h headwind from 291°)
+        let service = RouteWeatherService(
+            nowProvider: { Self.makeUTCDate(2026, 1, 1) },
+            timeZone: Self.fixedTimeZone
+        )
+        let analysis = try #require(await service.fetchRouteSectorForecast(
+            trip: trip,
+            targetDate: "2026-12-11",
+            departureTime: "05:00",
+            lang: .en
+        ))
+        let summary = try #require(analysis.conditionsSummary)
+        // At 160 W into a 19 km/h headwind, average speed should stay realistic (~17-22 km/h), not ~11 km/h from 73 W
+        #expect(summary.estimatedAvgSpeedKmH >= 16.5)
+        #expect(summary.estimatedTotalMovingMin <= 270)
+    }
 }

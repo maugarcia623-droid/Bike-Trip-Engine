@@ -4,7 +4,6 @@ import CadenceMap
 import CadenceDesignSystem
 
 public struct HeroMapCardView: View {
-    @Environment(CadenceAppState.self) private var appState
     @Bindable var viewModel: RidePlanViewModel
     @Environment(\.colorScheme) private var colorScheme
 
@@ -39,6 +38,7 @@ public struct HeroMapCardView: View {
                     state: viewModel.mapRenderState(for: mapTheme),
                     edgePadding: UIEdgeInsets(top: 66, left: 28, bottom: 185, right: 28),
                     showsMapChrome: false,
+                    isInteractive: false,
                     onSelectAmenity: { amenityId in
                         viewModel.selectedAmenityId = amenityId
                         if amenityId != nil {
@@ -63,10 +63,13 @@ public struct HeroMapCardView: View {
             .frame(height: 440)
 
             VStack(alignment: .leading, spacing: 0) {
-                // Single Sleek Floating Pill Toolbar centered at top of map
-                floatingHeroToolbar
-                    .padding(.top, 12)
-                    .padding(.horizontal, 14)
+                // Compact 3-icon Standard Liquid Glass Map Ribbon tucked in top-right
+                HStack {
+                    Spacer(minLength: 0)
+                    floatingHeroToolbar(isFullscreen: false)
+                }
+                .padding(.top, 12)
+                .padding(.horizontal, 14)
 
                 Spacer().frame(height: 175)
 
@@ -184,7 +187,11 @@ public struct HeroMapCardView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 6) {
                             BeaconDot(tone: .green, size: 6)
-                            Text(isFr ? "Départ" : "Leave by")
+                            Text(
+                                viewModel.isArriveAtMode
+                                    ? (isFr ? "Départ au plus tard" : "Leave by")
+                                    : (isFr ? "Départ prévu" : "Depart at")
+                            )
                                 .font(CadenceFonts.font(size: 12.5, weight: .medium, voice: .rounded, relativeTo: .caption))
                                 .foregroundStyle(yellowVest.primary)
                             Spacer()
@@ -202,7 +209,11 @@ public struct HeroMapCardView: View {
                                 .monospacedDigit()
                                 .tracking(-0.4)
                                 .foregroundStyle(CadenceColors.ink)
-                            Text("\(timeline.gateArrivalTime) \(isFr ? "arrivée" : "finish")")
+                            Text(
+                                viewModel.sectorForecast?.conditionsSummary != nil
+                                    ? (isFr ? "Fin est. \(timeline.gateArrivalTime)" : "Est. \(timeline.gateArrivalTime) finish")
+                                    : "\(timeline.gateArrivalTime) \(isFr ? "arrivée" : "finish")"
+                            )
                                 .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
                                 .monospacedDigit()
                                 .foregroundStyle(yellowVest.primary)
@@ -240,18 +251,37 @@ public struct HeroMapCardView: View {
                         Button {
                             showPacePopover = true
                         } label: {
+                            let condSummary = viewModel.hasFreshSectorConditions ? viewModel.sectorForecast?.conditionsSummary : nil
                             let totalWithStops = formatHoursMinutes(physics.movingTimeSeconds + Double(totalStopsMin * 60))
-                            let stopLine = totalStopsMin > 0
-                                ? "+\(totalStopsMin) min → \(totalWithStops)"
-                                : String(format: "%.1f km/h · %@", physics.effectiveSpeedKmH, isFr ? "Allure" : "Pace")
+                            let hasWindDelta = condSummary.map { abs($0.netTimeDeltaMin) >= 4 } ?? false
+                            let stopLine: String = {
+                                if let s = condSummary, hasWindDelta {
+                                    let sign = s.netTimeDeltaMin > 0 ? "+" : ""
+                                    return isFr
+                                        ? "\(sign)\(s.netTimeDeltaMin) min vent & relief · est."
+                                        : "\(sign)\(s.netTimeDeltaMin) min wind & hills · est."
+                                }
+                                if totalStopsMin > 0 {
+                                    return "+\(totalStopsMin) min → \(totalWithStops)"
+                                }
+                                return String(
+                                    format: "~%.1f km/h · %@",
+                                    physics.effectiveSpeedKmH,
+                                    condSummary != nil ? (isFr ? "Est." : "Est.") : (isFr ? "Allure" : "Pace")
+                                )
+                            }()
                             bentoKpiPod(
-                                label: isFr ? "En selle" : "Saddle time",
+                                label: condSummary != nil
+                                    ? (isFr ? "En selle (est.)" : "Saddle time (est.)")
+                                    : (isFr ? "En selle" : "Saddle time"),
                                 icon: .timer,
                                 iconColor: CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).primary,
-                                value: formatHoursMinutes(physics.movingTimeSeconds),
+                                value: (condSummary != nil ? "~" : "") + formatHoursMinutes(physics.movingTimeSeconds),
                                 unit: nil,
                                 subtitle: stopLine,
-                                subtitleColor: totalStopsMin > 0 ? CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).primary : CadenceColors.inkSecondary
+                                subtitleColor: (condSummary?.netTimeDeltaMin ?? 0) >= 6
+                                    ? CadenceChipTokens.tokens(for: LayeredTokenTheme.amber).primary
+                                    : (totalStopsMin > 0 ? CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).primary : CadenceColors.inkSecondary)
                             )
                         }
                         .buttonStyle(CadencePressScaleButtonStyle())
@@ -293,7 +323,7 @@ public struct HeroMapCardView: View {
                                             .foregroundStyle(CadenceChipTokens.tokens(for: LayeredTokenTheme.amber).primary)
                                     }
 
-                                    Spacer(minLength: 6)
+                                    Spacer(minLength: 4)
 
                                     VStack(alignment: .leading, spacing: 5) {
                                         HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -340,7 +370,7 @@ public struct HeroMapCardView: View {
                                             .minimumScaleFactor(0.75)
                                     }
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 94, maxHeight: 94, alignment: .topLeading)
+                                .frame(maxWidth: .infinity, minHeight: 76, maxHeight: 76, alignment: .topLeading)
                             }
                         }
                         .buttonStyle(CadencePressScaleButtonStyle())
@@ -349,7 +379,8 @@ public struct HeroMapCardView: View {
                 }
 
                 // Expandable Interactive Elevation Profile Scrub Strip
-                CadenceCollapsible(isOpen: viewModel.showElevationStrip) {
+                if viewModel.showElevationStrip {
+                    CadenceCollapsible(isOpen: true) {
                     if let profile = viewModel.trip.route.elevationProfile, !profile.isEmpty {
                         let minEle = Int((profile.map(\.eleM).min() ?? 0).rounded())
                         let maxEle = Int((profile.map(\.eleM).max() ?? 0).rounded())
@@ -357,7 +388,11 @@ public struct HeroMapCardView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text(isFr ? "PROFIL D'ALTITUDE" : "ELEVATION PROFILE")
+                                Text(
+                                    (viewModel.sectorForecast?.sectors.isEmpty == false)
+                                        ? (isFr ? "EFFORT & VENT SUR LE PARCOURS" : "EFFORT & WIND ALONG ROUTE")
+                                        : (isFr ? "PROFIL D'ALTITUDE" : "ELEVATION PROFILE")
+                                )
                                     .cadenceFont(.eyebrow)
                                     .foregroundStyle(CadenceColors.inkMuted)
                                 Spacer()
@@ -374,7 +409,9 @@ public struct HeroMapCardView: View {
                                 scrubDistanceKm: viewModel.scrubDistanceKm,
                                 onScrubDistanceKm: { km in
                                     viewModel.scrubDistanceKm = km
-                                }
+                                },
+                                windSectors: viewModel.sectorForecast?.sectors ?? [],
+                                lang: viewModel.lang
                             )
 
                             HStack {
@@ -391,113 +428,173 @@ public struct HeroMapCardView: View {
                         }
                         .padding(.top, 4)
                     }
+                    }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 16)
+            .padding(.horizontal, CadenceGeometry.cardPadding)
+            .padding(.bottom, CadenceGeometry.cardPadding)
             }
         }
         .background(CadenceColors.card)
         .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius, style: .continuous))
         .fullScreenCover(isPresented: $showFullscreenMap) {
-            ZStack(alignment: .topTrailing) {
+            ZStack {
                 CadenceMapView(
                     state: viewModel.mapRenderState(for: mapTheme),
-                    onSelectAmenity: { viewModel.selectedAmenityId = $0 }
+                    onSelectAmenity: { amenityId in
+                        viewModel.selectedAmenityId = amenityId
+                        if amenityId != nil {
+                            showFullscreenMap = false
+                            viewModel.selectedTab = .fuel
+                        }
+                    }
                 )
                 .ignoresSafeArea()
 
-                Button {
-                    showFullscreenMap = false
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(CadenceColors.ink)
-                        .frame(width: 44, height: 44)
-                        .background(CadenceColors.card.opacity(0.92))
-                        .clipShape(Circle())
-                }
-                .padding(16)
+                fullscreenMapOverlayControls
             }
         }
     }
 
-    // MARK: - Unified 6-Icon Floating Pill Toolbar (Matches Web Mobile Image 3!)
+    // MARK: - Compact 3-Icon Liquid Glass Map Ribbon (Show Stops · Offline Map · Fullscreen)
 
-    private var floatingHeroToolbar: some View {
-        HStack(spacing: 4) {
-            toolbarIconButton(icon: .arrowRightLeft, label: isFr ? "Inverser la boucle" : "Flip loop") {
-                viewModel.flipLoopDirection()
-            }
+    private func floatingHeroToolbar(isFullscreen: Bool) -> some View {
+        let stopsActive = viewModel.showAllMapPOIs
+        let isOfflineSaved = viewModel.offlineResult != nil
+        let isDownloading = viewModel.isDownloadingOffline
 
-            toolbarIconButton(icon: .bike, label: isFr ? "Mon vélo" : "Your bike") {
-                appState.activeSheet = .garage
-            }
-
+        return HStack(spacing: 2) {
+            // 1. Show / Hide Stops on Map
             toolbarIconButton(
                 icon: .mapPin,
-                label: isFr ? "Afficher les arrêts" : "Toggle stops",
-                isHighlighted: viewModel.showAllMapPOIs
+                label: stopsActive
+                    ? (isFr ? "Masquer tous les arrêts" : "Hide all stops")
+                    : (isFr ? "Afficher tous les arrêts" : "Show all stops"),
+                isActive: stopsActive
             ) {
                 viewModel.showAllMapPOIs.toggle()
             }
 
-            toolbarIconButton(
-                icon: .play,
-                label: isFr ? "Profil d'altitude" : "Elevation profile",
-                isHighlighted: viewModel.showElevationStrip
-            ) {
-                withAnimation(CadenceMotion.snappySpring) {
-                    viewModel.showElevationStrip.toggle()
-                }
-            }
-
-            toolbarIconButton(
-                icon: viewModel.offlineResult != nil ? .cloudCheck : .cloudDownload,
-                label: isFr ? "Pack hors ligne" : "Offline map",
-                tint: viewModel.offlineResult != nil ? CadenceColors.beaconGreen : nil
+            // 2. Save Offline Map Pack
+            toolbarOfflineButton(
+                isDownloading: isDownloading,
+                isSaved: isOfflineSaved
             ) {
                 Task { await viewModel.downloadOfflinePack(theme: mapTheme) }
             }
 
-            toolbarIconButton(icon: .shareNetwork, label: isFr ? "Exporter" : "Export & Print") {
-                appState.activeTripId = viewModel.trip.id
-                appState.activeTripAmenities = viewModel.combinedAmenities
-                appState.activeSheet = .exportSheet
-            }
-
-            toolbarIconButton(icon: .maximize2, label: isFr ? "Plein écran" : "Fullscreen") {
-                showFullscreenMap = true
+            // 3. Fullscreen Map / Close Fullscreen
+            toolbarIconButton(
+                icon: isFullscreen ? .x : .maximize2,
+                label: isFullscreen
+                    ? (isFr ? "Quitter le plein écran" : "Exit fullscreen")
+                    : (isFr ? "Carte en plein écran" : "Fullscreen map")
+            ) {
+                showFullscreenMap = !isFullscreen
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .padding(.vertical, 5)
-        .background(.ultraThinMaterial)
-        .background(CadenceColors.card.opacity(0.86))
-        .clipShape(Capsule())
-        .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
+        .cadenceLiquidGlass(in: Capsule())
+    }
+
+    private var fullscreenMapOverlayControls: some View {
+        CadenceGlassContainer {
+            VStack {
+                HStack {
+                    Spacer(minLength: 0)
+                    floatingHeroToolbar(isFullscreen: true)
+                }
+                Spacer()
+                HStack {
+                    Spacer(minLength: 0)
+                    fullscreenRecenterButton
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+    }
+
+    private var fullscreenRecenterButton: some View {
+        Button {
+            Task { @MainActor in CadenceHaptics.selection() }
+            viewModel.cameraFitToken += 1
+        } label: {
+            CadenceKeylineIcon(.compass, size: 17)
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(CadencePressScaleButtonStyle())
+        .cadenceLiquidGlass(in: Circle())
+        .accessibilityLabel(isFr ? "Recentrer sur l'itinéraire" : "Recenter on route")
     }
 
     private func toolbarIconButton(
         icon: CadenceIconName,
         label: String,
-        isHighlighted: Bool = false,
-        tint: Color? = nil,
+        isActive: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
-        return Button {
+        Button {
             Task { @MainActor in CadenceHaptics.selection() }
             action()
         } label: {
             CadenceKeylineIcon(icon, size: 15)
-                .foregroundStyle(tint ?? (isHighlighted ? yellowVest.primary : CadenceColors.ink))
+                .foregroundStyle(isActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.78)))
                 .frame(width: 36, height: 36)
-                .background(isHighlighted ? yellowVest.surface : .clear)
-                .clipShape(Circle())
+                .background(
+                    Circle()
+                        .fill(isActive ? Color.primary.opacity(0.14) : Color.clear)
+                )
+                .contentShape(Circle())
         }
         .buttonStyle(CadencePressScaleButtonStyle())
         .accessibilityLabel(label)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
+    private func toolbarOfflineButton(
+        isDownloading: Bool,
+        isSaved: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let label: String = {
+            if isDownloading {
+                return isFr ? "Téléchargement hors ligne..." : "Saving offline map..."
+            }
+            if isSaved {
+                return isFr ? "Carte hors ligne prête" : "Offline map saved"
+            }
+            return isFr ? "Télécharger la carte hors ligne" : "Save map offline"
+        }()
+
+        return Button {
+            Task { @MainActor in CadenceHaptics.selection() }
+            action()
+        } label: {
+            Group {
+                if isDownloading {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(.primary)
+                } else {
+                    CadenceKeylineIcon(isSaved ? .cloudCheck : .cloudDownload, size: 15)
+                        .foregroundStyle(isSaved ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.78)))
+                }
+            }
+            .frame(width: 36, height: 36)
+            .background(
+                Circle()
+                    .fill(isSaved && !isDownloading ? Color.primary.opacity(0.14) : Color.clear)
+            )
+            .contentShape(Circle())
+        }
+        .buttonStyle(CadencePressScaleButtonStyle())
+        .disabled(isDownloading)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSaved ? .isSelected : [])
     }
 
     // MARK: - Bento Pod & Helpers
@@ -524,7 +621,7 @@ public struct HeroMapCardView: View {
                         .foregroundStyle(iconColor)
                 }
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -550,7 +647,7 @@ public struct HeroMapCardView: View {
                         .minimumScaleFactor(0.78)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 94, maxHeight: 94, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: 76, alignment: .topLeading)
         }
     }
 
@@ -587,41 +684,303 @@ public struct HeroMapCardView: View {
     // MARK: - Inline Popovers
 
     private var paceEditorPopover: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(isFr ? "Allure cible" : "Target speed")
-                .cadenceFont(.sectionHeading)
-            Text(String(format: "%.1f km/h · %d W (%@)", viewModel.trip.route.targetSpeedKmH, Int(viewModel.physics.legWatts.rounded()), viewModel.physics.powerZone))
-                .cadenceFont(.caption, voice: .rounded)
-                .foregroundStyle(CadenceColors.inkSecondary)
-            PelotonSlider(
-                value: Binding(
-                    get: { viewModel.trip.route.targetSpeedKmH },
-                    set: { viewModel.updateTargetSpeed($0) }
-                ),
-                in: 14...42,
-                step: 0.5,
-                label: "Target speed"
-            )
-            .frame(width: 240)
+        let isEffort = viewModel.trip.route.pacingMode == "effort"
+        let ftpWatts = max(80.0, viewModel.physics.ftpWatts)
+        let currentWatts = max(60.0, viewModel.trip.route.targetEffortWatts ?? viewModel.basePhysics.baselineLegWatts.rounded())
+        let currentFtpPct = Int(((currentWatts / ftpWatts) * 100.0).rounded())
+        let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
+        let emerald = CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            // Mode Switcher: Target Speed vs. Steady Effort (1:1 with web HeroRouteCard.tsx)
+            HStack(spacing: 4) {
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    viewModel.setPacingMode("speed")
+                } label: {
+                    Text(isFr ? "Allure fixe" : "Hold speed")
+                        .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(!isEffort ? emerald.primary : CadenceColors.inkSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(!isEffort ? emerald.surface : .clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    viewModel.setPacingMode("effort")
+                } label: {
+                    Text(isFr ? "Effort constant" : "Steady effort")
+                        .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(isEffort ? yellowVest.primary : CadenceColors.inkSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(isEffort ? yellowVest.surface : .clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(3)
+            .background(CadenceColors.pod)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            if isEffort {
+                // Effort Mode: Watts + % FTP slider & nudges
+                HStack(alignment: .firstTextBaseline) {
+                    Text("\(Int(currentWatts.rounded())) W")
+                        .font(CadenceFonts.font(size: 18, weight: .bold, voice: .rounded, relativeTo: .headline))
+                        .monospacedDigit()
+                        .foregroundStyle(CadenceColors.ink)
+                    Text("(\(currentFtpPct)% FTP)")
+                        .cadenceFont(.caption, voice: .rounded)
+                        .foregroundStyle(CadenceColors.inkSecondary)
+                    Spacer()
+                    Text(String(format: "→ %.1f km/h · %@", viewModel.physics.effectiveSpeedKmH, viewModel.physics.powerZone))
+                        .cadenceFont(.caption, voice: .rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(CadenceColors.inkSecondary)
+                }
+
+                PelotonSlider(
+                    value: Binding(
+                        get: { min(450, max(80, currentWatts)) },
+                        set: { viewModel.updateTargetEffortWatts($0) }
+                    ),
+                    in: 80...450,
+                    step: 5,
+                    label: "Target effort watts"
+                )
+
+                // Quick % FTP Presets
+                HStack(spacing: 6) {
+                    ForEach([65, 75, 85, 95], id: \.self) { pct in
+                        let isSelected = abs(currentFtpPct - pct) <= 1
+                        Button {
+                            Task { @MainActor in CadenceHaptics.selection() }
+                            let targetW = max(80.0, min(450.0, ((Double(pct) / 100.0) * ftpWatts).rounded()))
+                            viewModel.updateTargetEffortWatts(targetW)
+                        } label: {
+                            Text("\(pct)%")
+                                .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption2))
+                                .monospacedDigit()
+                                .foregroundStyle(isSelected ? yellowVest.primary : CadenceColors.inkSecondary)
+                                .frame(maxWidth: .infinity, minHeight: 30)
+                                .background(isSelected ? yellowVest.surface : CadenceColors.pod)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+                    }
+                }
+
+                // Watt Nudges
+                HStack(spacing: 6) {
+                    ForEach([-15, -5, 5, 15], id: \.self) { dw in
+                        Button {
+                            Task { @MainActor in CadenceHaptics.selection() }
+                            viewModel.updateTargetEffortWatts(max(80.0, min(450.0, currentWatts + Double(dw))))
+                        } label: {
+                            Text(dw > 0 ? "+\(dw) W" : "\(dw) W")
+                                .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption2))
+                                .monospacedDigit()
+                                .foregroundStyle(CadenceColors.ink)
+                                .frame(maxWidth: .infinity, minHeight: 30)
+                                .background(CadenceColors.pod)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+                    }
+                }
+            } else {
+                // Speed Mode: km/h slider & nudges
+                HStack(alignment: .firstTextBaseline) {
+                    Text(String(format: "%.1f km/h", viewModel.trip.route.targetSpeedKmH))
+                        .font(CadenceFonts.font(size: 18, weight: .bold, voice: .rounded, relativeTo: .headline))
+                        .monospacedDigit()
+                        .foregroundStyle(CadenceColors.ink)
+                    Spacer()
+                    Text("→ \(Int(viewModel.physics.legWatts.rounded())) W · \(viewModel.physics.powerZone)")
+                        .cadenceFont(.caption, voice: .rounded)
+                        .monospacedDigit()
+                        .foregroundStyle(CadenceColors.inkSecondary)
+                }
+
+                PelotonSlider(
+                    value: Binding(
+                        get: { min(42, max(14, viewModel.trip.route.targetSpeedKmH)) },
+                        set: { viewModel.updateTargetSpeed($0) }
+                    ),
+                    in: 14...42,
+                    step: 0.5,
+                    label: "Target speed"
+                )
+
+                // Speed Nudges
+                HStack(spacing: 6) {
+                    ForEach([-2, -1, 1, 2], id: \.self) { dv in
+                        Button {
+                            Task { @MainActor in CadenceHaptics.selection() }
+                            let next = max(14.0, min(42.0, viewModel.trip.route.targetSpeedKmH + Double(dv)))
+                            viewModel.updateTargetSpeed(next)
+                        } label: {
+                            Text(dv > 0 ? "+\(dv)" : "\(dv)")
+                                .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption2))
+                                .monospacedDigit()
+                                .foregroundStyle(CadenceColors.ink)
+                                .frame(maxWidth: .infinity, minHeight: 30)
+                                .background(CadenceColors.pod)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+                    }
+                }
+            }
+
+            // Live Saddle Time & Timeline Preview
+            HStack {
+                Text(isFr ? "En selle · Départ" : "Saddle time · Rollout")
+                    .cadenceFont(.caption, voice: .sharp)
+                    .foregroundStyle(CadenceColors.inkMuted)
+                Spacer()
+                Text("\(formatHoursMinutes(viewModel.physics.movingTimeSeconds)) · \(viewModel.timeline.hardDepartureTime)")
+                    .font(CadenceFonts.font(size: 12.5, weight: .bold, voice: .rounded, relativeTo: .caption))
+                    .monospacedDigit()
+                    .foregroundStyle(CadenceColors.ink)
+            }
+            .padding(.top, 2)
         }
+        .frame(width: 272)
         .padding(16)
     }
 
     private var timeEditorPopover: some View {
-        let presets = ["06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "10:00", "17:30", "19:30"]
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(isFr ? "Heure de départ" : "Departure time")
-                .cadenceFont(.sectionHeading)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), spacing: 8)], spacing: 8) {
+        let isArrive = viewModel.isArriveAtMode
+        let presets = isArrive
+            ? ["08:00", "08:30", "09:00", "11:00", "12:00", "15:00", "17:30", "18:00", "19:30"]
+            : ["06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "10:00", "14:00", "17:30"]
+        let currentAnchor: String = isArrive
+            ? (!viewModel.trip.office.targetGateArrivalTime.isEmpty
+                ? viewModel.trip.office.targetGateArrivalTime
+                : viewModel.timeline.gateArrivalTime)
+            : (viewModel.trip.departureTime ?? viewModel.timeline.hardDepartureTime)
+
+        let anchorDateBinding = Binding<Date>(
+            get: {
+                let parts = currentAnchor.split(separator: ":").compactMap { Int($0) }
+                var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+                comps.hour = parts.count >= 1 ? parts[0] : 8
+                comps.minute = parts.count >= 2 ? parts[1] : 0
+                return Calendar.current.date(from: comps) ?? Date()
+            },
+            set: { newDate in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
+                let formatted = String(format: "%02d:%02d", comps.hour ?? 8, comps.minute ?? 0)
+                viewModel.updateAnchorTime(formatted)
+            }
+        )
+
+        return VStack(alignment: .leading, spacing: 12) {
+            // Mode Switcher: Arrive by (reverse) vs Depart at (forward)
+            HStack(spacing: 4) {
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    viewModel.setChronometryMode(arriveAt: true)
+                } label: {
+                    Text(isFr ? "Arrivée à" : "Arrive by")
+                        .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(isArrive ? CadenceColors.ink : CadenceColors.inkSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(isArrive ? CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest).surface : .clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    viewModel.setChronometryMode(arriveAt: false)
+                } label: {
+                    Text(isFr ? "Départ à" : "Depart at")
+                        .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(!isArrive ? CadenceColors.ink : CadenceColors.inkSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(!isArrive ? CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest).surface : .clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(3)
+            .background(CadenceColors.pod)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            // Fine-tune +/- 15m + Exact Time Picker
+            HStack(spacing: 8) {
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    viewModel.nudgeAnchorTime(byMinutes: -15)
+                } label: {
+                    Text("-15m")
+                        .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(CadenceColors.ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(CadenceColors.pod)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
+
+                Spacer()
+
+                DatePicker(
+                    "",
+                    selection: anchorDateBinding,
+                    displayedComponents: .hourAndMinute
+                )
+                .labelsHidden()
+
+                Spacer()
+
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    viewModel.nudgeAnchorTime(byMinutes: 15)
+                } label: {
+                    Text("+15m")
+                        .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(CadenceColors.ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(CadenceColors.pod)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
+            }
+
+            // Quick Presets
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 8)], spacing: 8) {
                 ForEach(presets, id: \.self) { hhmm in
-                    CadenceChip(hhmm, theme: .yellowVest, isSelected: viewModel.trip.departureTime == hhmm) {
-                        viewModel.updateDepartureTime(hhmm)
+                    CadenceChip(hhmm, theme: .yellowVest, isSelected: currentAnchor == hhmm) {
+                        viewModel.updateAnchorTime(hhmm)
                         showTimePopover = false
                     }
                 }
             }
-            .frame(width: 240)
+
+            // Live Result Preview
+            HStack {
+                Text(
+                    isArrive
+                        ? (isFr ? "Départ calculé" : "Calculated rollout")
+                        : (isFr ? "Arrivée estimée" : "Estimated finish")
+                )
+                    .cadenceFont(.caption, voice: .sharp)
+                    .foregroundStyle(CadenceColors.inkMuted)
+                Spacer()
+                Text("\(viewModel.timeline.hardDepartureTime) → \(viewModel.timeline.gateArrivalTime)")
+                    .font(CadenceFonts.font(size: 12.5, weight: .bold, voice: .rounded, relativeTo: .caption))
+                    .monospacedDigit()
+                    .foregroundStyle(CadenceColors.ink)
+            }
+            .padding(.top, 2)
         }
+        .frame(width: 264)
         .padding(16)
     }
 

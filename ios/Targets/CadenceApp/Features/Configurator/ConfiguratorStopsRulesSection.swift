@@ -142,7 +142,13 @@ public struct ConfiguratorStopsRulesSection: View {
                 Spacer()
                 Stepper(
                     "\(Int(vm.draft.office.lockerRefuelMinutes.rounded())) min",
-                    value: $vm.draft.office.lockerRefuelMinutes,
+                    value: Binding(
+                        get: { vm.draft.office.lockerRefuelMinutes },
+                        set: { newVal in
+                            vm.draft.office.lockerRefuelMinutes = newVal
+                            vm.syncCommuteGateFromShiftIfNeeded()
+                        }
+                    ),
                     in: 0...60,
                     step: 5
                 )

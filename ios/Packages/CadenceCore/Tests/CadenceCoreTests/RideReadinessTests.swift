@@ -89,4 +89,49 @@ struct RideReadinessTests {
             }
         }
     }
+
+    @Test("Effective checklist never misclassifies built-in/legacy items as custom and avoids false lights alert")
+    func personalizedChecklistClassificationAndSafetyNotes() {
+        var trip = TripProfile(
+            id: "commute-test",
+            name: "Winter Commute",
+            tag: "COMMUTE",
+            route: RouteParams(distanceKm: 70),
+            weather: WeatherCondition(temperatureC: 5, precipitationRiskPercent: 10, visibilityKm: 12, isDay: false),
+            checklist: [
+                // Legacy / web-synced built-in items that must NOT become isCustom = true
+                ChecklistItem(id: "tire-setup-tubeless", label: "Tubeless kit", category: "gear", checked: true, critical: true),
+                ChecklistItem(id: "chk-lights", label: "Legacy lights", category: "gear", checked: false, critical: true),
+                ChecklistItem(id: "chip-night-beam", label: "Front headlight & rear light charged", category: "mechanics", checked: true, critical: true),
+                // Genuine user-added custom item
+                ChecklistItem(id: "custom-123", label: "Sunglasses", category: "gear", checked: false, critical: false, isCustom: true),
+            ],
+            customChips: ["night-ride"]
+        )
+
+        // Marking reflective vest (chip-night-hivis) unowned while front light (chip-night-beam) is checked
+        // must NOT trigger the "lights marked as not owned" alert.
+        var specs = RiderBikeSpecs.defaultSpecs
+        specs.unownedChecklistIds = ["chip-night-hivis"]
+
+        let state1 = RideReadinessEngine.buildEffectiveChecklistState(trip, riderSpecs: specs, lang: .en)
+        #expect(state1.items.contains(where: { $0.id == "tire-setup-tubeless" && ($0.isCustom ?? false) == false }))
+        #expect(!state1.items.contains(where: { $0.id == "chk-lights" }))
+        #expect(state1.items.contains(where: { $0.id == "custom-123" && $0.isCustom == true }))
+        #expect(state1.hiddenUnowned.contains(where: { $0.id == "chip-night-hivis" }))
+        #expect(state1.safetyNotes.isEmpty)
+
+        // Marking the actual headlight (chip-night-beam) unowned SHOULD emit the quiet lights safety note
+        specs.unownedChecklistIds = ["chip-night-beam"]
+        let state2 = RideReadinessEngine.buildEffectiveChecklistState(trip, riderSpecs: specs, lang: .en)
+        #expect(state2.safetyNotes.contains(where: { $0.id == "note-lights" }))
+
+        // Even if another legacy light ID were in unownedChecklistIds, having chip-night-beam active suppresses the lights alert
+        specs.unownedChecklistIds = ["vis-lowlight-beam", "chk-lights"]
+        trip.checklist = [
+            ChecklistItem(id: "chip-night-beam", label: "Front headlight & rear light charged", category: "mechanics", checked: true, critical: true),
+        ]
+        let state3 = RideReadinessEngine.buildEffectiveChecklistState(trip, riderSpecs: specs, lang: .en)
+        #expect(!state3.safetyNotes.contains(where: { $0.id == "note-lights" }))
+    }
 }

@@ -853,8 +853,9 @@ public struct CyclingMultiToolView: View {
         let office = OfficeConstraints(
             shiftStartTime: leaveArrivalTime,
             targetGateArrivalTime: leaveArrivalTime,
-            lockerRefuelMinutes: 5,
-            showerChangeMinutes: leaveShowerMin
+            lockerRefuelMinutes: 0,
+            showerChangeMinutes: leaveShowerMin,
+            breakRoomBreakfastMinutes: 0
         )
         let tl = TimelineEngine.calculateReverseTimeline(
             route: route,
@@ -863,7 +864,26 @@ public struct CyclingMultiToolView: View {
             tripTag: "COMMUTE",
             destinationName: isFr ? "Arrivée" : "Destination",
             lang: appState.lang,
+            physicsSpeedOverride: ReverseTimelinePhysicsOverride(
+                effectiveSpeedKmH: leaveSpeedKmH,
+                calmSpeedKmH: leaveSpeedKmH,
+                arriveAtMode: true
+            ),
             riderSpecs: appState.riderSpecs
+        )
+
+        let arrivalDateBinding = Binding<Date>(
+            get: {
+                let parts = leaveArrivalTime.split(separator: ":").compactMap { Int($0) }
+                var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+                comps.hour = parts.count >= 1 ? parts[0] : 9
+                comps.minute = parts.count >= 2 ? parts[1] : 0
+                return Calendar.current.date(from: comps) ?? Date()
+            },
+            set: { newDate in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
+                leaveArrivalTime = String(format: "%02d:%02d", comps.hour ?? 9, comps.minute ?? 0)
+            }
         )
 
         return CadenceCard(
@@ -875,7 +895,7 @@ public struct CyclingMultiToolView: View {
                     MetricPillView(
                         label: isFr ? "Départ porte" : "Leave by",
                         value: tl.hardDepartureTime,
-                        subValue: "\(isFr ? "Arrivée" : "Arrive") \(tl.gateArrivalTime)",
+                        subValue: "\(isFr ? "Arrivée" : "Arrive") \(tl.shiftStartTime)",
                         variant: .volt
                     )
                     MetricPillView(
@@ -886,6 +906,23 @@ public struct CyclingMultiToolView: View {
                         variant: .zinc
                     )
                 }
+
+                HStack {
+                    Text(isFr ? "Arrivée souhaitée" : "Target arrival time")
+                        .cadenceFont(.caption, voice: .rounded)
+                        .foregroundStyle(CadenceColors.inkSecondary)
+                    Spacer()
+                    DatePicker(
+                        "",
+                        selection: arrivalDateBinding,
+                        displayedComponents: .hourAndMinute
+                    )
+                    .labelsHidden()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(CadenceColors.pod)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 toolSlider(title: isFr ? "Distance" : "Distance", valueText: "\(Int(leaveDistanceKm)) km", value: $leaveDistanceKm, range: 5...120, step: 1)
                 toolSlider(title: isFr ? "Allure" : "Speed", valueText: "\(Int(leaveSpeedKmH)) km/h", value: $leaveSpeedKmH, range: 14...36, step: 1)

@@ -5,6 +5,22 @@ import CadenceCore
 import CadenceServices
 import CadenceMap
 
+public enum ConfiguratorRouteMode: String, CaseIterable, Identifiable, Sendable {
+    case corridor = "corridor"
+    case startFromPointA = "loop"
+    case gpxImport = "gpx"
+
+    public var id: String { rawValue }
+
+    public func label(isFr: Bool) -> String {
+        switch self {
+        case .corridor: return isFr ? "Point A → B" : "Point A → B"
+        case .startFromPointA: return isFr ? "Départ A (Boucle)" : "Start from A"
+        case .gpxImport: return isFr ? "Fichier GPX" : "Import GPX"
+        }
+    }
+}
+
 @Observable
 @MainActor
 public final class ConfiguratorViewModel {
@@ -12,6 +28,14 @@ public final class ConfiguratorViewModel {
     public var riderSpecs: RiderBikeSpecs
     public let lang: CadenceLang
     private let appState: CadenceAppState
+
+    // Route Mode & Loop Builder
+    public var routeMode: ConfiguratorRouteMode
+    public var loopShape: LoopShape = .loop
+    public var loopBearingDeg: Double = 45.0
+    public var targetLoopDistanceKm: Double
+    public var passThroughSpinVariant: Int = 0
+    public var loopStatusNote: String?
 
     // Collapsible Sections
     public var isRouteOpen: Bool = true
@@ -24,8 +48,10 @@ public final class ConfiguratorViewModel {
     // Routing & Autocomplete
     public var originQuery: String
     public var destQuery: String
+    public var passThroughQuery: String = ""
     public var originSuggestions: [LocationSuggestion] = []
     public var destSuggestions: [LocationSuggestion] = []
+    public var passThroughSuggestions: [LocationSuggestion] = []
     public var isRouting: Bool = false
     public var routingError: String?
     public var importFileError: String?
@@ -38,6 +64,9 @@ public final class ConfiguratorViewModel {
 
     private var originSearchTask: Task<Void, Never>?
     private var destSearchTask: Task<Void, Never>?
+    private var passThroughSearchTask: Task<Void, Never>?
+    private var stashedCorridorDestination: String = ""
+    private var stashedCorridorDestCoords: LatLon?
 
     public init(trip: TripProfile, appState: CadenceAppState) {
         self.draft = trip
@@ -46,6 +75,156 @@ public final class ConfiguratorViewModel {
         self.appState = appState
         self.originQuery = trip.route.origin ?? ""
         self.destQuery = trip.route.destination ?? ""
+        self.targetLoopDistanceKm = max(10.0, min(300.0, trip.route.distanceKm))
+
+        if trip.route.routeMode == "gpx" || !(trip.route.gpxFileName ?? "").isEmpty {
+            self.routeMode = .gpxImport
+        } else if Self.isLoopOrRadiusRoute(trip.route) {
+            self.routeMode = .startFromPointA
+        } else {
+            self.routeMode = .corridor
+            self.stashedCorridorDestination = trip.route.destination ?? ""
+            self.stashedCorridorDestCoords = trip.route.destCoords
+        }
+    }
+
+    private static func isLoopOrRadiusRoute(_ route: RouteParams) -> Bool {
+        if route.routeMode == "manual-radius" || (route.radiusMeters ?? 0) > 0 {
+            return true
+        }
+        let orig = (route.origin ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let dest = (route.destination ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !dest.isEmpty {
+            if dest.contains("loop radius") || dest.contains("rayon boucle")
+                || dest.contains("km loop") || dest.contains("boucle ") {
+                return true
+            }
+            if !orig.isEmpty && orig == dest {
+                return true
+            }
+        }
+        if let o = route.originCoords, let d = route.destCoords {
+            let dLat = abs(o.lat - d.lat)
+            let dLon = abs(o.lon - d.lon)
+            if dLat < 0.003 && dLon < 0.003 {
+                return true
+            }
+        }
+        return false
+    }
+
+    public var compassDirectionLabel: String {
+        let normalized = ((loopBearingDeg.truncatingRemainder(dividingBy: 360.0)) + 360.0)
+            .truncatingRemainder(dividingBy: 360.0)
+        let sector = Int(((normalized + 22.5) / 45.0).rounded(.down)) % 8
+        let en = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        let fr = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
+        return lang == .fr ? fr[sector] : en[sector]
+    }
+
+    public var estimatedMaxReachKm: Double {
+        let dist = max(5.0, targetLoopDistanceKm)
+        let divisor = loopShape == .outAndBack ? 2.0 : 3.1
+        return max(1.0, ((dist / divisor) * 10.0).rounded() / 10.0)
+    }
+
+    public func setTargetLoopDistance(_ km: Double) {
+        let clamped = max(10.0, min(300.0, km.rounded()))
+        targetLoopDistanceKm = clamped
+        draft.route.distanceKm = clamped
+    }
+
+    public var isFreeRideMode: Bool {
+        get { (draft.customChips ?? []).contains("free-ride") }
+        set {
+            var chips = draft.customChips ?? []
+            if newValue {
+                if !chips.contains("free-ride") {
+                    chips.append("free-ride")
+                }
+            } else {
+                chips.removeAll { $0 == "free-ride" }
+            }
+            draft.customChips = chips
+        }
+    }
+
+    public func searchPassThrough(_ query: String) {
+        passThroughQuery = query
+        passThroughSearchTask?.cancel()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else {
+            passThroughSuggestions = []
+            return
+        }
+        let bias = draft.route.originCoords ?? draft.route.coordinates?.first
+        passThroughSearchTask = Task {
+            try? await Task.sleep(for: .milliseconds(260))
+            if Task.isCancelled { return }
+            let results = (try? await appState.locationSearchService.searchLocationSuggestions(
+                trimmed,
+                options: SearchLocationOptions(lang: lang, biasCoords: bias, limit: 5)
+            )) ?? []
+            if !Task.isCancelled {
+                passThroughSuggestions = results
+            }
+        }
+    }
+
+    public func selectPassThroughSuggestion(_ suggestion: LocationSuggestion) {
+        let shortName = suggestion.name.split(separator: ",").first.map(String.init)?
+            .trimmingCharacters(in: .whitespaces) ?? suggestion.name
+        let wpId = "wp-\(UUID().uuidString.prefix(8).lowercased())"
+        var list = draft.route.waypoints ?? []
+        list.append(RouteWaypoint(id: wpId, name: shortName, coordinates: suggestion.coordinates))
+        draft.route.waypoints = list
+        passThroughQuery = ""
+        passThroughSuggestions = []
+
+        if !originQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.route.originCoords != nil {
+            Task {
+                await recalculateBikeRoute()
+            }
+        }
+    }
+
+    public func selectRouteMode(_ mode: ConfiguratorRouteMode) {
+        guard mode != routeMode else { return }
+        routeMode = mode
+        routingError = nil
+        loopStatusNote = nil
+
+        switch mode {
+        case .startFromPointA:
+            let trimmedDest = destQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedOrig = originQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedDest.isEmpty && trimmedDest.lowercased() != trimmedOrig.lowercased()
+                && !trimmedDest.lowercased().contains("loop") && !trimmedDest.lowercased().contains("boucle") {
+                stashedCorridorDestination = trimmedDest
+                stashedCorridorDestCoords = draft.route.destCoords
+            }
+            draft.route.destination = trimmedOrig.isEmpty ? nil : trimmedOrig
+            draft.route.destCoords = draft.route.originCoords
+            if (draft.route.coordinates?.count ?? 0) < 2 {
+                draft.route.routeMode = "manual-radius"
+                draft.route.radiusMeters = max(1000.0, (draft.route.distanceKm / 2.0) * 1000.0)
+            }
+        case .corridor:
+            let trimmedDest = destQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedOrig = originQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isLoopLabel = trimmedDest.lowercased() == trimmedOrig.lowercased()
+                || trimmedDest.lowercased().contains("loop")
+                || trimmedDest.lowercased().contains("boucle")
+            if isLoopLabel {
+                destQuery = stashedCorridorDestination
+                draft.route.destination = stashedCorridorDestination.isEmpty ? nil : stashedCorridorDestination
+                draft.route.destCoords = stashedCorridorDestCoords
+            }
+            draft.route.routeMode = "corridor"
+            draft.route.radiusMeters = nil
+        case .gpxImport:
+            break
+        }
     }
 
     // MARK: - Computed Properties
@@ -63,6 +242,16 @@ public final class ConfiguratorViewModel {
             ftpOverride: riderSpecs.ftpWatts,
             riderSpecs: riderSpecs
         )
+    }
+
+    public var isArriveAtMode: Bool {
+        draft.arriveAtMode != false
+    }
+
+    public var activeStageDepartureDate: String? {
+        guard let stages = draft.stages, !stages.isEmpty else { return draft.departureDate }
+        let idx = max(0, min(draft.activeStageIndex ?? 0, stages.count - 1))
+        return stages[idx].departureDate.isEmpty ? draft.departureDate : stages[idx].departureDate
     }
 
     public var timeline: ReverseTimelineCalculation {
@@ -84,10 +273,67 @@ public final class ConfiguratorViewModel {
                 movingTimeSeconds: physics.movingTimeSeconds,
                 logistics: draft.ruleSettings,
                 pinnedAmenities: draft.pinnedAmenities,
-                departureDate: draft.departureDate,
+                departureDate: activeStageDepartureDate,
                 isMultiDayTour: (draft.stages?.count ?? 0) > 1
             ),
             riderSpecs: riderSpecs
+        )
+    }
+
+    public func setArriveAtMode(_ enabled: Bool) {
+        let solved = timeline
+        draft.arriveAtMode = enabled
+        if enabled {
+            draft.office.targetGateArrivalTime = solved.gateArrivalTime
+            draft.office.shiftStartTime = solved.shiftStartTime
+        } else {
+            draft.departureTime = solved.hardDepartureTime
+        }
+    }
+
+    public func setAnchorTime(_ hhmm: String) {
+        if isArriveAtMode {
+            draft.office.targetGateArrivalTime = hhmm
+            if archetype == .commute {
+                let postGateMin = max(
+                    0,
+                    Int((draft.office.lockerRefuelMinutes
+                        + draft.office.showerChangeMinutes
+                        + draft.office.breakRoomBreakfastMinutes).rounded())
+                )
+                draft.office.shiftStartTime = TimelineEngine.addMinutesToTime(hhmm, postGateMin)
+            } else {
+                draft.office.shiftStartTime = hhmm
+            }
+        } else {
+            draft.departureTime = hhmm
+        }
+    }
+
+    public func setShiftStartTime(_ hhmm: String) {
+        draft.office.shiftStartTime = hhmm
+        if archetype == .commute {
+            let postGateMin = max(
+                0,
+                Int((draft.office.lockerRefuelMinutes
+                    + draft.office.showerChangeMinutes
+                    + draft.office.breakRoomBreakfastMinutes).rounded())
+            )
+            draft.office.targetGateArrivalTime = TimelineEngine.subtractMinutesFromTime(hhmm, postGateMin)
+        }
+    }
+
+    public func syncCommuteGateFromShiftIfNeeded() {
+        guard archetype == .commute, !draft.office.shiftStartTime.isEmpty else { return }
+        let postGateMin = max(
+            0,
+            Int((draft.office.lockerRefuelMinutes
+                + draft.office.showerChangeMinutes
+                + draft.office.breakRoomBreakfastMinutes).rounded())
+        )
+        draft.office.targetGateArrivalTime = TimelineEngine.subtractMinutesFromTime(
+            draft.office.shiftStartTime,
+            postGateMin
         )
     }
 
@@ -112,8 +358,13 @@ public final class ConfiguratorViewModel {
 
     public func selectArchetype(_ mode: RideArchetype) {
         draft.tag = mode.storageTag
-        if mode == .commute && draft.arriveAtMode == nil {
-            draft.arriveAtMode = true
+        if mode == .commute {
+            if draft.arriveAtMode == nil {
+                draft.arriveAtMode = true
+            }
+            syncCommuteGateFromShiftIfNeeded()
+        } else if draft.arriveAtMode == nil {
+            draft.arriveAtMode = false
         }
     }
 
@@ -134,6 +385,11 @@ public final class ConfiguratorViewModel {
     public func searchOrigin(_ query: String) {
         originQuery = query
         draft.route.origin = query
+        draft.route.originCoords = nil
+        if routeMode == .startFromPointA {
+            draft.route.destination = query
+            draft.route.destCoords = nil
+        }
         originSearchTask?.cancel()
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else {
@@ -156,6 +412,7 @@ public final class ConfiguratorViewModel {
     public func searchDestination(_ query: String) {
         destQuery = query
         draft.route.destination = query
+        draft.route.destCoords = nil
         destSearchTask?.cancel()
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else {
@@ -179,6 +436,10 @@ public final class ConfiguratorViewModel {
         originQuery = suggestion.name
         draft.route.origin = suggestion.name
         draft.route.originCoords = suggestion.coordinates
+        if routeMode == .startFromPointA {
+            draft.route.destination = suggestion.name
+            draft.route.destCoords = suggestion.coordinates
+        }
         originSuggestions = []
     }
 
@@ -186,6 +447,8 @@ public final class ConfiguratorViewModel {
         destQuery = suggestion.name
         draft.route.destination = suggestion.name
         draft.route.destCoords = suggestion.coordinates
+        stashedCorridorDestination = suggestion.name
+        stashedCorridorDestCoords = suggestion.coordinates
         destSuggestions = []
     }
 
@@ -238,10 +501,135 @@ public final class ConfiguratorViewModel {
         draft.route.waypoints = list
     }
 
+    public func generateLoopFromPointA(rotateDirection: Bool = false) async {
+        let manualVia = (draft.route.waypoints ?? []).compactMap { wp -> RouteWaypointParam? in
+            guard let c = wp.coordinates else { return nil }
+            return RouteWaypointParam(id: wp.id, name: wp.name, coordinates: c)
+        }
+        let hasViaStops = !manualVia.isEmpty
+
+        if rotateDirection {
+            if hasViaStops {
+                passThroughSpinVariant += 1
+            } else {
+                loopBearingDeg = (loopBearingDeg + 60.0).truncatingRemainder(dividingBy: 360.0)
+            }
+        }
+
+        let cleanOrigin = originQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanOrigin.isEmpty || draft.route.originCoords != nil else {
+            routingError = lang == .fr
+                ? "Saisissez d'abord votre adresse ou ville de départ."
+                : "Enter your starting address or town first."
+            return
+        }
+
+        isRouting = true
+        routingError = nil
+        loopStatusNote = nil
+        defer { isRouting = false }
+
+        let targetKm = max(5.0, min(300.0, targetLoopDistanceKm))
+
+        do {
+            let result: GeneratedBikeLoopResult
+            if hasViaStops {
+                result = try await appState.routingService.generateBikeLoopThroughWaypoints(
+                    originText: cleanOrigin,
+                    targetDistanceKm: targetKm,
+                    passThroughWaypoints: manualVia,
+                    originCoordsOverride: draft.route.originCoords,
+                    shape: loopShape,
+                    fallbackBearingDeg: loopBearingDeg,
+                    spinVariant: passThroughSpinVariant,
+                    lang: lang
+                )
+            } else {
+                result = try await appState.routingService.generateBikeLoopRoute(
+                    originText: cleanOrigin,
+                    targetDistanceKm: targetKm,
+                    originCoordsOverride: draft.route.originCoords,
+                    shape: loopShape,
+                    bearingDeg: loopBearingDeg,
+                    lang: lang
+                )
+            }
+
+            let resolvedOriginName = cleanOrigin.isEmpty
+                ? (draft.route.origin ?? (lang == .fr ? "Départ" : "Start"))
+                : cleanOrigin
+            let roundedKm = (result.route.distanceKm * 10.0).rounded() / 10.0
+
+            draft.route.origin = resolvedOriginName
+            draft.route.destination = resolvedOriginName
+            draft.route.originCoords = result.originCoordinates
+            draft.route.destCoords = result.originCoordinates
+            draft.route.coordinates = result.route.coordinates
+            draft.route.distanceKm = roundedKm
+            draft.route.cueSheet = result.route.cueSheet
+            // Preserve the rider's Pass-through stops; clear only when building a fresh auto-loop with none.
+            if !hasViaStops {
+                draft.route.waypoints = []
+            }
+            draft.route.gpxFileName = nil
+            draft.route.radiusMeters = nil
+            draft.route.routeMode = "corridor"
+
+            let trimmedName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isDefaultOrAutoLoopName = trimmedName.isEmpty
+                || trimmedName.contains("· ") && (trimmedName.hasSuffix("Loop") || trimmedName.contains("Boucle"))
+            if isDefaultOrAutoLoopName {
+                let shortOrigin = resolvedOriginName.split(separator: ",").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? resolvedOriginName
+                draft.name = lang == .fr
+                    ? "\(shortOrigin) · Boucle \(Int(roundedKm.rounded())) km"
+                    : "\(shortOrigin) · \(Int(roundedKm.rounded())) km Loop"
+            }
+
+            if let dem = await appState.elevationService.fetchDemElevationProfile(
+                coordinates: result.route.coordinates,
+                totalDistanceKm: result.route.distanceKm
+            ) {
+                draft.route.elevationGainM = Double(dem.elevationGainM)
+                draft.route.elevationLossM = Double(dem.elevationLossM)
+                draft.route.elevationProfile = dem.elevationProfile
+            } else {
+                draft.route.elevationGainM = Double(result.route.elevationGainM ?? (roundedKm * 6.5))
+            }
+
+            if result.usedOfflineFallback {
+                loopStatusNote = lang == .fr
+                    ? "Mode hors ligne : boucle estimée de \(String(format: "%.1f", roundedKm)) km (\(compassDirectionLabel))."
+                    : "Offline mode: estimated \(String(format: "%.1f", roundedKm)) km loop (\(compassDirectionLabel))."
+            } else if hasViaStops {
+                let viaLabel = manualVia.first?.name ?? ""
+                let suffix = manualVia.count > 1 ? " +\(manualVia.count - 1)" : ""
+                loopStatusNote = lang == .fr
+                    ? "Boucle de \(String(format: "%.1f", roundedKm)) km via \(viaLabel)\(suffix) (cible \(Int(targetKm.rounded())) km)"
+                    : "\(String(format: "%.1f", roundedKm)) km loop via \(viaLabel)\(suffix) (target \(Int(targetKm.rounded())) km)"
+            } else {
+                let shapeText = loopShape == .outAndBack
+                    ? (lang == .fr ? "Aller-retour tracé" : "Out & back routed")
+                    : (lang == .fr ? "Boucle vélo tracée" : "Circular loop routed")
+                loopStatusNote = "\(shapeText) · \(String(format: "%.1f", roundedKm)) km · \(compassDirectionLabel)"
+            }
+
+            cameraFitToken += 1
+        } catch {
+            routingError = error.localizedDescription
+        }
+    }
+
     public func recalculateBikeRoute() async {
-        let start = draft.route.originCoords ?? draft.route.coordinates?.first
-        let end = draft.route.destCoords ?? draft.route.coordinates?.last
-        guard let start, let end else {
+        if routeMode == .startFromPointA {
+            await generateLoopFromPointA(rotateDirection: false)
+            return
+        }
+
+        let cleanOrigin = originQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanDest = destQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let start = draft.route.originCoords
+        let end = draft.route.destCoords
+        guard (start != nil || !cleanOrigin.isEmpty) && (end != nil || !cleanDest.isEmpty) else {
             routingError = lang == .fr
                 ? "Sélectionnez un départ et une arrivée pour calculer l'itinéraire."
                 : "Select a start and destination to calculate the bike route."
@@ -259,18 +647,18 @@ public final class ConfiguratorViewModel {
 
         do {
             let calculated = try await appState.routingService.calculateAutoBikeRoute(
-                originText: originQuery,
-                destText: destQuery,
+                originText: cleanOrigin,
+                destText: cleanDest,
                 originCoordsOverride: start,
                 destCoordsOverride: end,
                 waypoints: viaParams,
                 lang: lang
             )
 
-            draft.route.distanceKm = calculated.distanceKm
+            draft.route.distanceKm = (calculated.distanceKm * 10.0).rounded() / 10.0
             draft.route.coordinates = calculated.coordinates
-            draft.route.originCoords = start
-            draft.route.destCoords = end
+            draft.route.originCoords = start ?? calculated.coordinates.first
+            draft.route.destCoords = end ?? calculated.coordinates.last
             draft.route.routeMode = "corridor"
             draft.route.cueSheet = calculated.cueSheet
 
@@ -387,6 +775,8 @@ public final class ConfiguratorViewModel {
             draft.route.coordinates = parsed.coordinates
             draft.route.elevationProfile = parsed.elevationProfile
             draft.route.gpxFileName = fileURL.lastPathComponent
+            draft.route.routeMode = "gpx"
+            routeMode = .gpxImport
             if let trackName = parsed.trackName, !trackName.isEmpty {
                 draft.name = trackName
             }

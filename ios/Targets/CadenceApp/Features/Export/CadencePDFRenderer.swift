@@ -32,6 +32,12 @@ public enum CadencePDFRenderer {
             ftpOverride: riderSpecs.ftpWatts,
             riderSpecs: riderSpecs
         )
+        let activeStageDate: String? = {
+            guard let stages = trip.stages, !stages.isEmpty else { return trip.departureDate }
+            let idx = max(0, min(trip.activeStageIndex ?? 0, stages.count - 1))
+            return stages[idx].departureDate.isEmpty ? trip.departureDate : stages[idx].departureDate
+        }()
+        let extraBuffer = Int(ArchetypeChipsEngine.getChipsExtraBufferMinutes(for: trip).rounded())
         let timeline = TimelineEngine.calculateReverseTimeline(
             route: trip.route,
             office: trip.office,
@@ -39,7 +45,7 @@ public enum CadencePDFRenderer {
             tripTag: trip.tag,
             destinationName: trip.route.destination ?? "",
             lang: lang,
-            extraBufferMinutes: 0,
+            extraBufferMinutes: extraBuffer,
             customChips: trip.customChips ?? [],
             physicsSpeedOverride: ReverseTimelinePhysicsOverride(
                 effectiveSpeedKmH: physics.effectiveSpeedKmH,
@@ -49,7 +55,7 @@ public enum CadencePDFRenderer {
                 movingTimeSeconds: physics.movingTimeSeconds,
                 logistics: trip.ruleSettings,
                 pinnedAmenities: trip.pinnedAmenities,
-                departureDate: trip.departureDate,
+                departureDate: activeStageDate,
                 isMultiDayTour: (trip.stages?.count ?? 0) > 1
             ),
             riderSpecs: riderSpecs
@@ -88,7 +94,7 @@ public enum CadencePDFRenderer {
                 totalDays: max(1, trip.stages?.count ?? 1),
                 isTubeless: activeBike.isTubeless,
                 carbTargetGPerHr: climbs.recommendedCarbsGPerHr,
-                nutritionPreference: riderSpecs.nutritionPreference ?? .mixed,
+                nutritionPreference: riderSpecs.nutritionPreference,
                 bidonSizeMl: riderSpecs.bidonSizeMl ?? 650,
                 frameBottleSlots: riderSpecs.frameBottleSlots ?? 2,
                 rideHours: rideHours

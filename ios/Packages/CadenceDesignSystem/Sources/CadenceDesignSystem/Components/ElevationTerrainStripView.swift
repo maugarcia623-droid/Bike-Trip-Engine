@@ -37,16 +37,27 @@ public enum ElevationStripSampler {
             return CGPoint(x: x, y: y)
         }
     }
+
+    public static func sampleWindSector(
+        atDistanceKm km: Double,
+        in sectors: [RouteSectorForecast]
+    ) -> RouteSectorForecast? {
+        guard !sectors.isEmpty else { return nil }
+        return sectors.first { km >= $0.startKm - 0.05 && km <= $0.endKm + 0.05 } ?? sectors.last
+    }
 }
 
-/// Interactive elevation profile strip with 1:1 finger scrubbing (`DragGesture(minimumDistance: 0)`),
-/// live km / elevation / grade readout, and continuous `onScrubDistanceKm` callback for `CadenceMap`.
+/// Interactive elevation profile strip colored by steepness/effort with an optional
+/// dedicated wind ribbon directly underneath, 1:1 finger scrubbing, live km / elevation /
+/// grade / wind / estimated speed readout, and `onScrubDistanceKm` callback for `CadenceMap`.
 public struct ElevationTerrainStripView: View {
     private let profile: [ElevationProfilePoint]
     private let totalDistanceKm: Double
     private let compact: Bool
     private let scrubDistanceKm: Double?
     private let onScrubDistanceKm: ((Double?) -> Void)?
+    private let windSectors: [RouteSectorForecast]
+    private let lang: CadenceLang
 
     @State private var internalScrubFraction: Double?
 
@@ -55,13 +66,17 @@ public struct ElevationTerrainStripView: View {
         totalDistanceKm: Double,
         compact: Bool = false,
         scrubDistanceKm: Double? = nil,
-        onScrubDistanceKm: ((Double?) -> Void)? = nil
+        onScrubDistanceKm: ((Double?) -> Void)? = nil,
+        windSectors: [RouteSectorForecast] = [],
+        lang: CadenceLang = .en
     ) {
         self.profile = profile
         self.totalDistanceKm = max(0.1, totalDistanceKm)
         self.compact = compact
         self.scrubDistanceKm = scrubDistanceKm
         self.onScrubDistanceKm = onScrubDistanceKm
+        self.windSectors = windSectors
+        self.lang = lang
     }
 
     private var activeFraction: Double? {
@@ -76,12 +91,36 @@ public struct ElevationTerrainStripView: View {
         return ElevationStripSampler.samplePoint(atFraction: frac, in: profile)
     }
 
+    private var activeWindSector: RouteSectorForecast? {
+        guard let pt = activePoint, !windSectors.isEmpty else { return nil }
+        return ElevationStripSampler.sampleWindSector(atDistanceKm: pt.distKm, in: windSectors)
+    }
+
+    /// Maps local steepness + opposing wind into a clear effort/steepness color:
+    /// emerald (easy/flat) -> lime (gentle rolling) -> amber (climb / headwind drag) -> orange -> rose (steep/hard).
+    private func effortColor(gradePct: Double, headwindKmH: Double) -> Color {
+        // Every ~12 km/h of headwind feels roughly like +1% extra grade on effort
+        let windEquivGrade = max(0.0, headwindKmH) / 12.0
+        let feltGrade = gradePct + windEquivGrade
+        if feltGrade < 0.8 {
+            return Color(red: 0.06, green: 0.73, blue: 0.51) // emerald
+        } else if feltGrade < 2.5 {
+            return Color(red: 0.52, green: 0.80, blue: 0.09) // lime
+        } else if feltGrade < 4.5 {
+            return Color(red: 0.96, green: 0.62, blue: 0.04) // amber
+        } else if feltGrade < 7.0 {
+            return Color(red: 0.98, green: 0.45, blue: 0.09) // orange
+        } else {
+            return Color(red: 0.96, green: 0.25, blue: 0.37) // rose
+        }
+    }
+
     public var body: some View {
         let chartHeight: CGFloat = compact ? 68 : 88
 
         VStack(alignment: .leading, spacing: 8) {
             if let pt = activePoint {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     BeaconDot(tone: .volt, size: 6)
                     Text(String(format: "km %.1f", pt.distKm))
                         .cadenceFont(.caption, voice: .rounded)
@@ -95,8 +134,19 @@ public struct ElevationTerrainStripView: View {
                         .foregroundStyle(CadenceColors.inkMuted)
                     Text(String(format: "%+.1f%%", pt.gradePct))
                         .cadenceFont(.caption, voice: .rounded)
-                        .foregroundStyle(pt.gradePct >= 6 ? CadenceColors.beaconAmber : CadenceColors.inkSecondary)
-                    Spacer()
+                        .foregroundStyle(pt.gradePct >= 4 ? CadenceColors.beaconAmber : CadenceColors.inkSecondary)
+
+                    if let sec = activeWindSector {
+                        Spacer(minLength: 4)
+                        let estSpd = Int((sec.estimatedSpeedKmH ?? sec.effectiveSpeedKmH).rounded())
+                        Text("\(RouteWindRibbonView.shortWindLabel(for: sec, lang: lang)) · ~\(estSpd) km/h")
+                            .font(CadenceFonts.font(size: 11, weight: .semibold, voice: .rounded, relativeTo: .caption2, tabular: true))
+                            .foregroundStyle(CadenceColors.inkSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    } else {
+                        Spacer()
+                    }
                 }
             }
 
@@ -112,23 +162,32 @@ public struct ElevationTerrainStripView: View {
                     Canvas { context, size in
                         guard points.count >= 2 else { return }
 
-                        var linePath = Path()
-                        linePath.move(to: points[0])
-                        for pt in points.dropFirst() {
-                            linePath.addLine(to: pt)
+                        // Color each elevation segment by steepness/effort
+                        for idx in 1..<points.count {
+                            let p0 = points[idx - 1]
+                            let p1 = points[idx]
+                            let pt = profile[idx]
+                            let midKm = (profile[idx - 1].distKm + pt.distKm) * 0.5
+                            let hw = ElevationStripSampler.sampleWindSector(atDistanceKm: midKm, in: windSectors)?.effectiveHeadwindKmH ?? 0.0
+                            let segColor = effortColor(gradePct: pt.gradePct, headwindKmH: hw)
+
+                            var fillSeg = Path()
+                            fillSeg.move(to: p0)
+                            fillSeg.addLine(to: p1)
+                            fillSeg.addLine(to: CGPoint(x: p1.x, y: size.height))
+                            fillSeg.addLine(to: CGPoint(x: p0.x, y: size.height))
+                            fillSeg.closeSubpath()
+                            context.fill(fillSeg, with: .color(segColor.opacity(0.22)))
+
+                            var strokeSeg = Path()
+                            strokeSeg.move(to: p0)
+                            strokeSeg.addLine(to: p1)
+                            context.stroke(
+                                strokeSeg,
+                                with: .color(segColor),
+                                style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
+                            )
                         }
-
-                        var areaPath = linePath
-                        areaPath.addLine(to: CGPoint(x: size.width, y: size.height))
-                        areaPath.addLine(to: CGPoint(x: 0, y: size.height))
-                        areaPath.closeSubpath()
-
-                        context.fill(areaPath, with: .color(CadenceColors.ink.opacity(0.08)))
-                        context.stroke(
-                            linePath,
-                            with: .color(CadenceColors.inkSecondary),
-                            style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
-                        )
 
                         if let frac = activeFraction,
                            let sampled = ElevationStripSampler.samplePoint(atFraction: frac, in: profile) {
@@ -171,6 +230,15 @@ public struct ElevationTerrainStripView: View {
             .frame(height: chartHeight)
             .background(CadenceColors.pod)
             .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous))
+
+            if !windSectors.isEmpty {
+                RouteWindRibbonView(
+                    sectors: windSectors,
+                    lang: lang,
+                    activeDistanceKm: activePoint?.distKm,
+                    compact: compact
+                )
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
@@ -180,6 +248,6 @@ public struct ElevationTerrainStripView: View {
         guard let minE = profile.map(\.eleM).min(),
               let maxE = profile.map(\.eleM).max()
         else { return "Elevation profile unavailable" }
-        return "Elevation profile over \(Int(totalDistanceKm.rounded())) kilometers, ranging from \(Int(minE.rounded())) to \(Int(maxE.rounded())) meters"
+        return "Elevation profile colored by effort over \(Int(totalDistanceKm.rounded())) kilometers, ranging from \(Int(minE.rounded())) to \(Int(maxE.rounded())) meters"
     }
 }

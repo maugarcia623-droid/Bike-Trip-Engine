@@ -28,6 +28,7 @@ private struct RawSectorGeom: Sendable {
     var lon: Double
     var bearingDeg: Double
     var gradePct: Double
+    var elevationGainM: Int
 }
 
 /// Samples Open-Meteo hourly forecasts along 4–8 route sectors, evaluates per-sector cycling
@@ -148,7 +149,10 @@ public actor RouteWeatherService {
         let ftpVal = (ftpWatts?.isFinite == true && (ftpWatts ?? 0) != 0) ? ftpWatts! : 0.0
         let ftpTag = JSCompat.jsRoundInt(ftpVal)
         let pacing = (trip.route.pacingMode?.isEmpty == false) ? trip.route.pacingMode! : "speed"
-        return "\(trip.id):\(distTag):\(JSCompat.jsFixed(first.lat, decimals: 3)),\(JSCompat.jsFixed(first.lon, decimals: 3)):\(JSCompat.jsFixed(last.lat, decimals: 3)),\(JSCompat.jsFixed(last.lon, decimals: 3)):\(targetDate):\(departureTime):\(JSCompat.jsRoundInt(targetSpeedKmH)):\(pacing):\(lang.rawValue):\(ftpTag)"
+        let effortSuffix = (pacing == "effort" && (trip.route.targetEffortWatts ?? 0) > 0)
+            ? ":\(JSCompat.jsRoundInt(trip.route.targetEffortWatts!))w"
+            : ""
+        return "\(trip.id):\(distTag):\(JSCompat.jsFixed(first.lat, decimals: 3)),\(JSCompat.jsFixed(first.lon, decimals: 3)):\(JSCompat.jsFixed(last.lat, decimals: 3)),\(JSCompat.jsFixed(last.lon, decimals: 3)):\(targetDate):\(departureTime):\(JSCompat.jsRoundInt(targetSpeedKmH)):\(pacing):\(lang.rawValue):\(ftpTag)\(effortSuffix)"
     }
 
     // MARK: - Cache & Network Fetch
@@ -226,6 +230,12 @@ public actor RouteWeatherService {
 
         let rawSpeed = trip.route.targetSpeedKmH
         let targetSpeedKmH = max(8.0, (rawSpeed.isFinite && rawSpeed != 0) ? rawSpeed : 24.0)
+        let summaryTargetSpeedKmH = Self.resolvePlannedBaselineSpeedKmH(
+            trip: trip,
+            fallbackSpeedKmH: targetSpeedKmH,
+            lang: lang,
+            ftpWatts: ftpWatts
+        )
         let defaultGrade = trip.physics.gradientPercent.isFinite ? trip.physics.gradientPercent : 0.5
         let sectorsGeom = Self.buildSectors(
             coordinates: coords,
@@ -315,7 +325,8 @@ public actor RouteWeatherService {
                 lat: s.lat,
                 lon: s.lon,
                 bearingDeg: Double((Int(s.bearingDeg) + 180) % 360),
-                gradePct: -s.gradePct
+                gradePct: -s.gradePct,
+                elevationGainM: max(0, JSCompat.jsRoundInt((-s.gradePct / 100.0) * s.distanceKm * 1000.0))
             )
         }
         let reverseHourly: [BatchHourlyPointData]? = hourlyByIdx.map { Array($0.reversed()) }
@@ -333,8 +344,8 @@ public actor RouteWeatherService {
             )
             : forwardSectors
 
-        let forwardTotalMin = forwardSectors.reduce(0) { $0 + $1.durationMin }
-        let reverseTotalMin = reverseSectors.reduce(0) { $0 + $1.durationMin }
+        let forwardTotalMin = forwardSectors.reduce(0) { $0 + ($1.estimatedDurationMin ?? $1.durationMin) }
+        let reverseTotalMin = reverseSectors.reduce(0) { $0 + ($1.estimatedDurationMin ?? $1.durationMin) }
         let forwardAvgWatts = JSCompat.jsRoundInt(
             Double(forwardSectors.reduce(0) { $0 + $1.legWatts }) / Double(max(1, forwardSectors.count))
         )
@@ -346,13 +357,30 @@ public actor RouteWeatherService {
         let wattDiff = forwardAvgWatts - reverseAvgWatts
 
         var recommendedDirection: LoopRecommendedDirection = .neutral
-        if isLoop {
+        if isLoop && orientation != .outAndBack {
             if minDiff >= 2 || wattDiff >= 5 {
                 recommendedDirection = .reverse
             } else if minDiff <= -2 || wattDiff <= -5 {
                 recommendedDirection = .forward
             }
         }
+
+        let routeShape: RouteShapeKind = !isLoop
+            ? .pointToPoint
+            : (orientation == .outAndBack ? .outAndBack : .loop)
+        let calmerWindowHint = Self.findCalmerDepartureWindow(
+            sectorsGeom: sectorsGeom,
+            hourlyByIdx: hourlyByIdx,
+            targetDate: targetDate,
+            departureTime: departureTime,
+            forwardSectors: forwardSectors
+        )
+        let conditionsSummary = RouteConditionsEngine.summarizeRouteConditions(
+            sectors: forwardSectors,
+            targetSpeedKmH: summaryTargetSpeedKmH,
+            routeShape: routeShape,
+            calmerWindowHint: calmerWindowHint
+        )
 
         let coldestSector = forwardSectors.dropFirst().reduce(forwardSectors[0]) { minS, s in
             s.windChillC < minS.windChillC ? s : minS
@@ -401,7 +429,8 @@ public actor RouteWeatherService {
             wettestSector: wettestSector,
             worstCaseWeather: worstCaseWeather,
             coldestSectorLabel: coldestSectorLabel,
-            source: source
+            source: source,
+            conditionsSummary: conditionsSummary
         )
 
         if source == .simulated, let store,
@@ -503,7 +532,7 @@ public actor RouteWeatherService {
         let resolvedDist = (totalDistanceKm.isFinite && totalDistanceKm > 0) ? totalDistanceKm : (rawTotalM / 1000.0)
         let distKm = max(2.0, resolvedDist)
 
-        let sectorCount = max(4, min(8, JSCompat.jsRoundInt(distKm / 6.0)))
+        let sectorCount = max(4, min(10, JSCompat.jsRoundInt(distKm / 6.0)))
         var sectors: [RawSectorGeom] = []
         sectors.reserveCapacity(sectorCount)
 
@@ -538,6 +567,18 @@ public actor RouteWeatherService {
             return best.eleM
         }
 
+        func gainBetweenKm(_ startKm: Double, _ endKm: Double) -> Int? {
+            guard let elevationProfile, elevationProfile.count >= 2 else { return nil }
+            let pts = elevationProfile.filter { $0.distKm >= startKm - 0.05 && $0.distKm <= endKm + 0.05 }
+            guard pts.count >= 2 else { return nil }
+            var gain = 0.0
+            for j in 1..<pts.count {
+                let d = pts[j].eleM - pts[j - 1].eleM
+                if d > 0 { gain += d }
+            }
+            return JSCompat.jsRoundInt(gain)
+        }
+
         for i in 0..<sectorCount {
             let f0 = Double(i) / Double(sectorCount)
             let f1 = Double(i + 1) / Double(sectorCount)
@@ -557,6 +598,9 @@ public actor RouteWeatherService {
                 gradePct = JSCompat.jsToFixedNumber(max(-10.0, min(12.0, rawGrade)), decimals: 1)
             }
 
+            let elevationGainM = gainBetweenKm(startKm, endKm)
+                ?? max(0, JSCompat.jsRoundInt((gradePct / 100.0) * secKm * 1000.0))
+
             sectors.append(RawSectorGeom(
                 index: i,
                 startKm: startKm,
@@ -565,11 +609,47 @@ public actor RouteWeatherService {
                 lat: pMid.lat,
                 lon: pMid.lon,
                 bearingDeg: bearingDeg,
-                gradePct: gradePct
+                gradePct: gradePct,
+                elevationGainM: elevationGainM
             ))
         }
 
         return sectors
+    }
+
+    private nonisolated static func resolvePlannedBaselineSpeedKmH(
+        trip: TripProfile,
+        fallbackSpeedKmH: Double,
+        lang: CadenceLang,
+        ftpWatts: Double?
+    ) -> Double {
+        guard trip.route.pacingMode == "effort",
+              let explicitEffortWatts = trip.route.targetEffortWatts,
+              explicitEffortWatts.isFinite,
+              explicitEffortWatts > 0 else {
+            return fallbackSpeedKmH
+        }
+        var flatPhysics = trip.physics
+        flatPhysics.gradientPercent = 0
+        var flatRoute = trip.route
+        flatRoute.distanceKm = 10
+        flatRoute.targetSpeedKmH = fallbackSpeedKmH
+        flatRoute.pacingMode = "effort"
+        flatRoute.targetEffortWatts = max(55.0, explicitEffortWatts)
+        flatRoute.elevationProfile = nil
+        var calmWeather = trip.weather
+        calmWeather.baseWindSpeedKmH = 0
+        calmWeather.effectiveHeadwindKmH = 0
+        calmWeather.isHeadwindActive = false
+        calmWeather.windDirection = "calm"
+        let calmRes = PhysicsEngine.calculatePhysics(
+            physics: flatPhysics,
+            route: flatRoute,
+            weather: calmWeather,
+            lang: lang,
+            ftpOverride: ftpWatts
+        )
+        return max(8.0, calmRes.calmSpeedKmH > 0 ? calmRes.calmSpeedKmH : fallbackSpeedKmH)
     }
 
     private nonisolated static func evaluateDirectionPhysics(
@@ -585,6 +665,40 @@ public actor RouteWeatherService {
         var results: [RouteSectorForecast] = []
         results.reserveCapacity(sectorsGeom.count)
         var elapsedMin = 0.0
+
+        let explicitEffortWatts: Double? = (trip.route.pacingMode == "effort"
+            && (trip.route.targetEffortWatts ?? 0).isFinite
+            && (trip.route.targetEffortWatts ?? 0) > 0)
+            ? max(55.0, trip.route.targetEffortWatts!)
+            : nil
+
+        var flatPhysics = trip.physics
+        flatPhysics.gradientPercent = 0
+        var flatRoute = trip.route
+        flatRoute.distanceKm = 10
+        flatRoute.targetSpeedKmH = targetSpeedKmH
+        flatRoute.pacingMode = explicitEffortWatts != nil ? "effort" : "speed"
+        flatRoute.targetEffortWatts = explicitEffortWatts
+        flatRoute.elevationProfile = nil
+        var calmWeather = trip.weather
+        calmWeather.baseWindSpeedKmH = 0
+        calmWeather.effectiveHeadwindKmH = 0
+        calmWeather.isHeadwindActive = false
+        calmWeather.windDirection = "calm"
+
+        let flatCalmBaseline = PhysicsEngine.calculatePhysics(
+            physics: flatPhysics,
+            route: flatRoute,
+            weather: calmWeather,
+            lang: lang,
+            ftpOverride: ftpWatts
+        )
+        let baseFlatWatts = explicitEffortWatts ?? max(55.0, flatCalmBaseline.baselineLegWatts)
+        let effectivePlannedSpeedKmH = explicitEffortWatts != nil
+            ? max(8.0, flatCalmBaseline.calmSpeedKmH)
+            : targetSpeedKmH
+        let resolvedFtp = max(100.0, ftpWatts ?? flatCalmBaseline.ftpWatts)
+        let maxRealisticSpeedKmH = min(46.0, max(effectivePlannedSpeedKmH + 6.0, effectivePlannedSpeedKmH * 1.35))
 
         for i in 0..<sectorsGeom.count {
             let g = sectorsGeom[i]
@@ -618,8 +732,13 @@ public actor RouteWeatherService {
             }
 
             let rho = WeatherService.calculateAirDensity(tempC: tempC, pressureHpa: pressureHpa)
-            let angleDiffRad = JSCompat.toRad(windDirDeg - g.bearingDeg)
+            let relativeWindAngleDeg = RouteConditionsEngine.normalizeSignedAngleDeg(windDirDeg - g.bearingDeg)
+            let angleDiffRad = JSCompat.toRad(relativeWindAngleDeg)
             let effectiveHeadwindKmH = JSCompat.jsToFixedNumber(windSpeedKmH * cos(angleDiffRad), decimals: 1)
+            let windCategory = RouteConditionsEngine.classifySectorWind(
+                windSpeedKmH: windSpeedKmH,
+                relativeAngleDeg: relativeWindAngleDeg
+            )
 
             var sectorWeather = trip.weather
             sectorWeather.temperatureC = tempC
@@ -637,7 +756,7 @@ public actor RouteWeatherService {
             var sectorRoute = trip.route
             sectorRoute.distanceKm = g.distanceKm
             sectorRoute.targetSpeedKmH = targetSpeedKmH
-            sectorRoute.elevationGainM = max(0.0, JSCompat.jsRound((g.gradePct / 100.0) * g.distanceKm * 1000.0))
+            sectorRoute.elevationGainM = Double(g.elevationGainM)
             sectorRoute.elevationProfile = nil
 
             var sectorPhysics = trip.physics
@@ -652,12 +771,42 @@ public actor RouteWeatherService {
                 ftpOverride: ftpWatts
             )
 
+            let naturalEffortFactor: Double
+            if effectiveHeadwindKmH >= 6.0 || g.gradePct >= 0.5 {
+                naturalEffortFactor = 1.08
+            } else if effectiveHeadwindKmH <= -6.0 || g.gradePct <= -0.8 {
+                naturalEffortFactor = 0.92
+            } else {
+                naturalEffortFactor = 1.0
+            }
+            let effortCeilingWatts = max(resolvedFtp * 0.92, explicitEffortWatts ?? 0.0)
+            let naturalEffortWatts = min(effortCeilingWatts, max(55.0, baseFlatWatts * naturalEffortFactor))
+            var effortRoute = sectorRoute
+            effortRoute.pacingMode = "effort"
+            effortRoute.targetEffortWatts = naturalEffortWatts
+
+            let effortPhys = PhysicsEngine.calculatePhysics(
+                physics: sectorPhysics,
+                route: effortRoute,
+                weather: sectorWeather,
+                lang: lang,
+                ftpOverride: ftpWatts
+            )
+            let estimatedSpeedKmH = JSCompat.jsToFixedNumber(
+                max(6.0, min(maxRealisticSpeedKmH, effortPhys.effectiveSpeedKmH)),
+                decimals: 1
+            )
+            let estimatedDurationMin = max(
+                1,
+                JSCompat.jsRoundInt((g.distanceKm / max(6.0, estimatedSpeedKmH)) * 60.0)
+            )
+
             let durationMin = max(1, JSCompat.jsRoundInt(phys.movingTimeSeconds / 60.0))
-            elapsedMin += Double(durationMin)
+            elapsedMin += Double(estimatedDurationMin)
 
             let windChillC = computeCyclingWindChillC(
                 tempC: tempC,
-                speedKmH: phys.effectiveSpeedKmH,
+                speedKmH: estimatedSpeedKmH,
                 headwindKmH: effectiveHeadwindKmH
             )
 
@@ -676,6 +825,12 @@ public actor RouteWeatherService {
                 windDirectionDegrees: windDirDeg,
                 windCardinal: WeatherService.degreesToCompassCardinal(windDirDeg, lang: lang),
                 effectiveHeadwindKmH: effectiveHeadwindKmH,
+                gradePct: g.gradePct,
+                elevationGainM: g.elevationGainM,
+                relativeWindAngleDeg: relativeWindAngleDeg,
+                windCategory: windCategory,
+                estimatedSpeedKmH: estimatedSpeedKmH,
+                estimatedDurationMin: estimatedDurationMin,
                 precipitationRiskPercent: precipProb,
                 visibilityKm: visKm,
                 airDensityRho: rho,
@@ -688,6 +843,78 @@ public actor RouteWeatherService {
         }
 
         return results
+    }
+
+    private nonisolated static func findCalmerDepartureWindow(
+        sectorsGeom: [RawSectorGeom],
+        hourlyByIdx: [BatchHourlyPointData]?,
+        targetDate: String,
+        departureTime: String,
+        forwardSectors: [RouteSectorForecast]
+    ) -> CalmerWindowHint? {
+        guard let hourlyByIdx, hourlyByIdx.count == sectorsGeom.count, !forwardSectors.isEmpty else {
+            return nil
+        }
+
+        let headwindIndices = Set(
+            forwardSectors.enumerated().compactMap { $0.element.effectiveHeadwindKmH >= 10.0 ? $0.offset : nil }
+        )
+        guard !headwindIndices.isEmpty else { return nil }
+
+        func avgWindAtDeparture(_ depHHMM: String) -> Double? {
+            var totalHead = 0.0
+            var count = 0
+            var cumMin = 0.0
+            for i in 0..<sectorsGeom.count {
+                let (_, hour, dayOffset) = addMinutesHHMM(depHHMM, addMin: cumMin)
+                let secDate = dayOffset != 0
+                    ? StageManagerEngine.addDaysToIso(targetDate, days: dayOffset)
+                    : targetDate
+                let targetHourStr = "\(secDate)T\(String(format: "%02d", hour)):00"
+                if headwindIndices.contains(i) {
+                    let hData = hourlyByIdx[i]
+                    guard let idx = hData.time.firstIndex(where: { $0.hasPrefix(targetHourStr) }),
+                          let wSpd = finiteDouble(hData.wind_speed_10m, at: idx),
+                          let wDir = finiteDouble(hData.wind_direction_10m, at: idx) else {
+                        return nil
+                    }
+                    let hw = max(0.0, wSpd * cos(JSCompat.toRad(wDir - sectorsGeom[i].bearingDeg)))
+                    totalHead += hw
+                    count += 1
+                }
+                cumMin += Double(forwardSectors[i].estimatedDurationMin ?? forwardSectors[i].durationMin)
+            }
+            return count > 0 ? totalHead / Double(count) : nil
+        }
+
+        guard let nowAvg = avgWindAtDeparture(departureTime), nowAvg >= 12.0 else {
+            return nil
+        }
+
+        let depParts = (departureTime.isEmpty ? "08:30" : departureTime).split(separator: ":")
+        let safeDepH = depParts.first.flatMap { Int($0) } ?? 8
+
+        var best: CalmerWindowHint?
+        for shiftHours in [-2, -1, 1, 2] {
+            let candidateH = safeDepH + shiftHours
+            if candidateH < 5 || candidateH > 20 { continue }
+            let shifted = addMinutesHHMM(departureTime, addMin: Double(shiftHours * 60))
+            if shifted.dayOffset != 0 { continue }
+            guard let altAvg = avgWindAtDeparture(shifted.hhmm) else { continue }
+            let drop = nowAvg - altAvg
+            if drop >= 5.0 && (drop / nowAvg) >= 0.22 {
+                if best == nil || drop > best!.windDropKmH {
+                    best = CalmerWindowHint(
+                        shiftHours: shiftHours,
+                        recommendedDepartureHHMM: shifted.hhmm,
+                        windDropKmH: JSCompat.jsToFixedNumber(drop, decimals: 1),
+                        avgWindNowKmH: JSCompat.jsToFixedNumber(nowAvg, decimals: 1),
+                        avgWindAltKmH: JSCompat.jsToFixedNumber(altAvg, decimals: 1)
+                    )
+                }
+            }
+        }
+        return best
     }
 
     private nonisolated static func finiteDouble(_ array: [Double?]?, at index: Int) -> Double? {

@@ -19,6 +19,7 @@ targets:
     platform: iOS
     sources:
       - path: Targets/CadenceApp
+      - path: Targets/Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cc.ridecadence.app
@@ -27,8 +28,9 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
         CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: HLSXY77WQ6
         INFOPLIST_FILE: Targets/CadenceApp/Resources/Info.plist
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: "Cadence App Icon"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"
         ALWAYS_SEARCH_USER_PATHS: NO
@@ -40,10 +42,40 @@ targets:
       - package: CadenceServices
       - package: CadenceMap
       - package: CadenceDesignSystem
+      - target: CadenceLiveActivity
+        embed: true
+  CadenceLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Targets/CadenceLiveActivity
+      - path: Targets/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cc.ridecadence.app.LiveActivity
+        PRODUCT_NAME: CadenceLiveActivity
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: HLSXY77WQ6
+        INFOPLIST_FILE: Targets/CadenceLiveActivity/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        ALWAYS_SEARCH_USER_PATHS: NO
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+          - "@executable_path/../../Frameworks"
+    dependencies:
+      - package: CadenceDesignSystem
 schemes:
   CadenceApp:
     build:
       targets:
         CadenceApp: all
+        CadenceLiveActivity: all
     run:
       config: Debug

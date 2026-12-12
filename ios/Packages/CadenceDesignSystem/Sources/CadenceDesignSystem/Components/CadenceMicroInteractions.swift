@@ -257,3 +257,102 @@ public struct CadenceCollapsible<Content: View>: View {
         .cadenceAnimation(CadenceMotion.standardSpring, value: isOpen)
     }
 }
+
+// MARK: - Adaptive Apple Liquid Glass (iOS 26+ Native, Frosted Fallback on iOS 18–25)
+
+/// Uncolored standard Apple Liquid Glass that automatically adapts its frost, contrast,
+/// and vibrancy to the user's system Appearance settings (Light/Dark, glass frost, and
+/// Reduce Transparency), with a native `.regularMaterial` fallback on older OS versions.
+public struct CadenceLiquidGlassModifier<S: InsettableShape>: ViewModifier {
+    private let shape: S
+
+    public init(shape: S) {
+        self.shape = shape
+    }
+
+    public func body(content: Content) -> some View {
+        #if !os(visionOS)
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: shape)
+        } else {
+            fallbackGlass(content)
+        }
+        #else
+        fallbackGlass(content)
+        #endif
+    }
+
+    private func fallbackGlass(_ content: Content) -> some View {
+        content
+            .background(.regularMaterial, in: shape)
+            .overlay(
+                shape
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+            )
+            .shadow(color: Color.black.opacity(0.10), radius: 10, x: 0, y: 4)
+    }
+}
+
+public extension View {
+    func cadenceLiquidGlass<S: InsettableShape>(in shape: S) -> some View {
+        modifier(CadenceLiquidGlassModifier(shape: shape))
+    }
+
+    /// Hosts a floating top navigation bar using Apple's native iOS 26+ `safeAreaBar`
+    /// paired with `.scrollEdgeEffectStyle(.hard, for: .top)`. The scroll edge effect is
+    /// hidden while static at the top (`isAtTop == true`) and appears smoothly once content
+    /// scrolls underneath. Falls back to `safeAreaInset` on iOS 18–25.
+    @ViewBuilder
+    func cadenceTopScrollBar<BarContent: View>(
+        isAtTop: Bool = false,
+        @ViewBuilder content: @escaping () -> BarContent
+    ) -> some View {
+        #if !os(visionOS)
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            self
+                .scrollEdgeEffectStyle(.hard, for: .top)
+                .scrollEdgeEffectHidden(isAtTop, for: .top)
+                .safeAreaBar(edge: .top, spacing: 0) {
+                    content()
+                }
+        } else {
+            self.safeAreaInset(edge: .top, spacing: 0) {
+                content()
+                    .background(isAtTop ? AnyShapeStyle(.clear) : AnyShapeStyle(.bar))
+            }
+        }
+        #else
+        self.safeAreaInset(edge: .top, spacing: 0) {
+            content()
+                .background(isAtTop ? AnyShapeStyle(.clear) : AnyShapeStyle(.bar))
+        }
+        #endif
+    }
+}
+
+/// Wraps sibling Liquid Glass controls in `GlassEffectContainer` on iOS 26+ so their
+/// glass refraction and press interactions coordinate smoothly.
+public struct CadenceGlassContainer<Content: View>: View {
+    private let spacing: CGFloat?
+    private let content: Content
+
+    public init(spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    public var body: some View {
+        #if !os(visionOS)
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content
+            }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}

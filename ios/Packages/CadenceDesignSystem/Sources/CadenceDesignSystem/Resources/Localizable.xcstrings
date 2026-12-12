@@ -4,6 +4,16 @@
     "·" : {
 
     },
+    "%@ · ~%lld km/h" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · ~%2$lld km/h"
+          }
+        }
+      }
+    },
     "%@ %lld%%" : {
       "localizations" : {
         "en" : {
@@ -5924,6 +5934,9 @@
           }
         }
       }
+    },
+    "Forecast (est.)" : {
+
     },
     "forgotPasswordBtn" : {
       "extractionState" : "manual",
@@ -18793,6 +18806,9 @@
           }
         }
       }
+    },
+    "Vent prévu (est.)" : {
+
     },
     "viewOnMap" : {
       "extractionState" : "manual",

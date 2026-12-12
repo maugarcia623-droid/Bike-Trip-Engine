@@ -410,6 +410,8 @@ public struct ChecklistItem: Codable, Sendable, Equatable, Identifiable {
     public var checked: Bool
     public var critical: Bool
     public var isShoppingItem: Bool?
+    public var isCustom: Bool?
+    public var isGlobalCustom: Bool?
 
     public init(
         id: String,
@@ -417,7 +419,9 @@ public struct ChecklistItem: Codable, Sendable, Equatable, Identifiable {
         category: String,
         checked: Bool = false,
         critical: Bool = false,
-        isShoppingItem: Bool? = nil
+        isShoppingItem: Bool? = nil,
+        isCustom: Bool? = nil,
+        isGlobalCustom: Bool? = nil
     ) {
         self.id = id
         self.label = label
@@ -425,6 +429,8 @@ public struct ChecklistItem: Codable, Sendable, Equatable, Identifiable {
         self.checked = checked
         self.critical = critical
         self.isShoppingItem = isShoppingItem
+        self.isCustom = isCustom
+        self.isGlobalCustom = isGlobalCustom
     }
 }
 
@@ -704,6 +710,7 @@ public struct TripProfile: Codable, Sendable, Equatable, Identifiable {
     public var office: OfficeConstraints
     public var weather: WeatherCondition
     public var checklist: [ChecklistItem]
+    public var skippedChecklistIds: [String]?
     public var customChips: [String]?
     public var ruleSettings: LogisticsSettings?
     public var arriveAtMode: Bool?
@@ -725,6 +732,7 @@ public struct TripProfile: Codable, Sendable, Equatable, Identifiable {
         office: OfficeConstraints = OfficeConstraints(),
         weather: WeatherCondition = WeatherCondition(),
         checklist: [ChecklistItem] = [],
+        skippedChecklistIds: [String]? = nil,
         customChips: [String]? = nil,
         ruleSettings: LogisticsSettings? = nil,
         arriveAtMode: Bool? = nil,
@@ -745,6 +753,7 @@ public struct TripProfile: Codable, Sendable, Equatable, Identifiable {
         self.office = office
         self.weather = weather
         self.checklist = checklist
+        self.skippedChecklistIds = skippedChecklistIds
         self.customChips = customChips
         self.ruleSettings = ruleSettings
         self.arriveAtMode = arriveAtMode

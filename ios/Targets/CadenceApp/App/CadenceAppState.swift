@@ -5,6 +5,20 @@ import CadenceCore
 import CadenceServices
 import CadenceDesignSystem
 
+public struct IncomingImportToast: Equatable, Sendable {
+    public let id: UUID
+    public let tripId: String
+    public let tripName: String
+    public let distanceKm: Double
+
+    public init(id: UUID = UUID(), tripId: String, tripName: String, distanceKm: Double) {
+        self.id = id
+        self.tripId = tripId
+        self.tripName = tripName
+        self.distanceKm = distanceKm
+    }
+}
+
 @Observable
 @MainActor
 public final class CadenceAppState {
@@ -60,6 +74,11 @@ public final class CadenceAppState {
     public var lastSyncError: String?
     public var isImporting: Bool = false
     public var importError: String?
+    public var incomingImportErrorAlert: String?
+    public var incomingImportToast: IncomingImportToast?
+    public var activeLiveRide: LiveRideSessionManager?
+    public var isLiveRidePresented: Bool = false
+    public let liveTimeline = LiveTimelineCoordinator()
 
     public var navigationPath: [AppDestination] = []
     public var activeSheet: ActiveSheet?
@@ -67,6 +86,9 @@ public final class CadenceAppState {
     public var activeTripAmenities: [StageAmenity] = []
 
     private var didBootstrap = false
+    private var isBootstrapComplete = false
+    private var pendingIncomingFileURL: URL?
+    private var toastDismissTask: Task<Void, Never>?
     private var authObserverTask: Task<Void, Never>?
     private var debouncedSyncTask: Task<Void, Never>?
     private var lastCloudSyncCompletedAt: Date?
@@ -102,6 +124,48 @@ public final class CadenceAppState {
         self.appearanceMode = CadenceAppearanceMode(rawValue: savedAppearance ?? "system") ?? .system
 
         self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "cadence.onboardingCompleted")
+
+        wireLiveTimelineCallbacks()
+    }
+
+    private func wireLiveTimelineCallbacks() {
+        CadenceLiveActivityIntentRouter.shared.onAction = { [weak self] action in
+            await self?.liveTimeline.handleIntentAction(action)
+        }
+
+        liveTimeline.onRequestStartBackgroundRide = { [weak self] trip, amenities, climbs, speed, carbs in
+            guard let self else { return }
+            self.startLiveRide(
+                trip: trip,
+                amenities: amenities,
+                climbs: climbs,
+                plannedSpeedKmH: speed,
+                carbsPerHr: carbs,
+                presentHUD: false
+            )
+        }
+        liveTimeline.onRequestTogglePause = { [weak self] in
+            self?.activeLiveRide?.togglePause()
+        }
+        liveTimeline.onRequestLogSnack = { [weak self] in
+            self?.activeLiveRide?.logSnack()
+        }
+        liveTimeline.onRequestLogSip = { [weak self] in
+            self?.activeLiveRide?.logSip()
+        }
+        liveTimeline.onRequestSkipSnack = { [weak self] nextSec in
+            self?.activeLiveRide?.skipSnack(nextIntervalSeconds: nextSec)
+        }
+        liveTimeline.onRequestSkipSip = { [weak self] in
+            self?.activeLiveRide?.skipSip()
+        }
+        liveTimeline.onRequestIgnoreOffRoute = { [weak self] in
+            self?.activeLiveRide?.enableFreeRideMode()
+        }
+        liveTimeline.onRequestStartFromNotification = { [weak self] tripId in
+            guard let self, let trip = self.trips.first(where: { $0.id == tripId }) else { return }
+            self.startLiveTimeline(trip: trip, amenities: self.activeTripAmenities)
+        }
     }
 
     public var preferredColorScheme: ColorScheme? {
@@ -165,6 +229,28 @@ public final class CadenceAppState {
                         )
                         loadedTrips[commuteIdx] = SampleTrips.morningCommute
                     }
+                    // Repair legacy iOS-only tags ("road" / "gravel") that TimelineEngine does not recognize
+                    // and previously fell back to Commute + Arrive-by 08:30 when arriveAtMode was nil.
+                    for idx in loadedTrips.indices {
+                        let lowerTag = loadedTrips[idx].tag.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        if lowerTag == "road" || lowerTag == "gravel" {
+                            var repaired = loadedTrips[idx]
+                            if lowerTag == "road" {
+                                repaired.tag = "SPORT"
+                            } else {
+                                repaired.tag = repaired.route.distanceKm >= 160 ? "BIKEPACKING" : "ESCAPADE"
+                            }
+                            if repaired.arriveAtMode == nil {
+                                repaired.arriveAtMode = false
+                            }
+                            try? await store.upsertTrip(
+                                repaired,
+                                clientUpdatedAt: Date(),
+                                markNeedsSync: true
+                            )
+                            loadedTrips[idx] = repaired
+                        }
+                    }
                 }
                 self.trips = loadedTrips
                 self.activeTripId = loadedTrips.first?.id
@@ -204,6 +290,23 @@ public final class CadenceAppState {
             navigationPath = [.ridePlan(tripId: firstId)]
         } else if args.contains("--open-tools") {
             navigationPath = [.multiTool(initialTab: nil)]
+        } else if args.contains("--open-passport-stamp"), let firstId = activeTripId ?? trips.first?.id {
+            navigationPath = [.ridePassport(initialTripId: firstId)]
+        } else if args.contains("--open-passport") {
+            navigationPath = [.ridePassport(initialTripId: nil)]
+        }
+
+        isBootstrapComplete = true
+        await liveTimeline.scheduleMorningNudgeIfNeeded(trips: trips, riderSpecs: riderSpecs, lang: lang)
+        liveTimeline.autoArmForRideDayIfNeeded(
+            trips: trips,
+            riderSpecs: riderSpecs,
+            amenities: activeTripAmenities,
+            lang: lang
+        )
+        if let pendingFile = pendingIncomingFileURL {
+            pendingIncomingFileURL = nil
+            await processIncomingRouteFileURL(pendingFile)
         }
     }
 
@@ -228,6 +331,7 @@ public final class CadenceAppState {
             try? await store.upsertTrip(updated, clientUpdatedAt: now)
         }
         await scheduleDebouncedCloudSync()
+        await liveTimeline.scheduleMorningNudgeIfNeeded(trips: trips, riderSpecs: riderSpecs, lang: lang)
     }
 
     public func deleteTrip(_ tripId: String) async {
@@ -246,6 +350,7 @@ public final class CadenceAppState {
             try? await store.softDeleteTrip(clientId: tripId, deletedAt: Date())
         }
         await scheduleDebouncedCloudSync()
+        await liveTimeline.scheduleMorningNudgeIfNeeded(trips: trips, riderSpecs: riderSpecs, lang: lang)
     }
 
     @discardableResult
@@ -294,10 +399,18 @@ public final class CadenceAppState {
             )
         }
         await scheduleDebouncedCloudSync()
+        await liveTimeline.scheduleMorningNudgeIfNeeded(trips: trips, riderSpecs: riderSpecs, lang: lang)
     }
 
     public func handleSceneBecameActive() async {
         guard didBootstrap else { return }
+        activeLiveRide?.refreshClocksFromWallTime()
+        liveTimeline.autoArmForRideDayIfNeeded(
+            trips: trips,
+            riderSpecs: riderSpecs,
+            amenities: activeTripAmenities,
+            lang: lang
+        )
         guard case .signedIn = authState else { return }
         if let last = lastCloudSyncCompletedAt, Date().timeIntervalSince(last) < 5 {
             return
@@ -428,7 +541,7 @@ public final class CadenceAppState {
         }
         let trip = buildTrip(
             name: parsed.trackName ?? "Imported Route",
-            tag: parsed.distanceKm >= 80 ? "gravel" : "road",
+            tag: parsed.distanceKm >= 160 ? "BIKEPACKING" : "ESCAPADE",
             distanceKm: parsed.distanceKm,
             elevationGainM: Double(parsed.elevationGainM),
             coordinates: parsed.coordinates,
@@ -475,7 +588,7 @@ public final class CadenceAppState {
                 : fileURL.deletingPathExtension().lastPathComponent
             let trip = buildTrip(
                 name: title,
-                tag: parsed.distanceKm >= 80 ? "gravel" : "road",
+                tag: parsed.distanceKm >= 160 ? "BIKEPACKING" : "ESCAPADE",
                 distanceKm: parsed.distanceKm,
                 elevationGainM: Double(parsed.elevationGainM),
                 coordinates: parsed.coordinates,
@@ -498,12 +611,19 @@ public final class CadenceAppState {
 
         let coords = patch.route.coordinates ?? SampleTrips.gravelLoop.route.coordinates ?? []
         let dist = max(5.0, patch.route.distanceKm)
+        let resolvedTag = patch.tag ?? (dist >= 160 ? "BIKEPACKING" : "ESCAPADE")
+        let resolvedArchetype = RideArchetype.fromTag(resolvedTag, name: patch.name ?? trimmed)
+        let resolvedArriveAtMode: Bool = {
+            if parsed.detected.arrivalTarget != nil { return true }
+            if parsed.detected.rolloutTime != nil { return false }
+            return resolvedArchetype == .commute
+        }()
         let trip = TripProfile(
             departureDate: patch.departureDate ?? ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate]),
             departureTime: patch.departureTime ?? "08:00",
             id: "trip-\(UUID().uuidString.prefix(8).lowercased())",
             name: patch.name ?? trimmed.prefix(40).description,
-            tag: patch.tag ?? "road",
+            tag: resolvedTag,
             physics: patch.physics,
             route: RouteParams(
                 elevationGainM: patch.route.elevationGainM ?? (dist * 8.0),
@@ -516,13 +636,42 @@ public final class CadenceAppState {
                 elevationProfile: patch.route.elevationProfile
             ),
             office: patch.office,
-            weather: patch.weather
+            weather: patch.weather,
+            arriveAtMode: resolvedArriveAtMode
         )
         await saveTrip(trip)
         return trip
     }
 
     public func handleIncomingURL(_ url: URL) {
+        if url.scheme == "cadence" && url.host == "live-ride" {
+            let tripId = url.pathComponents.dropFirst().first
+            if activeLiveRide != nil {
+                isLiveRidePresented = true
+                return
+            }
+            if let tripId, let trip = trips.first(where: { $0.id == tripId }) {
+                activeTripId = trip.id
+                navigationPath = [.ridePlan(tripId: trip.id)]
+            }
+            return
+        }
+
+        if url.isFileURL {
+            guard let stagedURL = stageIncomingRouteFileToTemp(url) else {
+                incomingImportErrorAlert = lang == .fr
+                    ? "Impossible de lire ce fichier d'itinéraire."
+                    : "Could not read that route file."
+                return
+            }
+            if isBootstrapComplete {
+                Task { await processIncomingRouteFileURL(stagedURL) }
+            } else {
+                pendingIncomingFileURL = stagedURL
+            }
+            return
+        }
+
         if url.pathComponents.contains("p") {
             Task {
                 if let decoded = await planShareService.resolveAndDecodeSharedPlan(
@@ -549,6 +698,240 @@ public final class CadenceAppState {
                 await syncWithCloud(fullSync: false)
             }
         }
+    }
+
+    private func stageIncomingRouteFileToTemp(_ url: URL) -> URL? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+        }
+
+        let stagingDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cadence-incoming-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+            let destURL = stagingDir.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.copyItem(at: url, to: destURL)
+            return destURL
+        } catch {
+            return nil
+        }
+    }
+
+    private func processIncomingRouteFileURL(_ stagedURL: URL) async {
+        defer {
+            let parentDir = stagedURL.deletingLastPathComponent()
+            if parentDir.lastPathComponent.hasPrefix("cadence-incoming-") {
+                try? FileManager.default.removeItem(at: parentDir)
+            }
+        }
+
+        if let trip = await importRouteFromFileURL(stagedURL) {
+            activeSheet = nil
+            if trip.route.distanceKm >= Self.longRoutePromptThresholdKm {
+                pendingLongRouteTrip = trip
+                activeSheet = .longRouteChoice
+            } else {
+                navigationPath = [.ridePlan(tripId: trip.id)]
+                showIncomingImportToast(for: trip)
+            }
+        } else {
+            incomingImportErrorAlert = importError ?? (
+                lang == .fr
+                    ? "Impossible de lire un itinéraire valide dans ce fichier."
+                    : "Could not read a valid route from that file."
+            )
+        }
+    }
+
+    public func showIncomingImportToast(for trip: TripProfile) {
+        toastDismissTask?.cancel()
+        let toast = IncomingImportToast(
+            tripId: trip.id,
+            tripName: trip.name,
+            distanceKm: trip.route.distanceKm
+        )
+        withAnimation(CadenceMotion.standardSpring) {
+            incomingImportToast = toast
+        }
+        CadenceHaptics.success()
+
+        toastDismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(7))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self, self.incomingImportToast?.id == toast.id else { return }
+                withAnimation(CadenceMotion.standardSpring) {
+                    self.incomingImportToast = nil
+                }
+            }
+        }
+    }
+
+    public func dismissIncomingImportToast() {
+        toastDismissTask?.cancel()
+        toastDismissTask = nil
+        withAnimation(CadenceMotion.standardSpring) {
+            incomingImportToast = nil
+        }
+    }
+
+    public func openConfiguratorFromImportToast() {
+        guard let toast = incomingImportToast else { return }
+        dismissIncomingImportToast()
+        activeTripId = toast.tripId
+        activeSheet = .tripSetup
+    }
+
+    public func startLiveRide(
+        trip: TripProfile,
+        amenities: [StageAmenity],
+        climbs: [DetectedClimb],
+        plannedSpeedKmH: Double,
+        carbsPerHr: Int,
+        presentHUD: Bool = true
+    ) {
+        if let existing = activeLiveRide, existing.trip.id == trip.id, !existing.isFinished {
+            if presentHUD {
+                isLiveRidePresented = true
+            }
+            return
+        }
+        activeLiveRide?.teardown()
+        let session = LiveRideSessionManager(
+            trip: trip,
+            riderSpecs: riderSpecs,
+            amenities: amenities,
+            climbs: climbs,
+            plannedSpeedKmH: plannedSpeedKmH,
+            carbsPerHr: carbsPerHr,
+            hydrationCadence: liveTimeline.hydrationCadence,
+            lang: lang
+        )
+        session.onStateDidChange = { [weak self] updated in
+            self?.liveTimeline.syncFromLiveSession(updated)
+        }
+        session.onDidFinish = { [weak self] in
+            self?.liveTimeline.transitionToAfterRide()
+        }
+        activeLiveRide = session
+        if presentHUD {
+            isLiveRidePresented = true
+        }
+        session.start()
+
+        if !liveTimeline.isActivityActive {
+            startLiveTimeline(
+                trip: trip,
+                amenities: amenities,
+                climbs: climbs,
+                plannedSpeedKmH: plannedSpeedKmH,
+                carbsPerHr: carbsPerHr,
+                startAtPhase: .during
+            )
+        }
+    }
+
+    public func startLiveTimeline(
+        trip: TripProfile,
+        amenities: [StageAmenity],
+        climbs: [DetectedClimb]? = nil,
+        timeline: ReverseTimelineCalculation? = nil,
+        nutritionPhases: [NutritionPhase]? = nil,
+        plannedSpeedKmH: Double? = nil,
+        carbsPerHr: Int? = nil,
+        startAtPhase: RideActivityPhase = .before
+    ) {
+        let physics = PhysicsEngine.calculatePhysics(
+            physics: trip.physics,
+            route: trip.route,
+            weather: trip.weather,
+            lang: lang,
+            ftpOverride: riderSpecs.ftpWatts,
+            riderSpecs: riderSpecs
+        )
+        let activeStageDate: String? = {
+            guard let stages = trip.stages, !stages.isEmpty else { return trip.departureDate }
+            let idx = max(0, min(trip.activeStageIndex ?? 0, stages.count - 1))
+            return stages[idx].departureDate.isEmpty ? trip.departureDate : stages[idx].departureDate
+        }()
+        let extraBuffer = Int(ArchetypeChipsEngine.getChipsExtraBufferMinutes(for: trip).rounded())
+        let resolvedTimeline = timeline ?? TimelineEngine.calculateReverseTimeline(
+            route: trip.route,
+            office: trip.office,
+            weather: trip.weather,
+            tripTag: trip.tag,
+            destinationName: trip.route.destination ?? "",
+            lang: lang,
+            extraBufferMinutes: extraBuffer,
+            customChips: trip.customChips ?? [],
+            physicsSpeedOverride: ReverseTimelinePhysicsOverride(
+                effectiveSpeedKmH: physics.effectiveSpeedKmH,
+                calmSpeedKmH: physics.calmSpeedKmH,
+                arriveAtMode: trip.arriveAtMode,
+                departureTime: trip.departureTime,
+                movingTimeSeconds: physics.movingTimeSeconds,
+                logistics: trip.ruleSettings,
+                pinnedAmenities: trip.pinnedAmenities,
+                departureDate: activeStageDate,
+                isMultiDayTour: (trip.stages?.count ?? 0) > 1
+            ),
+            riderSpecs: riderSpecs
+        )
+        let movingHours = max(0.25, physics.movingTimeSeconds / 3600.0)
+        let resolvedNutrition = nutritionPhases ?? NutritionEngine.getRealFoodNutritionPlan(
+            departureTime: resolvedTimeline.hardDepartureTime,
+            lang: lang,
+            options: RealFoodNutritionPlanOptions(
+                carbTargetGPerHr: riderSpecs.carbTargetGPerHr,
+                carbPacingMode: riderSpecs.carbPacingMode,
+                riderLevel: riderSpecs.riderLevel,
+                rideHours: movingHours,
+                nutritionPreference: riderSpecs.nutritionPreference,
+                pctFtp: physics.ftpPercent,
+                carbOxidationGramPerHour: physics.carbOxidationGramPerHour,
+                totalDays: trip.stages?.count ?? 1,
+                activeChips: trip.customChips ?? [],
+                logistics: trip.ruleSettings
+            ),
+            riderSpecs: riderSpecs
+        )
+        let resolvedClimbs: [DetectedClimb] = climbs ?? {
+            guard let profile = trip.route.elevationProfile, profile.count >= 3 else { return [] }
+            return ClimbSplitsEngine.detectClimbs(
+                profile,
+                options: DetectClimbsOptions(lang: lang)
+            )
+        }()
+        let brief = RideBriefEngine.buildRideBrief(
+            trip: trip,
+            physics: physics,
+            timeline: resolvedTimeline,
+            riderSpecs: riderSpecs,
+            sectorForecast: nil,
+            amenities: amenities,
+            hasWaterScan: !amenities.isEmpty,
+            lang: lang
+        )
+
+        liveTimeline.startFullTimeline(
+            trip: trip,
+            riderSpecs: riderSpecs,
+            amenities: amenities,
+            climbs: resolvedClimbs,
+            timeline: resolvedTimeline,
+            nutritionPhases: resolvedNutrition,
+            plannedSpeedKmH: plannedSpeedKmH ?? physics.effectiveSpeedKmH,
+            carbsPerHr: carbsPerHr ?? brief.carbsPerHr,
+            lang: lang,
+            startAtPhase: startAtPhase
+        )
+    }
+
+    public func endLiveRide() {
+        activeLiveRide?.teardown()
+        activeLiveRide = nil
+        isLiveRidePresented = false
     }
 
     private func buildTrip(
@@ -587,7 +970,8 @@ public final class CadenceAppState {
                 destCoords: coordinates.last,
                 gpxFileName: gpxFileName,
                 elevationProfile: elevationProfile
-            )
+            ),
+            arriveAtMode: RideArchetype.fromTag(tag, name: name) == .commute
         )
     }
 }

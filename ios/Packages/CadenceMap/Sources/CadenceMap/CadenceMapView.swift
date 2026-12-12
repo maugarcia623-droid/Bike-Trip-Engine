@@ -13,6 +13,7 @@ public struct CadenceMapView: UIViewRepresentable {
     public let styleProvider: CadenceMapStyleProvider
     public let edgePadding: UIEdgeInsets
     public let showsMapChrome: Bool
+    public let isInteractive: Bool
     public let onSelectAmenity: ((String?) -> Void)?
     public let onSelectMarker: ((String) -> Void)?
     public let onTapCoordinate: ((LatLon) -> Void)?
@@ -22,6 +23,7 @@ public struct CadenceMapView: UIViewRepresentable {
         styleProvider: CadenceMapStyleProvider = CadenceMapStyleProvider(),
         edgePadding: UIEdgeInsets = UIEdgeInsets(top: 44, left: 32, bottom: 44, right: 32),
         showsMapChrome: Bool = true,
+        isInteractive: Bool = true,
         onSelectAmenity: ((String?) -> Void)? = nil,
         onSelectMarker: ((String) -> Void)? = nil,
         onTapCoordinate: ((LatLon) -> Void)? = nil
@@ -30,6 +32,7 @@ public struct CadenceMapView: UIViewRepresentable {
         self.styleProvider = styleProvider
         self.edgePadding = edgePadding
         self.showsMapChrome = showsMapChrome
+        self.isInteractive = isInteractive
         self.onSelectAmenity = onSelectAmenity
         self.onSelectMarker = onSelectMarker
         self.onTapCoordinate = onTapCoordinate
@@ -60,6 +63,9 @@ public struct CadenceMapView: UIViewRepresentable {
         mapView.attributionButton.tintColor = .secondaryLabel
         mapView.compassView.compassVisibility = .adaptive
         mapView.showsUserLocation = false
+        mapView.allowsScrolling = isInteractive
+        mapView.allowsZooming = isInteractive
+        mapView.allowsRotating = isInteractive
         mapView.allowsTilting = false
 
         let tapGesture = UITapGestureRecognizer(
@@ -77,6 +83,9 @@ public struct CadenceMapView: UIViewRepresentable {
     }
 
     public func updateUIView(_ mapView: MLNMapView, context: Context) {
+        mapView.allowsScrolling = isInteractive
+        mapView.allowsZooming = isInteractive
+        mapView.allowsRotating = isInteractive
         context.coordinator.onSelectAmenity = onSelectAmenity
         context.coordinator.onSelectMarker = onSelectMarker
         context.coordinator.onTapCoordinate = onTapCoordinate

@@ -196,7 +196,7 @@ public enum CadenceFonts {
         voice: CadenceFontVoice,
         tabular: Bool = false
     ) -> CTFontDescriptor {
-        let numericWeight = numericFontWeight(weight)
+        let numericWeight = numericFontWeight(weight, voice: voice)
         let rondValue: Double = voice == .rounded ? 100.0 : 0.0
         let opszValue: Double = min(32.0, max(9.0, Double(size)))
 
@@ -251,19 +251,26 @@ public enum CadenceFonts {
         return CTFontDescriptorCreateWithAttributes(attrs as CFDictionary)
     }
 
-    private static func numericFontWeight(_ weight: Font.Weight) -> Double {
-        switch weight {
-        case .ultraLight: return 200
-        case .thin: return 100
-        case .light: return 300
-        case .regular: return 400
-        case .medium: return 500
-        case .semibold: return 600
-        case .bold: return 700
-        case .heavy: return 800
-        case .black: return 900
-        default: return 400
-        }
+    private static func numericFontWeight(_ weight: Font.Weight, voice: CadenceFontVoice) -> Double {
+        let base: Double = {
+            switch weight {
+            case .ultraLight: return 200
+            case .thin: return 100
+            case .light: return 300
+            case .regular: return 400
+            case .medium: return 500
+            case .semibold: return 600
+            case .bold: return 700
+            case .heavy: return 800
+            case .black: return 900
+            default: return 400
+            }
+        }()
+        // Rounded terminals (ROND=100) appear visually lighter in CoreText than on the web;
+        // stepping up one weight grade matches the web's font-semibold / font-bold / font-extrabold hierarchy.
+        guard voice == .rounded else { return base }
+        if base >= 800 { return min(900, base + 50) }
+        return min(900, base + 100)
     }
 
     #if canImport(UIKit)

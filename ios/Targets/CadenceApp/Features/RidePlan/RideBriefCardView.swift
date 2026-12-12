@@ -9,6 +9,8 @@ public struct RideBriefCardView: View {
 
     @State private var isExpanded = true
     @State private var showWhyThisScore = true
+    @State private var activeReadinessAction: String? = nil
+    @State private var appliedFeedback: ReadinessActionAppliedInfo? = nil
 
     private var isFr: Bool { viewModel.lang == .fr }
 
@@ -78,6 +80,17 @@ public struct RideBriefCardView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(.top, 2)
                         }
+
+                        if brief.conditionsSummary != nil {
+                            Text(
+                                brief.windTerrainAlert?.estimationNote ?? (isFr
+                                    ? "Durée et heure d’arrivée estimées selon le relief et le vent prévu en terrain dégagé."
+                                    : "Duration and finish time are estimated from route hills and open-air wind forecast.")
+                            )
+                            .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
+                            .foregroundStyle(CadenceColors.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     // Readiness Gauge + Inline Verdict + Volt CTA (fixed #111111 ink!) + "Why this score"
@@ -111,10 +124,11 @@ public struct RideBriefCardView: View {
                                     Task { @MainActor in CadenceHaptics.impact(.light) }
                                     triggerReadinessAction(lift.action)
                                 } label: {
+                                    let isOpen = activeReadinessAction == canonicalReadinessAction(lift.action)
                                     HStack(spacing: 5) {
                                         Text(lift.ctaLabel)
                                             .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
-                                        CadenceKeylineIcon(.arrowRight, size: 13)
+                                        CadenceKeylineIcon(isOpen ? .chevronUp : .arrowRight, size: 13)
                                     }
                                     .foregroundStyle(CadenceColors.hex("#111111"))
                                     .padding(.horizontal, 13)
@@ -122,7 +136,10 @@ public struct RideBriefCardView: View {
                                     .background(CadenceColors.volt)
                                     .clipShape(Capsule())
                                     .overlay(
-                                        Capsule().strokeBorder(yellowVest.selectedRing.opacity(0.75), lineWidth: 1)
+                                        Capsule().strokeBorder(
+                                            yellowVest.selectedRing.opacity(isOpen ? 1.0 : 0.75),
+                                            lineWidth: isOpen ? 2 : 1
+                                        )
                                     )
                                 }
                                 .buttonStyle(CadencePressScaleButtonStyle())
@@ -154,7 +171,45 @@ public struct RideBriefCardView: View {
                     }
                     .padding(.vertical, 4)
 
-                    // Horizontal Scrollable Factor Breakdown Cards (No clipping, exact web layout)
+                    // Guided Interactive Readiness Action Card
+                    CadenceCollapsible(isOpen: activeReadinessAction != nil) {
+                        if let currentAction = activeReadinessAction {
+                            ReadinessActionCardView(
+                                action: currentAction,
+                                viewModel: viewModel,
+                                brief: brief,
+                                onOpenSpecs: {
+                                    appState.activeSheet = .garage
+                                },
+                                onOpenConfigurator: {
+                                    appState.activeTripId = viewModel.trip.id
+                                    appState.activeSheet = .tripSetup
+                                },
+                                onJumpToTab: { tab in
+                                    onSelectTab(tab)
+                                },
+                                onApplied: { info in
+                                    withAnimation(CadenceMotion.standardSpring) {
+                                        activeReadinessAction = nil
+                                        appliedFeedback = info
+                                    }
+                                },
+                                onClose: {
+                                    withAnimation(CadenceMotion.standardSpring) {
+                                        activeReadinessAction = nil
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // Confirmation + Undo strip after applying a readiness recommendation
+                    if let feedback = appliedFeedback {
+                        appliedFeedbackBanner(feedback)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+
+                    // Horizontal Scrollable Factor Breakdown Cards (Edge-to-edge scroll with 16pt leading/trailing inset)
                     CadenceCollapsible(isOpen: showWhyThisScore) {
                         VStack(alignment: .leading, spacing: 10) {
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -163,6 +218,8 @@ public struct RideBriefCardView: View {
                                         factorBreakdownCard(factor)
                                     }
                                 }
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 16)
                             }
 
                             Text(
@@ -173,30 +230,32 @@ public struct RideBriefCardView: View {
                             .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
                             .foregroundStyle(CadenceColors.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 16)
                         }
                     }
+                    .padding(.horizontal, -16)
 
                     // 3 Clean Priority Rows Directly on White Card with Right-Aligned Pill Buttons
                     if !brief.priorities.isEmpty {
                         VStack(spacing: 12) {
                             ForEach(brief.priorities) { item in
                                 let target = priorityTarget(for: item)
-                                HStack(alignment: .center, spacing: 12) {
+                                HStack(alignment: .top, spacing: 12) {
                                     CadenceIconBadge(
                                         theme: LayeredTokenTheme(item.theme),
                                         icon: priorityIconName(item.iconKey),
                                         size: .md
                                     )
 
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    VStack(alignment: .leading, spacing: 3) {
                                         Text(item.headline)
                                             .font(CadenceFonts.font(size: 13.5, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
                                             .foregroundStyle(CadenceColors.ink)
-                                            .lineLimit(2)
+                                            .fixedSize(horizontal: false, vertical: true)
                                         Text(item.detail)
                                             .font(CadenceFonts.font(size: 12, weight: .regular, voice: .sharp, relativeTo: .caption))
                                             .foregroundStyle(CadenceColors.inkMuted)
-                                            .lineLimit(1)
+                                            .fixedSize(horizontal: false, vertical: true)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -207,8 +266,10 @@ public struct RideBriefCardView: View {
                                         HStack(spacing: 4) {
                                             Text(target.label)
                                                 .font(CadenceFonts.font(size: 12, weight: .medium, voice: .rounded, relativeTo: .caption))
+                                                .lineLimit(1)
                                             CadenceKeylineIcon(.arrowUpRight, size: 12)
                                         }
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .foregroundStyle(CadenceColors.inkSecondary)
                                         .padding(.horizontal, 11)
                                         .padding(.vertical, 6)
@@ -225,8 +286,74 @@ public struct RideBriefCardView: View {
                     LaneDivider()
                         .padding(.vertical, 2)
 
-                    // Dual Footer Pills: Trip Setup + Share with Partner
-                    HStack(spacing: 10) {
+                    // Wrapping Action Pills (Consistent height, zero truncation)
+                    RideBriefActionFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                        Button {
+                            Task { @MainActor in CadenceHaptics.impact(.medium) }
+                            appState.startLiveRide(
+                                trip: viewModel.trip,
+                                amenities: viewModel.combinedAmenities,
+                                climbs: viewModel.detectedClimbs,
+                                plannedSpeedKmH: viewModel.physics.effectiveSpeedKmH,
+                                carbsPerHr: viewModel.rideBrief.carbsPerHr
+                            )
+                        } label: {
+                            HStack(spacing: 6) {
+                                CadenceKeylineIcon(.play, size: 13)
+                                Text(
+                                    appState.activeLiveRide?.trip.id == viewModel.trip.id
+                                        ? (isFr ? "Reprendre" : "Resume ride")
+                                        : (isFr ? "Démarrer" : "Start ride")
+                                )
+                                .font(CadenceFonts.font(size: 12.5, weight: .bold, voice: .rounded, relativeTo: .caption))
+                                .lineLimit(1)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(CadenceColors.hex("#111111"))
+                            .padding(.horizontal, 14)
+                            .frame(height: 38)
+                            .background(CadenceColors.volt)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+
+                        Button {
+                            Task { @MainActor in CadenceHaptics.impact(.light) }
+                            if appState.liveTimeline.isActivityActive && appState.liveTimeline.activeTripId == viewModel.trip.id {
+                                appState.liveTimeline.endActivity(immediately: true)
+                            } else {
+                                appState.startLiveTimeline(
+                                    trip: viewModel.trip,
+                                    amenities: viewModel.combinedAmenities,
+                                    climbs: viewModel.detectedClimbs,
+                                    timeline: viewModel.timeline,
+                                    nutritionPhases: viewModel.nutritionPhases,
+                                    plannedSpeedKmH: viewModel.physics.effectiveSpeedKmH,
+                                    carbsPerHr: viewModel.rideBrief.carbsPerHr,
+                                    startAtPhase: .before
+                                )
+                            }
+                        } label: {
+                            let isThisLive = appState.liveTimeline.isActivityActive && appState.liveTimeline.activeTripId == viewModel.trip.id
+                            HStack(spacing: 6) {
+                                if isThisLive {
+                                    BeaconDot(tone: .green, size: 7)
+                                } else {
+                                    CadenceKeylineIcon(.timer, size: 14)
+                                }
+                                Text(isThisLive ? (isFr ? "Live actif" : "Live active") : (isFr ? "Timeline live" : "Live Timeline"))
+                                    .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                                    .lineLimit(1)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(isThisLive ? CadenceColors.beaconGreen : CadenceColors.ink)
+                            .padding(.horizontal, 14)
+                            .frame(height: 38)
+                            .background(CadenceColors.pod)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+
                         Button {
                             Task { @MainActor in CadenceHaptics.selection() }
                             appState.activeTripId = viewModel.trip.id
@@ -236,7 +363,9 @@ public struct RideBriefCardView: View {
                                 CadenceKeylineIcon(.slidersHorizontal, size: 14)
                                 Text(isFr ? "Configurer" : "Trip setup")
                                     .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                                    .lineLimit(1)
                             }
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(CadenceColors.ink)
                             .padding(.horizontal, 14)
                             .frame(height: 38)
@@ -252,11 +381,12 @@ public struct RideBriefCardView: View {
                             appState.activeSheet = .exportSheet
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 13, weight: .semibold))
+                                CadenceKeylineIcon(.upload, size: 14)
                                 Text(isFr ? "Exporter" : "Export & Print")
                                     .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                                    .lineLimit(1)
                             }
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(CadenceColors.ink)
                             .padding(.horizontal, 14)
                             .frame(height: 38)
@@ -274,7 +404,9 @@ public struct RideBriefCardView: View {
                                 CadenceKeylineIcon(.link2, size: 14)
                                 Text(isFr ? "Partager" : "Share with partner")
                                     .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                                    .lineLimit(1)
                             }
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(CadenceColors.ink)
                             .padding(.horizontal, 14)
                             .frame(height: 38)
@@ -282,12 +414,108 @@ public struct RideBriefCardView: View {
                             .clipShape(Capsule())
                         }
                         .buttonStyle(CadencePressScaleButtonStyle())
-
-                        Spacer(minLength: 0)
                     }
                 }
             }
         }
+        .onChange(of: viewModel.trip.id) { _, _ in
+            activeReadinessAction = nil
+            appliedFeedback = nil
+        }
+    }
+
+    // MARK: - Confirmation + Undo Banner
+
+    private func appliedFeedbackBanner(_ feedback: ReadinessActionAppliedInfo) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                CadenceKeylineIcon(.circleCheck, size: 16)
+                    .foregroundStyle(CadenceColors.beaconGreen)
+                    .padding(.top, 1)
+
+                Text(feedback.summary)
+                    .font(CadenceFonts.font(size: 12.5, weight: .semibold, voice: .sharp, relativeTo: .caption))
+                    .foregroundStyle(CadenceColors.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    withAnimation(CadenceMotion.snappySpring) {
+                        appliedFeedback = nil
+                    }
+                } label: {
+                    CadenceKeylineIcon(.x, size: 13)
+                        .foregroundStyle(CadenceColors.inkMuted)
+                        .frame(width: 24, height: 24)
+                        .background(CadenceColors.card.opacity(0.8))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isFr ? "Fermer" : "Dismiss")
+            }
+
+            if feedback.jumpTab != nil || feedback.previousTrip != nil || feedback.previousBikeId != nil {
+                RideBriefActionFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                    if let tab = feedback.jumpTab {
+                        Button {
+                            Task { @MainActor in CadenceHaptics.selection() }
+                            onSelectTab(tab)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(feedback.jumpLabel ?? (isFr ? "Voir" : "View"))
+                                    .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2))
+                                    .lineLimit(1)
+                                CadenceKeylineIcon(.arrowRight, size: 11)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(CadenceColors.ink)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(CadenceColors.card)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+                    }
+
+                    if feedback.previousTrip != nil || feedback.previousBikeId != nil {
+                        Button {
+                            Task { @MainActor in CadenceHaptics.impact(.light) }
+                            if let prevBikeId = feedback.previousBikeId {
+                                viewModel.selectActiveBike(prevBikeId)
+                            }
+                            if let prevTrip = feedback.previousTrip {
+                                viewModel.applyUpdatedTrip(prevTrip, refreshSectorForecast: true)
+                            }
+                            withAnimation(CadenceMotion.snappySpring) {
+                                appliedFeedback = nil
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                CadenceKeylineIcon(.rotateCcw, size: 11)
+                                Text(isFr ? "Annuler" : "Undo")
+                                    .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2))
+                                    .lineLimit(1)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(CadenceColors.inkSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(CadenceColors.card)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(CadencePressScaleButtonStyle())
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(CadenceColors.beaconGreen.opacity(0.11))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(CadenceColors.beaconGreen.opacity(0.32), lineWidth: 1)
+        )
     }
 
     // MARK: - Horizontal Factor Breakdown Card (Unclipped `100`, unclipped `Adjust window →`)
@@ -295,7 +523,7 @@ public struct RideBriefCardView: View {
     private func factorBreakdownCard(_ factor: ReadinessFactor) -> some View {
         let lost = Int(factor.pointsLost.rounded())
         let canAct = factor.applicable && factor.action != nil && factor.ctaLabel != nil && lost >= 1
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(factor.label)
                     .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
@@ -334,33 +562,42 @@ public struct RideBriefCardView: View {
                 }
             }
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 6)
 
             if canAct {
+                let targetAction = canonicalReadinessAction(factor.action ?? factor.id)
+                let isSelected = activeReadinessAction == targetAction
+                let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
                 Button {
                     Task { @MainActor in CadenceHaptics.selection() }
-                    triggerReadinessAction(factor.action ?? factor.id)
+                    triggerReadinessAction(targetAction)
                 } label: {
                     HStack(spacing: 4) {
                         Text(factor.ctaLabel ?? fallbackCtaLabel(for: factor.id))
                             .font(CadenceFonts.font(size: 11, weight: .bold, voice: .rounded, relativeTo: .caption2))
-                            .foregroundStyle(CadenceColors.ink)
+                            .foregroundStyle(isSelected ? CadenceColors.hex("#111111") : CadenceColors.ink)
                             .lineLimit(1)
                         Spacer(minLength: 2)
-                        CadenceKeylineIcon(.arrowRight, size: 12)
-                            .foregroundStyle(CadenceColors.inkMuted)
+                        CadenceKeylineIcon(isSelected ? .chevronUp : .arrowRight, size: 12)
+                            .foregroundStyle(isSelected ? CadenceColors.hex("#111111") : CadenceColors.inkMuted)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(CadenceColors.card)
+                    .background(isSelected ? CadenceColors.volt : CadenceColors.card)
                     .clipShape(Capsule())
+                    .overlay(
+                        Capsule().strokeBorder(
+                            isSelected ? yellowVest.selectedRing.opacity(0.85) : Color.clear,
+                            lineWidth: 1.5
+                        )
+                    )
                 }
                 .buttonStyle(CadencePressScaleButtonStyle())
             }
         }
         .padding(12)
-        .frame(width: 174)
-        .frame(minHeight: 132, alignment: .topLeading)
+        .frame(width: 170)
+        .frame(maxHeight: .infinity, alignment: .topLeading)
         .background(CadenceColors.pod)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
@@ -368,18 +605,30 @@ public struct RideBriefCardView: View {
     // MARK: - Helpers
 
     private func triggerReadinessAction(_ action: String) {
-        let lower = action.lowercased()
-        if lower.contains("bike") || lower.contains("terrain") {
-            appState.activeSheet = .garage
-        } else if lower.contains("weather") || lower.contains("window") || lower.contains("effort") || lower.contains("pace") || lower.contains("light") {
-            onSelectTab(.weather)
-        } else if lower.contains("route") || lower.contains("stop") || lower.contains("water") || lower.contains("fuel") {
-            onSelectTab(.fuel)
-        } else if lower.contains("shift") || lower.contains("setup") {
-            appState.activeTripId = viewModel.trip.id
-            appState.activeSheet = .tripSetup
-        } else {
-            onSelectTab(.schedule)
+        let normalized = canonicalReadinessAction(action)
+        withAnimation(CadenceMotion.standardSpring) {
+            if activeReadinessAction == normalized {
+                activeReadinessAction = nil
+            } else {
+                appliedFeedback = nil
+                activeReadinessAction = normalized
+            }
+        }
+    }
+
+    private func canonicalReadinessAction(_ raw: String) -> String {
+        switch raw {
+        case "effort-load", "effort-pace", "checklist", "weather-window", "bike-terrain", "daylight-window", "route-stops":
+            return raw
+        default:
+            let lower = raw.lowercased()
+            if lower.contains("bike") || lower.contains("terrain") { return "bike-terrain" }
+            if lower.contains("weather") || lower.contains("window") { return "weather-window" }
+            if lower.contains("light") || lower.contains("daylight") { return "daylight-window" }
+            if lower.contains("pace") { return "effort-pace" }
+            if lower.contains("effort") || lower.contains("load") || lower.contains("shorten") { return "effort-load" }
+            if lower.contains("check") { return "checklist" }
+            return "route-stops"
         }
     }
 
@@ -420,6 +669,54 @@ public struct RideBriefCardView: View {
             return (.fuel, isFr ? "Nutrition" : "Fuel")
         case .wind, .rain, .sun:
             return (.weather, isFr ? "Météo" : "Weather")
+        }
+    }
+}
+
+private struct RideBriefActionFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 8
+    var verticalSpacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var totalWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > 0 && currentX + size.width > maxWidth {
+                currentX = 0
+                currentY += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            rowHeight = max(rowHeight, size.height)
+            totalWidth = max(totalWidth, currentX + size.width)
+            currentX += size.width + horizontalSpacing
+        }
+
+        return CGSize(width: proposal.width ?? totalWidth, height: currentY + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var currentX = bounds.minX
+        var currentY = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > bounds.minX && currentX + size.width > bounds.maxX {
+                currentX = bounds.minX
+                currentY += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            subview.place(
+                at: CGPoint(x: currentX, y: currentY),
+                proposal: ProposedViewSize(size)
+            )
+            rowHeight = max(rowHeight, size.height)
+            currentX += size.width + horizontalSpacing
         }
     }
 }

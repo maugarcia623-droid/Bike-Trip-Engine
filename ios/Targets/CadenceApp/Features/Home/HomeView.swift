@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import CadenceCore
+import CadenceServices
 import CadenceDesignSystem
 
 // MARK: - CSS flex-wrap Equivalent for SwiftUI
@@ -241,6 +242,7 @@ public struct HomeView: View {
     @State private var vibeBakeryStop: Bool = false
     @State private var vibeCircularLoop: Bool = true
     @State private var vibeLightPack: Bool = false
+    @State private var isBuildingComposerTrip: Bool = false
 
     // Composer Popovers
     @State private var showTypePopover: Bool = false
@@ -248,6 +250,7 @@ public struct HomeView: View {
     @State private var showDeparturePopover: Bool = false
     @State private var showPacePopover: Bool = false
     @State private var tripPendingDeletion: TripProfile?
+    @State private var isAtTop: Bool = true
 
     public init() {}
 
@@ -264,17 +267,32 @@ public struct HomeView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                mobileTopChrome
                 greetingAndWeatherCopy
                 plannedTripsSection
                 LaneDivider()
                     .padding(.vertical, 2)
                 dropARouteCard
+                ridePassportCard
                 multiToolCard
             }
             .padding(.horizontal, 16)
-            .padding(.top, 6)
+            .padding(.top, 10)
             .padding(.bottom, 32)
+        }
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            (geo.contentOffset.y + geo.contentInsets.top) <= 1
+        } action: { _, atTop in
+            if isAtTop != atTop {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    isAtTop = atTop
+                }
+            }
+        }
+        .cadenceTopScrollBar(isAtTop: isAtTop) {
+            mobileTopChrome
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
         }
         .background(CadenceColors.canvas)
         .toolbar(.hidden, for: .navigationBar)
@@ -335,106 +353,110 @@ public struct HomeView: View {
             return "M"
         }()
 
-        return HStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .fill(yellowVest.surface)
-                Circle()
-                    .strokeBorder(yellowVest.selectedRing, lineWidth: 1.5)
-                CadenceKeylineIcon(.infinity, size: 17)
-                    .foregroundStyle(yellowVest.primary)
-            }
-            .frame(width: 36, height: 36)
-            .accessibilityLabel("Cadence")
-
-            Button {
-                Task { @MainActor in CadenceHaptics.selection() }
-                appState.activeSheet = .weatherConditions
-            } label: {
-                HStack(spacing: 5) {
-                    BeaconDot(tone: .green, size: 6)
-                    Text(isFr ? "Météo locale" : "Weather conditions")
-                        .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                        .foregroundStyle(CadenceColors.ink)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+        return CadenceGlassContainer(spacing: 6) {
+            HStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(yellowVest.surface)
+                    Circle()
+                        .strokeBorder(yellowVest.selectedRing, lineWidth: 1.5)
+                    CadenceKeylineIcon(.infinity, size: 17)
+                        .foregroundStyle(yellowVest.primary)
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 36)
-                .background(CadenceColors.card)
-                .clipShape(Capsule())
-            }
-            .buttonStyle(CadencePressScaleButtonStyle())
+                .frame(width: 36, height: 36)
+                .accessibilityLabel("Cadence")
 
-            Button {
-                Task { @MainActor in CadenceHaptics.selection() }
-                appState.navigationPath.append(.multiTool(initialTab: nil))
-            } label: {
-                HStack(spacing: 5) {
-                    CadenceKeylineIcon(.calculator, size: 13)
-                        .foregroundStyle(CadenceColors.inkSecondary)
-                    Text(isFr ? "Multi-Tool" : "Multi-Tool")
-                        .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                        .foregroundStyle(CadenceColors.ink)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 36)
-                .background(CadenceColors.card)
-                .clipShape(Capsule())
-            }
-            .buttonStyle(CadencePressScaleButtonStyle())
-
-            Spacer(minLength: 0)
-
-            Menu {
                 Button {
-                    appState.activeSheet = .garage
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    appState.activeSheet = .weatherConditions
                 } label: {
-                    Label(isFr ? "Mon vélo & réglages" : "Your bike & specs", systemImage: "bicycle")
-                }
-                Button {
-                    appState.activeSheet = .onboarding
-                } label: {
-                    Label(isFr ? "Configuration guidée" : "Rider setup", systemImage: "figure.outdoor.cycle")
-                }
-                Divider()
-                Button {
-                    appState.navigationPath.append(.settings)
-                } label: {
-                    Label(isFr ? "Réglages de l'app" : "App settings", systemImage: "gearshape")
-                }
-            } label: {
-                ZStack(alignment: .bottomTrailing) {
-                    ZStack {
-                        Circle()
-                            .fill(CadenceColors.card)
-                        Text(initials)
-                            .font(CadenceFonts.font(size: 13, weight: .bold, voice: .rounded, relativeTo: .caption))
-                            .foregroundStyle(CadenceColors.ink)
+                    HStack(spacing: 5) {
+                        BeaconDot(tone: .green, size: 6)
+                        Text(isFr ? "Météo locale" : "Weather conditions")
+                            .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
-                    .frame(width: 36, height: 36)
-
-                    if appState.syncStatus == .synced {
-                        Circle()
-                            .fill(CadenceColors.beaconGreen)
-                            .frame(width: 9, height: 9)
-                            .overlay(Circle().strokeBorder(CadenceColors.canvas, lineWidth: 1.5))
-                    } else if appState.syncStatus == .syncing {
-                        Circle()
-                            .fill(Color.orange)
-                            .frame(width: 9, height: 9)
-                            .overlay(Circle().strokeBorder(CadenceColors.canvas, lineWidth: 1.5))
-                    } else if !appState.hasCompletedOnboarding {
-                        Circle()
-                            .fill(CadenceColors.beaconRed)
-                            .frame(width: 9, height: 9)
-                            .overlay(Circle().strokeBorder(CadenceColors.canvas, lineWidth: 1.5))
-                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .contentShape(Capsule())
                 }
+                .buttonStyle(CadencePressScaleButtonStyle())
+                .cadenceLiquidGlass(in: Capsule())
+
+                Button {
+                    Task { @MainActor in CadenceHaptics.selection() }
+                    appState.navigationPath.append(.multiTool(initialTab: nil))
+                } label: {
+                    HStack(spacing: 5) {
+                        CadenceKeylineIcon(.calculator, size: 13)
+                            .foregroundStyle(.secondary)
+                        Text(isFr ? "Multi-Tool" : "Multi-Tool")
+                            .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(CadencePressScaleButtonStyle())
+                .cadenceLiquidGlass(in: Capsule())
+
+                Spacer(minLength: 0)
+
+                Menu {
+                    Button {
+                        appState.navigationPath.append(.ridePassport(initialTripId: nil))
+                    } label: {
+                        Label(isFr ? "Carnet de route" : "Ride Passport", systemImage: "seal.fill")
+                    }
+                    Button {
+                        appState.activeSheet = .garage
+                    } label: {
+                        Label(isFr ? "Mon vélo & réglages" : "Your bike & specs", systemImage: "bicycle")
+                    }
+                    Button {
+                        appState.activeSheet = .onboarding
+                    } label: {
+                        Label(isFr ? "Configuration guidée" : "Rider setup", systemImage: "figure.outdoor.cycle")
+                    }
+                    Divider()
+                    Button {
+                        appState.navigationPath.append(.settings)
+                    } label: {
+                        Label(isFr ? "Réglages de l'app" : "App settings", systemImage: "gearshape")
+                    }
+                } label: {
+                    Text(initials)
+                        .font(CadenceFonts.font(size: 13, weight: .bold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .overlay(alignment: .bottomTrailing) {
+                            if appState.syncStatus == .synced {
+                                Circle()
+                                    .fill(CadenceColors.beaconGreen)
+                                    .frame(width: 7, height: 7)
+                                    .padding(4.5)
+                            } else if appState.syncStatus == .syncing {
+                                Circle()
+                                    .fill(Color.orange)
+                                    .frame(width: 7, height: 7)
+                                    .padding(4.5)
+                            } else if !appState.hasCompletedOnboarding {
+                                Circle()
+                                    .fill(CadenceColors.beaconRed)
+                                    .frame(width: 7, height: 7)
+                                    .padding(4.5)
+                            }
+                        }
+                        .contentShape(Circle())
+                        .cadenceLiquidGlass(in: Circle())
+                }
+                .accessibilityLabel(isFr ? "Profil et vélo" : "Profile and bike")
             }
-            .accessibilityLabel(isFr ? "Profil et vélo" : "Profile and bike")
         }
     }
 
@@ -513,7 +535,7 @@ public struct HomeView: View {
 
             if !classified.planned.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
                         ForEach(classified.planned) { trip in
                             CompactTripCarouselCard(
                                 trip: trip,
@@ -573,6 +595,7 @@ public struct HomeView: View {
                         }
                         .buttonStyle(CadencePressScaleButtonStyle())
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .scrollTargetLayout()
                 }
                 .scrollTargetBehavior(.viewAligned)
@@ -1007,6 +1030,7 @@ public struct HomeView: View {
                     .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
                 }
                 .buttonStyle(CadencePressScaleButtonStyle())
+                .disabled(isBuildingComposerTrip)
 
                 Button {
                     Task {
@@ -1017,8 +1041,18 @@ public struct HomeView: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        CadenceKeylineIcon(.bike, size: 15)
-                        Text(isFr ? "Créer mon plan" : "Build Ride Plan")
+                        if isBuildingComposerTrip {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(CadenceColors.hex("#111111"))
+                        } else {
+                            CadenceKeylineIcon(.bike, size: 15)
+                        }
+                        Text(
+                            isBuildingComposerTrip
+                                ? (isFr ? "Traçage…" : "Routing…")
+                                : (isFr ? "Créer mon plan" : "Build Ride Plan")
+                        )
                             .font(CadenceFonts.font(size: 13, weight: .bold, voice: .rounded, relativeTo: .caption))
                     }
                     .foregroundStyle(CadenceColors.hex("#111111"))
@@ -1028,6 +1062,7 @@ public struct HomeView: View {
                     .overlay(Capsule().strokeBorder(Color.black.opacity(0.1), lineWidth: 1))
                 }
                 .buttonStyle(CadencePressScaleButtonStyle())
+                .disabled(isBuildingComposerTrip)
             }
         }
     }
@@ -1394,30 +1429,105 @@ public struct HomeView: View {
     }
 
     private func createTripFromComposer() async -> TripProfile? {
+        guard !isBuildingComposerTrip else { return nil }
+        isBuildingComposerTrip = true
+        defer { isBuildingComposerTrip = false }
+
         let sched = resolvedScheduleDateAndTime()
         let origin = startLocationText.trimmingCharacters(in: .whitespacesAndNewlines)
         let dest = destLocationText.trimmingCharacters(in: .whitespacesAndNewlines)
         let chips = Array(Set(rideType.baseChips + (vibeBakeryStop ? ["coffee-stop"] : [])))
         let luggage = vibeLightPack ? 0.5 : rideType.defaultLuggageKg
+
+        var resolvedCoords: [LatLon]? = nil
+        var resolvedDistKm: Double = distanceKm
+        var resolvedGainM: Double = distanceKm * 7.5
+        var resolvedLossM: Double? = nil
+        var resolvedElevationProfile: [ElevationProfilePoint]? = nil
+        var resolvedOriginCoords: LatLon? = nil
+        var resolvedDestCoords: LatLon? = nil
+        var resolvedCueSheet: [RouteCueStep]? = nil
+        var resolvedRouteMode: String = vibeCircularLoop ? "manual-radius" : "corridor"
+        var resolvedRadiusMeters: Double? = vibeCircularLoop ? max(1000.0, (distanceKm / 2.0) * 1000.0) : nil
+
+        if vibeCircularLoop && !origin.isEmpty {
+            if let loopResult = try? await appState.routingService.generateBikeLoopRoute(
+                originText: origin,
+                targetDistanceKm: distanceKm,
+                shape: .loop,
+                bearingDeg: 45.0,
+                lang: appState.lang
+            ), loopResult.route.coordinates.count >= 2 {
+                resolvedCoords = loopResult.route.coordinates
+                resolvedDistKm = (loopResult.route.distanceKm * 10.0).rounded() / 10.0
+                resolvedOriginCoords = loopResult.originCoordinates
+                resolvedDestCoords = loopResult.originCoordinates
+                resolvedCueSheet = loopResult.route.cueSheet
+                resolvedRouteMode = "corridor"
+                resolvedRadiusMeters = nil
+
+                if let dem = await appState.elevationService.fetchDemElevationProfile(
+                    coordinates: loopResult.route.coordinates,
+                    totalDistanceKm: loopResult.route.distanceKm
+                ) {
+                    resolvedGainM = Double(dem.elevationGainM)
+                    resolvedLossM = Double(dem.elevationLossM)
+                    resolvedElevationProfile = dem.elevationProfile
+                } else {
+                    resolvedGainM = Double(loopResult.route.elevationGainM ?? (resolvedDistKm * 6.5))
+                }
+            }
+        } else if !vibeCircularLoop && !origin.isEmpty && !dest.isEmpty {
+            if let corridorResult = try? await appState.routingService.calculateAutoBikeRoute(
+                originText: origin,
+                destText: dest,
+                lang: appState.lang
+            ), corridorResult.coordinates.count >= 2 {
+                resolvedCoords = corridorResult.coordinates
+                resolvedDistKm = (corridorResult.distanceKm * 10.0).rounded() / 10.0
+                resolvedOriginCoords = corridorResult.coordinates.first
+                resolvedDestCoords = corridorResult.coordinates.last
+                resolvedCueSheet = corridorResult.cueSheet
+                resolvedRouteMode = "corridor"
+                resolvedRadiusMeters = nil
+
+                if let dem = await appState.elevationService.fetchDemElevationProfile(
+                    coordinates: corridorResult.coordinates,
+                    totalDistanceKm: corridorResult.distanceKm
+                ) {
+                    resolvedGainM = Double(dem.elevationGainM)
+                    resolvedLossM = Double(dem.elevationLossM)
+                    resolvedElevationProfile = dem.elevationProfile
+                } else {
+                    resolvedGainM = Double(corridorResult.elevationGainM ?? (resolvedDistKm * 6.5))
+                }
+            }
+        }
+
         let title: String = {
             if !origin.isEmpty && !dest.isEmpty && !vibeCircularLoop {
                 return "\(origin) → \(dest)"
             }
+            if !origin.isEmpty && vibeCircularLoop {
+                let shortOrigin = origin.split(separator: ",").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? origin
+                return isFr
+                    ? "\(shortOrigin) · Boucle \(Int(resolvedDistKm.rounded())) km"
+                    : "\(shortOrigin) · \(Int(resolvedDistKm.rounded())) km Loop"
+            }
             if !origin.isEmpty {
                 return "\(origin) \(rideType.label(isFr: isFr))"
             }
-            return "\(rideType.label(isFr: isFr)) · \(Int(distanceKm.rounded())) km"
+            return "\(rideType.label(isFr: isFr)) · \(Int(resolvedDistKm.rounded())) km"
         }()
 
         let activeBike = BikeSpecsCatalog.getActiveBike(appState.riderSpecs)
-        let coords = SampleTrips.gravelLoop.route.coordinates ?? []
         let trip = TripProfile(
             departureDate: sched.date,
             departureTime: sched.time,
             id: "trip-\(UUID().uuidString.prefix(8).lowercased())",
             name: title,
             tag: rideType.tag,
-            description: "\(Int(distanceKm.rounded())) km · \(Int(customSpeedKmH.rounded())) km/h",
+            description: "\(Int(resolvedDistKm.rounded())) km · \(Int(customSpeedKmH.rounded())) km/h",
             physics: PhysicsParams(
                 luggageWeightKg: luggage,
                 riderWeightKg: appState.riderSpecs.riderWeightKg,
@@ -1427,13 +1537,21 @@ public struct HomeView: View {
                 crr: activeBike.crr
             ),
             route: RouteParams(
-                elevationGainM: distanceKm * 7.5,
+                elevationGainM: resolvedGainM,
+                elevationLossM: resolvedLossM,
                 origin: origin.isEmpty ? (isFr ? "Départ local" : "Local start") : origin,
-                destination: vibeCircularLoop ? (origin.isEmpty ? title : origin) : (dest.isEmpty ? (isFr ? "Arrivée" : "Destination") : dest),
-                distanceKm: distanceKm,
+                destination: vibeCircularLoop
+                    ? (origin.isEmpty ? (isFr ? "Boucle \(Int(resolvedDistKm.rounded())) km" : "\(Int(resolvedDistKm.rounded())) km Loop") : origin)
+                    : (dest.isEmpty ? (isFr ? "Arrivée" : "Destination") : dest),
+                distanceKm: resolvedDistKm,
                 targetSpeedKmH: customSpeedKmH,
-                coordinates: coords,
-                routeMode: "corridor"
+                coordinates: resolvedCoords,
+                routeMode: resolvedRouteMode,
+                originCoords: resolvedOriginCoords,
+                destCoords: resolvedDestCoords,
+                radiusMeters: resolvedRadiusMeters,
+                elevationProfile: resolvedElevationProfile,
+                cueSheet: resolvedCueSheet
             ),
             office: OfficeConstraints(
                 shiftStartTime: arriveAtMode ? sched.time : "12:00",
@@ -1496,6 +1614,141 @@ public struct HomeView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Collectible Ride Passport Preview Card
+
+    private var ridePassportCard: some View {
+        let booklet = RidePassportEngine.buildBooklet(
+            trips: appState.trips,
+            riderSpecs: appState.riderSpecs,
+            riderName: appState.userProfile.name,
+            lang: appState.lang
+        )
+        let summary = booklet.summary
+        let previewStamps = Array(booklet.stamps.prefix(2))
+
+        return Button {
+            Task { @MainActor in CadenceHaptics.selection() }
+            appState.navigationPath.append(.ridePassport(initialTripId: nil))
+        } label: {
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text(isFr ? "CARNET DE ROUTE" : "RIDE PASSPORT")
+                            .font(CadenceFonts.font(size: 10, weight: .heavy, voice: .rounded, relativeTo: .caption2))
+                            .tracking(1.1)
+                            .foregroundStyle(PassportBookColors.coverFoilSecondary)
+
+                        if summary.stampedCount > 0 {
+                            Text("\(summary.stampedCount)")
+                                .font(CadenceFonts.font(size: 10, weight: .heavy, voice: .rounded, relativeTo: .caption2, tabular: true))
+                                .foregroundStyle(CadenceColors.hex("#111111"))
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 2)
+                                .background(CadenceColors.volt)
+                                .clipShape(Capsule())
+                        }
+                    }
+
+                    Text(
+                        summary.stampedCount > 0
+                            ? (isFr ? "Tes tampons de sortie" : "Your vintage ride stamps")
+                            : (isFr ? "Tamponne tes sorties" : "Collect inked ride stamps")
+                    )
+                    .font(CadenceFonts.font(size: 16, weight: .bold, voice: .rounded, relativeTo: .headline))
+                    .foregroundStyle(PassportBookColors.coverFoilPrimary)
+                    .multilineTextAlignment(.leading)
+
+                    if summary.stampedCount > 0 {
+                        HStack(spacing: 4) {
+                            Text("\(Int(summary.totalDistanceKm.rounded())) km · +\(summary.totalElevationGainM) m ·")
+                            CadenceKeylineIcon(.croissant, size: 12)
+                            Text(String(format: "%.1f", summary.totalCroissantsEarned))
+                        }
+                        .font(CadenceFonts.font(size: 12, weight: .regular, voice: .sharp, relativeTo: .caption, tabular: true))
+                        .foregroundStyle(PassportBookColors.coverFoilSecondary)
+                        .lineLimit(1)
+                    } else {
+                        Text(isFr ? "Routes, croissants & souvenirs à encrer" : "Route silhouettes, croissants & ride notes")
+                            .font(CadenceFonts.font(size: 12, weight: .regular, voice: .sharp, relativeTo: .caption))
+                            .foregroundStyle(PassportBookColors.coverFoilSecondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+
+                    HStack(spacing: 4) {
+                        Text(isFr ? "Ouvrir le carnet" : "Open passport")
+                            .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        CadenceKeylineIcon(.chevronRight, size: 12)
+                    }
+                    .foregroundStyle(PassportBookColors.coverFoilPrimary)
+                    .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Overlapping tactile mini-stamp preview sitting on a warm paper corner
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(PassportPaperPalette.pageBackground)
+                        .frame(width: 96, height: 96)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                .strokeBorder(
+                                    PassportPaperPalette.pageRule,
+                                    style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+                                )
+                                .padding(4)
+                        )
+
+                    if let first = previewStamps.first {
+                        if previewStamps.count > 1 {
+                            VintageStampArtworkView(
+                                stamp: previewStamps[1],
+                                isGhost: !previewStamps[1].isStamped,
+                                lang: appState.lang,
+                                applyNaturalTilt: false
+                            )
+                            .frame(width: 62, height: 62)
+                            .offset(x: 12, y: 10)
+                            .rotationEffect(.degrees(7))
+                            .opacity(0.65)
+                        }
+
+                        VintageStampArtworkView(
+                            stamp: first,
+                            isGhost: false,
+                            lang: appState.lang,
+                            applyNaturalTilt: false,
+                            lightTilt: CGPoint(x: 0.24, y: -0.18)
+                        )
+                        .frame(width: 74, height: 74)
+                        .offset(x: previewStamps.count > 1 ? -6 : 0, y: previewStamps.count > 1 ? -4 : 0)
+                        .rotationEffect(.degrees(-5))
+                    } else {
+                        CadenceKeylineIcon(.sparkles, size: 26)
+                            .foregroundStyle(PassportInkColor.bordeaux.color)
+                    }
+                }
+                .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
+            }
+            .padding(16)
+            .background(PassportBookColors.coverLinen)
+            .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius - 6, style: .continuous)
+                    .strokeBorder(
+                        PassportBookColors.coverFoilPrimary.opacity(0.22),
+                        style: StrokeStyle(lineWidth: 1, dash: [5, 4])
+                    )
+                    .padding(6)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius, style: .continuous)
+                    .strokeBorder(PassportBookColors.coverBorder, lineWidth: 1)
+            )
+        }
+        .buttonStyle(CadencePressScaleButtonStyle())
     }
 
     // MARK: - Cycling Multi-Tool Card (Natural Wrapping FlowLayout, Zero Truncation)
@@ -1620,7 +1873,7 @@ private struct CompactTripCarouselCard: View {
         let style = rideStyleInfo(trip.tag)
 
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
                 CadenceFlowLayout(spacing: 6, lineSpacing: 6) {
                     CadenceBadge(
                         dateBadge.text,
@@ -1641,6 +1894,8 @@ private struct CompactTripCarouselCard: View {
                         CadenceBadge(style.label, theme: style.theme, icon: style.icon, size: .md)
                     }
                 }
+
+                Spacer(minLength: 14)
 
                 HStack(alignment: .bottom, spacing: 10) {
                     VStack(alignment: .leading, spacing: 7) {
@@ -1681,7 +1936,7 @@ private struct CompactTripCarouselCard: View {
                 }
             }
             .padding(14)
-            .frame(width: 268, alignment: .topLeading)
+            .frame(minWidth: 268, maxWidth: 268, minHeight: 132, maxHeight: .infinity, alignment: .topLeading)
             .background(CadenceColors.card)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(

@@ -54,6 +54,8 @@ private struct RootNavigationView: View {
                         SettingsView()
                     case .multiTool(let initialTab):
                         CyclingMultiToolView(initialTab: initialTab)
+                    case .ridePassport(let initialTripId):
+                        RidePassportView(initialTripId: initialTripId)
                     }
                 }
         }
@@ -155,5 +157,149 @@ private struct RootNavigationView: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $state.isLiveRidePresented) {
+            if let liveRide = appState.activeLiveRide {
+                LiveRideModeView(session: liveRide) {
+                    appState.endLiveRide()
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                if let liveRide = appState.activeLiveRide, !appState.isLiveRidePresented, !liveRide.isFinished {
+                    Button {
+                        CadenceHaptics.selection()
+                        appState.isLiveRidePresented = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(CadenceColors.hex("#111111"))
+                                .frame(width: 8, height: 8)
+                            Text(
+                                appState.lang == .fr
+                                    ? "Sortie en cours · \(String(format: "%.1f", liveRide.remainingKm)) km restants"
+                                    : "Live Ride active · \(String(format: "%.1f", liveRide.remainingKm)) km left"
+                            )
+                            .font(CadenceFonts.font(size: 13, weight: .bold, voice: .rounded, relativeTo: .caption, tabular: true))
+                            .foregroundStyle(CadenceColors.hex("#111111"))
+                            .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(CadenceColors.hex("#111111"))
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .background(CadenceColors.volt)
+                        .clipShape(Capsule())
+                        .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 6)
+                    }
+                    .buttonStyle(CadencePressScaleButtonStyle())
+                    .padding(.horizontal, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+
+                if let toast = appState.incomingImportToast {
+                    IncomingImportToastBanner(
+                        toast: toast,
+                        lang: appState.lang,
+                        onCustomize: { appState.openConfiguratorFromImportToast() },
+                        onDismiss: { appState.dismissIncomingImportToast() }
+                    )
+                    .padding(.horizontal, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .padding(.bottom, 12)
+        }
+        .animation(CadenceMotion.standardSpring, value: appState.incomingImportToast)
+        .animation(CadenceMotion.standardSpring, value: appState.isLiveRidePresented)
+        .alert(
+            appState.lang == .fr ? "Importation impossible" : "Import failed",
+            isPresented: Binding(
+                get: { appState.incomingImportErrorAlert != nil },
+                set: { if !$0 { appState.incomingImportErrorAlert = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                appState.incomingImportErrorAlert = nil
+            }
+        } message: {
+            Text(appState.incomingImportErrorAlert ?? "")
+        }
+    }
+}
+
+private struct IncomingImportToastBanner: View {
+    let toast: IncomingImportToast
+    let lang: CadenceLang
+    let onCustomize: () -> Void
+    let onDismiss: () -> Void
+
+    private var isFr: Bool { lang == .fr }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(CadenceColors.beaconGreen)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isFr ? "Trace importée" : "Route loaded")
+                    .font(CadenceFonts.font(size: 13.5, weight: .bold, voice: .rounded, relativeTo: .subheadline))
+                    .foregroundStyle(CadenceColors.ink)
+                    .lineLimit(1)
+                Text("\(toast.tripName) · \(Int(toast.distanceKm.rounded())) km")
+                    .font(CadenceFonts.font(size: 12, weight: .medium, voice: .sharp, relativeTo: .caption))
+                    .foregroundStyle(CadenceColors.inkSecondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                onCustomize()
+            } label: {
+                Text(isFr ? "Ajuster" : "Customize")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(CadenceColors.hex("#111111"))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 13)
+                    .frame(height: 34)
+                    .background(CadenceColors.volt)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(CadencePressScaleButtonStyle())
+
+            Button {
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(CadenceColors.inkMuted)
+                    .frame(width: 26, height: 26)
+                    .background(CadenceColors.pod)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isFr ? "Fermer" : "Dismiss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(CadenceColors.card)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(CadenceColors.ink.opacity(0.10), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.22), radius: 16, x: 0, y: 8)
+        .gesture(
+            DragGesture(minimumDistance: 12)
+                .onEnded { value in
+                    if value.translation.height > 20 {
+                        onDismiss()
+                    }
+                }
+        )
     }
 }

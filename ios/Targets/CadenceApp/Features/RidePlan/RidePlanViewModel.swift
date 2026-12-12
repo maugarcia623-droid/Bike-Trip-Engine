@@ -18,8 +18,8 @@ public enum RidePlanTab: String, Identifiable, CaseIterable, Sendable {
 @MainActor
 public final class RidePlanViewModel {
     public var trip: TripProfile
-    public let riderSpecs: RiderBikeSpecs
-    public let lang: CadenceLang
+    public var riderSpecs: RiderBikeSpecs { appState.riderSpecs }
+    public var lang: CadenceLang { appState.lang }
 
     private let appState: CadenceAppState
     private let offlineManager: OfflineVectorPackManager
@@ -38,7 +38,12 @@ public final class RidePlanViewModel {
     public var resupplyAmenities: [StageAmenity] = []
     public var isLoadingAmenities: Bool = false
     public var isSyncingWeather: Bool = false
+    public var sectorForecast: RouteWeatherAnalysis?
+    public var isLoadingSectorForecast: Bool = false
     public var selectedAmenityCategory: AmenityCategory?
+
+    private var sectorForecastPacingSignature: String?
+    private var debouncedPaceRefreshTask: Task<Void, Never>?
 
     public var offlineProgress: OfflineVectorPackProgress?
     public var offlineResult: OfflineVectorPackResult?
@@ -53,8 +58,6 @@ public final class RidePlanViewModel {
 
     public init(trip: TripProfile, appState: CadenceAppState) {
         self.trip = trip
-        self.riderSpecs = appState.riderSpecs
-        self.lang = appState.lang
         self.appState = appState
         self.offlineManager = OfflineVectorPackManager(
             tileStorage: MapLibreOfflineTileStorageClient()
@@ -63,7 +66,7 @@ public final class RidePlanViewModel {
 
     // MARK: - Reactive CadenceCore Computations
 
-    public var physics: PhysicsCalculationResult {
+    public var basePhysics: PhysicsCalculationResult {
         PhysicsEngine.calculatePhysics(
             physics: trip.physics,
             route: trip.route,
@@ -74,6 +77,46 @@ public final class RidePlanViewModel {
         )
     }
 
+    private var currentPacingSignature: String {
+        let mode = trip.route.pacingMode ?? "speed"
+        let spd = Int((trip.route.targetSpeedKmH * 10.0).rounded())
+        let watts = Int((trip.route.targetEffortWatts ?? 0).rounded())
+        let dist = Int((trip.route.distanceKm * 10.0).rounded())
+        let arrive = trip.arriveAtMode == false ? "dep" : "arr"
+        let timeKey = trip.arriveAtMode == false
+            ? (trip.departureTime ?? "")
+            : trip.office.targetGateArrivalTime
+        return "\(trip.id):\(mode):\(spd):\(watts):\(dist):\(arrive):\(timeKey):\(riderSpecs.activeBikeId)"
+    }
+
+    public var hasFreshSectorConditions: Bool {
+        sectorForecast?.conditionsSummary != nil && sectorForecastPacingSignature == currentPacingSignature
+    }
+
+    public var physics: PhysicsCalculationResult {
+        guard hasFreshSectorConditions else {
+            return basePhysics
+        }
+        return RouteConditionsEngine.applySectorConditionsEstimate(
+            base: basePhysics,
+            summary: sectorForecast?.conditionsSummary
+        )
+    }
+
+    public var isArriveAtMode: Bool {
+        trip.arriveAtMode != false
+    }
+
+    public var extraBufferMinutes: Int {
+        Int(ArchetypeChipsEngine.getChipsExtraBufferMinutes(for: trip).rounded())
+    }
+
+    public var activeStageDepartureDate: String? {
+        guard let stages = trip.stages, !stages.isEmpty else { return trip.departureDate }
+        let idx = max(0, min(trip.activeStageIndex ?? 0, stages.count - 1))
+        return stages[idx].departureDate.isEmpty ? trip.departureDate : stages[idx].departureDate
+    }
+
     public var timeline: ReverseTimelineCalculation {
         TimelineEngine.calculateReverseTimeline(
             route: trip.route,
@@ -82,7 +125,7 @@ public final class RidePlanViewModel {
             tripTag: trip.tag,
             destinationName: trip.route.destination ?? "",
             lang: lang,
-            extraBufferMinutes: 0,
+            extraBufferMinutes: extraBufferMinutes,
             customChips: trip.customChips ?? [],
             physicsSpeedOverride: ReverseTimelinePhysicsOverride(
                 effectiveSpeedKmH: physics.effectiveSpeedKmH,
@@ -92,7 +135,7 @@ public final class RidePlanViewModel {
                 movingTimeSeconds: physics.movingTimeSeconds,
                 logistics: trip.ruleSettings,
                 pinnedAmenities: trip.pinnedAmenities,
-                departureDate: trip.departureDate,
+                departureDate: activeStageDepartureDate,
                 isMultiDayTour: (trip.stages?.count ?? 0) > 1
             ),
             riderSpecs: riderSpecs
@@ -146,7 +189,7 @@ public final class RidePlanViewModel {
     public var visibility: RideVisibilityAnalysis {
         SolarVisibilityEngine.calculateRideVisibility(
             trip: trip,
-            customDate: trip.departureDate,
+            customDate: activeStageDepartureDate,
             customRolloutTime: timeline.hardDepartureTime,
             effectiveSpeedOverrideKmH: physics.effectiveSpeedKmH
         )
@@ -182,10 +225,13 @@ public final class RidePlanViewModel {
 
     public var kitRecommendation: KitRecommendation {
         KitAdvisor.getKitRecommendation(
-            weather: trip.weather,
+            weather: sectorForecast?.worstCaseWeather ?? trip.weather,
             solarPhase: visibility.rolloutPhase,
             lang: lang,
-            options: KitAdvisorOptions(ridingSpeedKmH: physics.effectiveSpeedKmH)
+            options: KitAdvisorOptions(
+                ridingSpeedKmH: physics.effectiveSpeedKmH,
+                coldestSectorLabel: sectorForecast?.coldestSectorLabel
+            )
         )
     }
 
@@ -212,20 +258,16 @@ public final class RidePlanViewModel {
         return map.values.sorted { $0.routeKm < $1.routeKm }
     }
 
-    public var checklistItems: [ChecklistItem] {
-        let base = RideReadinessEngine.buildEffectiveChecklist(
+    public var checklistState: EffectiveChecklistState {
+        RideReadinessEngine.buildEffectiveChecklistState(
             trip,
             riderSpecs: riderSpecs,
             lang: lang
         )
-        let checkedIds = Set(trip.checklist.filter(\.checked).map(\.id))
-        return base.map { item in
-            var copy = item
-            if checkedIds.contains(item.id) {
-                copy.checked = true
-            }
-            return copy
-        }
+    }
+
+    public var checklistItems: [ChecklistItem] {
+        checklistState.items
     }
 
     public var rideBrief: RideBriefData {
@@ -237,7 +279,7 @@ public final class RidePlanViewModel {
             physics: physics,
             timeline: timeline,
             riderSpecs: riderSpecs,
-            sectorForecast: nil,
+            sectorForecast: sectorForecast,
             amenities: combinedAmenities,
             hasWaterScan: !resupplyAmenities.isEmpty,
             lang: lang
@@ -299,13 +341,68 @@ public final class RidePlanViewModel {
     // MARK: - Live Mutations & Async Actions
 
     public func updateDepartureTime(_ hhmm: String) {
-        trip.departureTime = hhmm
-        Task { await appState.saveTrip(trip) }
+        updateAnchorTime(hhmm)
+    }
+
+    public func setChronometryMode(arriveAt: Bool) {
+        guard isArriveAtMode != arriveAt || trip.arriveAtMode == nil else { return }
+        let solved = timeline
+        trip.arriveAtMode = arriveAt
+        if arriveAt {
+            trip.office.targetGateArrivalTime = solved.gateArrivalTime
+            trip.office.shiftStartTime = solved.shiftStartTime
+        } else {
+            trip.departureTime = solved.hardDepartureTime
+        }
+        Task {
+            await appState.saveTrip(trip)
+            await refreshRouteSectorForecast()
+        }
+    }
+
+    public func updateAnchorTime(_ hhmm: String) {
+        guard hhmm.contains(":") else { return }
+        if isArriveAtMode {
+            let baseGate = !trip.office.targetGateArrivalTime.isEmpty
+                ? trip.office.targetGateArrivalTime
+                : (!trip.office.shiftStartTime.isEmpty ? trip.office.shiftStartTime : "08:30")
+            let baseShift = !trip.office.shiftStartTime.isEmpty ? trip.office.shiftStartTime : baseGate
+            let delta = TimelineEngine.parseHHMM(hhmm) - TimelineEngine.parseHHMM(baseGate)
+            trip.office.targetGateArrivalTime = hhmm
+            trip.office.shiftStartTime = TimelineEngine.addMinutesToTime(baseShift, delta)
+        } else {
+            trip.departureTime = hhmm
+        }
+        Task {
+            await appState.saveTrip(trip)
+            await refreshRouteSectorForecast()
+        }
+    }
+
+    public func nudgeAnchorTime(byMinutes delta: Int) {
+        if isArriveAtMode {
+            let baseGate = !trip.office.targetGateArrivalTime.isEmpty
+                ? trip.office.targetGateArrivalTime
+                : (!trip.office.shiftStartTime.isEmpty ? trip.office.shiftStartTime : "08:30")
+            let baseShift = !trip.office.shiftStartTime.isEmpty ? trip.office.shiftStartTime : baseGate
+            trip.office.targetGateArrivalTime = TimelineEngine.addMinutesToTime(baseGate, delta)
+            trip.office.shiftStartTime = TimelineEngine.addMinutesToTime(baseShift, delta)
+        } else {
+            let baseDep = (trip.departureTime?.isEmpty == false)
+                ? trip.departureTime!
+                : timeline.hardDepartureTime
+            trip.departureTime = TimelineEngine.addMinutesToTime(baseDep, delta)
+        }
+        Task {
+            await appState.saveTrip(trip)
+            await refreshRouteSectorForecast()
+        }
     }
 
     public func updateTargetSpeed(_ speedKmH: Double) {
-        trip.route.targetSpeedKmH = speedKmH
-        Task { await appState.saveTrip(trip) }
+        trip.route.pacingMode = "speed"
+        trip.route.targetSpeedKmH = max(10, min(45, speedKmH))
+        scheduleDebouncedPaceRefresh(delayMs: 260)
     }
 
     public func updateGearWeightKg(_ kg: Double) {
@@ -322,15 +419,27 @@ public final class RidePlanViewModel {
     public func setPacingMode(_ mode: String) {
         trip.route.pacingMode = mode
         if mode == "effort" && (trip.route.targetEffortWatts ?? 0) <= 0 {
-            trip.route.targetEffortWatts = max(90, (physics.baselineLegWatts).rounded())
+            trip.route.targetEffortWatts = max(90, basePhysics.baselineLegWatts.rounded())
         }
-        Task { await appState.saveTrip(trip) }
+        scheduleDebouncedPaceRefresh(delayMs: 0)
     }
 
     public func updateTargetEffortWatts(_ watts: Double) {
         trip.route.pacingMode = "effort"
-        trip.route.targetEffortWatts = max(60, watts)
-        Task { await appState.saveTrip(trip) }
+        trip.route.targetEffortWatts = max(60, min(450, watts))
+        scheduleDebouncedPaceRefresh(delayMs: 260)
+    }
+
+    private func scheduleDebouncedPaceRefresh(delayMs: Int) {
+        debouncedPaceRefreshTask?.cancel()
+        debouncedPaceRefreshTask = Task { [weak self] in
+            if delayMs > 0 {
+                try? await Task.sleep(for: .milliseconds(delayMs))
+            }
+            guard !Task.isCancelled, let self else { return }
+            await self.appState.saveTrip(self.trip)
+            await self.refreshRouteSectorForecast()
+        }
     }
 
     public func updateWeatherSimulation(
@@ -360,6 +469,50 @@ public final class RidePlanViewModel {
         Task { await appState.saveTrip(trip) }
     }
 
+    public func applyUpdatedTrip(_ updated: TripProfile, refreshSectorForecast: Bool = true) {
+        self.trip = updated
+        Task {
+            await appState.saveTrip(updated)
+            if refreshSectorForecast {
+                await self.refreshRouteSectorForecast()
+            }
+        }
+    }
+
+    public func selectActiveBike(_ bikeId: String) {
+        guard let bike = riderSpecs.bikes.first(where: { $0.id == bikeId }) else { return }
+        var updatedSpecs = riderSpecs
+        updatedSpecs.activeBikeId = bikeId
+        appState.riderSpecs = updatedSpecs
+        trip.physics.bikeWeightKg = bike.weightKg
+        trip.physics.crr = bike.crr
+        trip.physics.cda = bike.cda
+        let tripSnapshot = trip
+        let profileSnapshot = appState.userProfile
+        Task {
+            await appState.saveRiderSpecs(updatedSpecs, profile: profileSnapshot)
+            await appState.saveTrip(tripSnapshot)
+            await self.refreshRouteSectorForecast()
+        }
+    }
+
+    public func fetchHourlyWeatherForShift(
+        targetDate: String,
+        targetTimeHHMM: String
+    ) async -> TelemetryWeather? {
+        let anchor = trip.route.originCoords
+            ?? trip.route.coordinates?.first
+            ?? LatLon(47.2184, -1.5536)
+        let bearing = WeatherService.computeRouteBearing(coordinates: trip.route.coordinates)
+        return try? await appState.weatherService.fetchHourlyWeather(
+            lat: anchor.lat,
+            lon: anchor.lon,
+            targetDate: targetDate,
+            targetTime: targetTimeHHMM,
+            routeBearing: bearing
+        )
+    }
+
     public func syncLiveWeather() async {
         guard !isSyncingWeather else { return }
         isSyncingWeather = true
@@ -384,6 +537,7 @@ public final class RidePlanViewModel {
             )
             trip.weather.source = telemetry.source == .live ? "live" : "planned"
             await appState.saveTrip(trip)
+            await refreshRouteSectorForecast()
         }
     }
 
@@ -403,25 +557,110 @@ public final class RidePlanViewModel {
             }
         }
         cameraFitToken += 1
-        Task { await appState.saveTrip(trip) }
+        Task {
+            await appState.saveTrip(trip)
+            await refreshRouteSectorForecast()
+        }
     }
 
     public func toggleChecklistItem(_ id: String) {
-        var current = checklistItems
-        if let idx = current.firstIndex(where: { $0.id == id }) {
-            current[idx].checked.toggle()
+        let state = checklistState
+        var merged = state.items + state.hiddenSkipped
+        if let idx = merged.firstIndex(where: { $0.id == id }) {
+            merged[idx].checked.toggle()
         }
-        trip.checklist = current
+        trip.checklist = merged
         Task { await appState.saveTrip(trip) }
     }
 
     public func resetChecklist() {
-        var current = checklistItems
-        for idx in current.indices {
-            current[idx].checked = false
+        let state = checklistState
+        var merged = state.items + state.hiddenSkipped
+        for idx in merged.indices {
+            merged[idx].checked = false
         }
-        trip.checklist = current
+        trip.checklist = merged
         Task { await appState.saveTrip(trip) }
+    }
+
+    public func skipChecklistItemForTrip(_ id: String) {
+        var skipped = trip.skippedChecklistIds ?? []
+        guard !skipped.contains(id) else { return }
+        skipped.append(id)
+        trip.skippedChecklistIds = skipped
+        let snapshot = trip
+        Task { await appState.saveTrip(snapshot) }
+    }
+
+    public func restoreSkippedChecklistItem(_ id: String) {
+        var skipped = trip.skippedChecklistIds ?? []
+        skipped.removeAll { $0 == id }
+        trip.skippedChecklistIds = skipped
+        let snapshot = trip
+        Task { await appState.saveTrip(snapshot) }
+    }
+
+    public func markChecklistItemUnowned(_ id: String) {
+        var updatedSpecs = riderSpecs
+        var unowned = updatedSpecs.unownedChecklistIds ?? []
+        guard !unowned.contains(id) else { return }
+        unowned.append(id)
+        updatedSpecs.unownedChecklistIds = unowned
+        appState.riderSpecs = updatedSpecs
+        let profileSnapshot = appState.userProfile
+        Task { await appState.saveRiderSpecs(updatedSpecs, profile: profileSnapshot) }
+    }
+
+    public func restoreUnownedChecklistItem(_ id: String) {
+        var updatedSpecs = riderSpecs
+        var unowned = updatedSpecs.unownedChecklistIds ?? []
+        unowned.removeAll { $0 == id }
+        updatedSpecs.unownedChecklistIds = unowned
+        appState.riderSpecs = updatedSpecs
+        let profileSnapshot = appState.userProfile
+        Task { await appState.saveRiderSpecs(updatedSpecs, profile: profileSnapshot) }
+    }
+
+    public func addCustomChecklistItem(label: String, critical: Bool, allRides: Bool) {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let newItem = ChecklistItem(
+            id: "custom-\(Int(Date().timeIntervalSince1970 * 1000))",
+            label: trimmed,
+            category: "gear",
+            checked: false,
+            critical: critical,
+            isCustom: true,
+            isGlobalCustom: allRides
+        )
+        if allRides {
+            var updatedSpecs = riderSpecs
+            var custom = updatedSpecs.customChecklistItems ?? []
+            custom.append(newItem)
+            updatedSpecs.customChecklistItems = custom
+            appState.riderSpecs = updatedSpecs
+            let profileSnapshot = appState.userProfile
+            Task { await appState.saveRiderSpecs(updatedSpecs, profile: profileSnapshot) }
+        } else {
+            trip.checklist.append(newItem)
+            let snapshot = trip
+            Task { await appState.saveTrip(snapshot) }
+        }
+    }
+
+    public func removeCustomChecklistItem(_ item: ChecklistItem) {
+        if item.isGlobalCustom == true {
+            var updatedSpecs = riderSpecs
+            var custom = updatedSpecs.customChecklistItems ?? []
+            custom.removeAll { $0.id == item.id }
+            updatedSpecs.customChecklistItems = custom
+            appState.riderSpecs = updatedSpecs
+            let profileSnapshot = appState.userProfile
+            Task { await appState.saveRiderSpecs(updatedSpecs, profile: profileSnapshot) }
+        }
+        trip.checklist.removeAll { $0.id == item.id }
+        let snapshot = trip
+        Task { await appState.saveTrip(snapshot) }
     }
 
     public func togglePinAmenity(_ amenity: StageAmenity) {
@@ -498,6 +737,55 @@ public final class RidePlanViewModel {
         await appState.saveTrip(trip)
     }
 
+    public func refreshRouteSectorForecast() async {
+        guard let coords = trip.route.coordinates, coords.count >= 2 else {
+            self.sectorForecast = nil
+            return
+        }
+        isLoadingSectorForecast = true
+        defer { isLoadingSectorForecast = false }
+
+        let activeStage: TripStage? = {
+            guard let stages = trip.stages, !stages.isEmpty else { return nil }
+            let idx = max(0, min(trip.activeStageIndex ?? 0, stages.count - 1))
+            return stages[idx]
+        }()
+        let targetDate = activeStage?.departureDate ?? trip.departureDate ?? ISO8601DateFormatter.string(
+            from: Date(),
+            timeZone: .current,
+            formatOptions: [.withFullDate]
+        )
+
+        // Stable rollout seed based on basePhysics so updating sectorForecast never causes loops
+        let seedRollout: String
+        if trip.arriveAtMode == false, let dep = trip.departureTime, !dep.isEmpty {
+            seedRollout = dep
+        } else {
+            let anchorStr = trip.ruleSettings?.anchorTimeHHMM ?? trip.office.targetGateArrivalTime
+            let parts = anchorStr.split(separator: ":").compactMap { Int($0) }
+            let h = parts.count > 0 ? parts[0] : 8
+            let m = parts.count > 1 ? parts[1] : 30
+            let anchorMin = h * 60 + m
+            let baseMovingMin = Int((basePhysics.movingTimeSeconds / 60.0).rounded())
+            let rolloutMin = JSCompat.posMod(anchorMin - baseMovingMin - extraBufferMinutes, 1440)
+            seedRollout = String(format: "%02d:%02d", rolloutMin / 60, rolloutMin % 60)
+        }
+
+        let requestSignature = currentPacingSignature
+        if let analysis = await appState.routeWeatherService.fetchRouteSectorForecast(
+            trip: trip,
+            targetDate: targetDate,
+            departureTime: seedRollout,
+            lang: lang,
+            ftpWatts: riderSpecs.ftpWatts
+        ) {
+            if requestSignature == currentPacingSignature {
+                self.sectorForecast = analysis
+                self.sectorForecastPacingSignature = requestSignature
+            }
+        }
+    }
+
     public func refreshCorridorAmenities() async {
         guard let coords = trip.route.coordinates, coords.count >= 2 else { return }
         isLoadingAmenities = true
@@ -564,6 +852,7 @@ public final class RidePlanViewModel {
         Task {
             await appState.saveTrip(updated)
             await refreshCorridorAmenities()
+            await refreshRouteSectorForecast()
         }
     }
 }

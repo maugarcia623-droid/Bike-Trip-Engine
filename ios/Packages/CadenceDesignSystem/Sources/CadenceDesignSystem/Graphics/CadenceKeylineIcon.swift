@@ -10,12 +10,15 @@ public enum CadenceIconName: String, Sendable, CaseIterable, Hashable {
     case badgeInfo
     case baguette
     case banana
+    case banknote
     case bike
     case bikeFast
+    case bin
     case bottle
     case briefcase
     case calculator
     case calendar
+    case camera
     case check
     case chevronDown
     case chevronLeft
@@ -38,6 +41,7 @@ public enum CadenceIconName: String, Sendable, CaseIterable, Hashable {
     case droplet
     case droplets
     case eye
+    case eyeOff
     case feather
     case flag
     case flame
@@ -51,23 +55,35 @@ public enum CadenceIconName: String, Sendable, CaseIterable, Hashable {
     case mapPin
     case maximize2
     case moon
+    case moreHorizontal
     case mountain
     case mountains
+    case navigation
     case newspaper
     case octagonX
     case play
+    case plus
     case refreshCw
+    case rotateCcw
+    case route
     case scissors
     case settings
     case shareNetwork
+    case shield
+    case shieldCheck
+    case showerHead
+    case skull
     case slidersHorizontal
     case sparkles
     case sun
     case sunHorizon
     case tent
     case timer
+    case train
     case triangleAlert
+    case trophy
     case upload
+    case users
     case utensils
     case wind
     case wrench
@@ -606,6 +622,86 @@ public struct CadenceKeylineIcon: View {
         case .zap:
             return [
                 KeylinePathLayer(d: "M12.9611 3.1513L3.1443 13.1497C3.0525 13.2432 3.001 13.369 3.001 13.5C3.001 13.7761 3.2249 14 3.501 14L9.8656 14C10.4178 14 10.8656 14.4477 10.8656 15C10.8656 15.0419 10.8629 15.0839 10.8577 15.1255L10.1861 20.4357C10.1834 20.4565 10.1821 20.4774 10.1821 20.4984C10.1821 20.7745 10.406 20.9984 10.6821 20.9984C10.8163 20.9984 10.9449 20.9445 11.0389 20.8487L20.8557 10.8503C20.9475 10.7568 20.999 10.631 20.999 10.5C20.999 10.2239 20.7751 10 20.499 10L14.1344 10C13.5822 10 13.1344 9.5523 13.1344 9C13.1344 8.9581 13.1371 8.9161 13.1423 8.8745L13.8139 3.5643C13.8166 3.5435 13.8179 3.5226 13.8179 3.5016C13.8179 3.2255 13.594 3.0016 13.3179 3.0016C13.1837 3.0016 13.0551 3.0555 12.9611 3.1513Z", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .banknote:
+            return [
+                KeylinePathLayer(d: "M23 17L23 7C23 5.3431 21.6569 4 20 4L4 4C2.3431 4 1 5.3431 1 7L1 17C1 18.6569 2.3431 20 4 20L20 20C21.6569 20 23 18.6569 23 17Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .camera:
+            return [
+                KeylinePathLayer(d: "M1 9C1 6.7909 2.7909 5 5 5L7 5L7.9 3.8C8.2777 3.2964 8.8705 3 9.5 3L14.5 3C15.1295 3 15.7223 3.2964 16.1 3.8L17 5L19 5C21.2091 5 23 6.7909 23 9L23 17C23 19.2091 21.2091 21 19 21L5 21C2.7909 21 1 19.2091 1 17Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M15 13C15 14.6569 13.6569 16 12 16C10.3431 16 9 14.6569 9 13C9 11.3431 10.3431 10 12 10C13.6569 10 15 11.3431 15 13Z", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .navigation:
+            return [
+                KeylinePathLayer(d: "M5.05837 18.2211L11.5195 5.29703C11.7175 4.90099 12.2825 4.90099 12.4805 5.29704L18.9416 18.2211C19.1557 18.6493 18.7453 19.1225 18.2912 18.9712L12.1699 16.9304C12.0596 16.8937 11.9404 16.8937 11.8301 16.9304L5.70882 18.9712C5.25473 19.1225 4.84432 18.6493 5.05837 18.2211Z", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .shield:
+            return [
+                KeylinePathLayer(d: "M5.18251 5.16845C7.83034 4.85425 9.82952 3.53222 11.0242 2.37315C11.537 1.87562 12.463 1.87562 12.9758 2.37315C14.1705 3.53222 16.1697 4.85425 18.8175 5.16845C19.4672 5.24554 20 5.75056 20 6.38285V12.5708C20 14.3452 19.7111 16.1513 18.612 17.5729C17.4097 19.1277 15.5033 20.8703 12.8298 21.8525C12.2945 22.0492 11.7055 22.0492 11.1702 21.8525C8.49668 20.8703 6.59026 19.1277 5.38804 17.5729C4.28885 16.1513 4 14.3452 4 12.5708V6.38285C4 5.75056 4.53284 5.24554 5.18251 5.16845Z", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .shieldCheck:
+            return [
+                KeylinePathLayer(d: "M5.0647 4.1754C7.4506 3.8923 9.2514 2.6998 10.3279 1.6554C10.7686 1.2278 11.3816 1 12 1C12.6184 1 13.2314 1.2278 13.6721 1.6554C14.7486 2.6998 16.5495 3.8923 18.9353 4.1754C20.0939 4.3129 21 5.2554 21 6.3829L21 12.5708C21 14.5658 20.6389 16.5862 19.4031 18.1846C18.1083 19.859 16.0537 21.7334 13.1746 22.7912C12.4169 23.0696 11.5831 23.0696 10.8253 22.7911C7.9462 21.7334 5.8916 19.859 4.5969 18.1846C3.3611 16.5862 3 14.5658 3 12.5708L3 6.3829C3 5.2554 3.9062 4.3129 5.0647 4.1754Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M8 12L10.6667 15L16 9", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .showerHead:
+            return [
+                KeylinePathLayer(d: "M14.9268 6.0609C17.9803 6.4698 20.4082 8.8259 20.9084 11.8658C20.9695 12.2408 21.0001 12.6201 21 13C21 13.5523 20.5523 14 20 14L8 14C7.4477 14 7 13.5523 7 13C6.9993 10.3832 8.4584 7.9845 10.7825 6.7819C11.445 6.4384 12.1584 6.2037 12.8955 6.0868C12.4714 4.2782 10.8582 2.9995 9.0006 2.9995C6.7911 2.9995 5 4.7906 5 7L5 22C5 22.5523 4.5523 23 4 23C3.4477 23 3 22.5523 3 22L3 7C3.0001 3.6861 5.6865 0.9997 9.0004 0.9997C11.9517 0.9997 14.4649 3.146 14.9268 6.0609Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M11 17C11 17.5523 10.5523 18 10 18C9.4477 18 9 17.5523 9 17C9 16.4477 9.4477 16 10 16C10.5523 16 11 16.4477 11 17ZM15 17C15 17.5523 14.5523 18 14 18C13.4477 18 13 17.5523 13 17C13 16.4477 13.4477 16 14 16C14.5523 16 15 16.4477 15 17ZM19 17C19 17.5523 18.5523 18 18 18C17.4477 18 17 17.5523 17 17C17 16.4477 17.4477 16 18 16C18.5523 16 19 16.4477 19 17ZM13 21C13 21.5523 12.5523 22 12 22C11.4477 22 11 21.5523 11 21C11 20.4477 11.4477 20 12 20C12.5523 20 13 20.4477 13 21ZM17 21C17 21.5523 16.5523 22 16 22C15.4477 22 15 21.5523 15 21C15 20.4477 15.4477 20 16 20C16.5523 20 17 20.4477 17 21Z", fillCurrentColor: true, fillOpacity: 1.0, evenOddFill: true, strokeCurrentColor: false, strokeOpacity: 0.0),
+            ]
+        case .skull:
+            return [
+                KeylinePathLayer(d: "M5 18.1414C3.0812 16.2606 2 13.6868 2 11C2 5.4772 6.4772 1 12 1C17.5228 1 22 5.4772 22 11C22 13.6868 20.9188 16.2606 19 18.1414L19 20C19 21.6569 17.6569 23 16 23L8 23C6.3431 23 5 21.6569 5 20L5 18.1414Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M10 22L10 20M14 22L14 20M10.75 16L12 14L13.25 16", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+                KeylinePathLayer(d: "M10 11C10 11.8284 9.3284 12.5 8.5 12.5C7.6716 12.5 7 11.8284 7 11C7 10.1716 7.6716 9.5 8.5 9.5C9.3284 9.5 10 10.1716 10 11ZM17 11C17 11.8284 16.3284 12.5 15.5 12.5C14.6716 12.5 14 11.8284 14 11C14 10.1716 14.6716 9.5 15.5 9.5C16.3284 9.5 17 10.1716 17 11Z", fillCurrentColor: true, fillOpacity: 1.0, evenOddFill: true, strokeCurrentColor: false, strokeOpacity: 0.0),
+            ]
+        case .train:
+            return [
+                KeylinePathLayer(d: "M7 1L17 1C19.2091 1 21 2.7909 21 5L21 15C21 17.2091 19.2091 19 17 19L7 19C4.7909 19 3 17.2091 3 15L3 5C3 2.7909 4.7909 1 7 1Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M4 9L20 9M4 5L2 5M20 5L22 5M7 18L5 22M17 18L19 22", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+                KeylinePathLayer(d: "M10 13.5C10 14.3284 9.3284 15 8.5 15C7.6716 15 7 14.3284 7 13.5C7 12.6716 7.6716 12 8.5 12C9.3284 12 10 12.6716 10 13.5ZM17 13.5C17 14.3284 16.3284 15 15.5 15C14.6716 15 14 14.3284 14 13.5C14 12.6716 14.6716 12 15.5 12C16.3284 12 17 12.6716 17 13.5Z", fillCurrentColor: true, fillOpacity: 1.0, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+            ]
+        case .trophy:
+            return [
+                KeylinePathLayer(d: "M6 5H4C2.8954 5 2 5.8954 2 7V9C2 10.1046 2.8954 11 4 11H6M18 5H20C21.1046 5 22 5.8954 22 7V9C22 10.1046 21.1046 11 20 11H18M12 15V19", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 0.4),
+                KeylinePathLayer(d: "M15 1C17.2092 1 19 2.79094 19 5V9C19 12.866 15.866 16 12 16C8.13402 16 5 12.866 5 9V5C5 2.79092 6.79092 1 9 1H15Z", fillCurrentColor: true, fillOpacity: 1.0, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M9 19H15C16.6569 19 18 20.3432 18 22H6C6 20.3432 7.3432 19 9 19Z", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .users:
+            return [
+                KeylinePathLayer(d: "M8 13H10C13.866 13 17 16.134 17 20C17 21.1046 16.1046 22 15 22H3C1.89543 22 1 21.1046 1 20C1 16.134 4.13401 13 8 13ZM13 7C13 9.20914 11.2091 11 9 11C6.79086 11 5 9.20914 5 7C5 4.79086 6.79086 3 9 3C11.2091 3 13 4.79086 13 7Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M16 4C17.6569 4 19 5.3431 19 7C19 8.6569 17.6569 10 16 10M18.3333 14.4713C20.554 15.409 22 17.589 22 20C22 20.5523 21.5523 21 21 21", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .bin:
+            return [
+                KeylinePathLayer(d: "M5 6H19V19C19 21.2091 17.2091 23 15 23H9C6.79086 23 5 21.2091 5 19V6Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M10 2L14 2M4 7L20 7", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .rotateCcw:
+            return [
+                KeylinePathLayer(d: "M3.2117 10.0593C3.071 10.6966 3 11.3473 3 12C3 16.9706 7.0294 21 12 21C16.9706 21 21 16.9706 21 12C21 7.0294 16.9706 3 12 3C9.5169 3 7.1441 4.0259 5.4432 5.8349M4.2857 3L4.7293 6.105C4.7683 6.3784 5.0216 6.5683 5.295 6.5293L8.4 6.0857", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .route:
+            return [
+                KeylinePathLayer(d: "M10 18C10 20.2091 8.2091 22 6 22C3.7909 22 2 20.2091 2 18C2 15.7909 3.7909 14 6 14C8.2091 14 10 15.7909 10 18Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M9 18L14 18C16.2091 18 18 16.2091 18 14L18 3M15 6L18 3L21 6", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .eyeOff:
+            return [
+                KeylinePathLayer(d: "M9.17184 9.17188L9.04 9.31055C8.3951 10.0201 8.00001 10.9648 7.99996 12C8.00008 14.2091 9.79085 16 12 16C13.0353 16 13.9799 15.605 14.6894 14.96L14.8281 14.8281L18.75 18.75C16.8543 20.1721 14.5068 21 12 21C6.73834 21 2.17946 17.353 1.02437 12.2197C0.991875 12.0752 0.991875 11.9248 1.02437 11.7803C1.62911 9.09277 3.16682 6.81265 5.24996 5.25L9.17184 9.17188Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M12 3C17.2616 3 21.8205 6.64698 22.9755 11.7803C23.0081 11.9248 23.0081 12.0752 22.9755 12.2197C22.6999 13.4446 22.2301 14.5859 21.6025 15.6133C21.3146 16.0846 20.6988 16.2332 20.2275 15.9453C19.7566 15.6574 19.608 15.0424 19.8955 14.5713C20.3733 13.789 20.7379 12.9247 20.9697 11.999C19.9409 7.89496 16.2504 5 12 5C11.3454 5.00001 10.7045 5.06841 10.0849 5.19922C9.54457 5.3133 9.01349 4.96809 8.89937 4.42773C8.78531 3.88755 9.1308 3.35751 9.67086 3.24316C10.4253 3.08385 11.2051 3.00001 12 3Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M13.414 13.4141L13.2714 13.543C12.9254 13.8288 12.4835 14 12 14C10.8954 14 10.0001 13.1045 9.99996 12C10 11.5169 10.1704 11.0746 10.456 10.7285L10.5859 10.5859L13.414 13.4141Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M2 2L22 22", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .moreHorizontal:
+            return [
+                KeylinePathLayer(d: "M7 12C7 13.1045 6.1045 14 5 14C3.8955 14 3 13.1045 3 12C3 10.8955 3.8955 10 5 10C6.1045 10 7 10.8955 7 12ZM14 12C14 13.1045 13.1045 14 12 14C10.8955 14 10 13.1045 10 12C10 10.8955 10.8955 10 12 10C13.1045 10 14 10.8955 14 12ZM21 12C21 13.1045 20.1045 14 19 14C17.8955 14 17 13.1045 17 12C17 10.8955 17.8955 10 19 10C20.1045 10 21 10.8955 21 12Z", fillCurrentColor: true, fillOpacity: 1.0, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+            ]
+        case .plus:
+            return [
+                KeylinePathLayer(d: "M5 12H19M11.995 19.005V5.005", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
             ]
         }
     }

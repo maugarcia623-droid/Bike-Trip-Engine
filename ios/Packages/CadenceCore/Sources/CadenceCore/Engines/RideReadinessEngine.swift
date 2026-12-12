@@ -277,6 +277,37 @@ public struct RideReadinessResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct ChecklistSafetyNote: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var itemId: String
+    public var message: String
+
+    public init(id: String, itemId: String, message: String) {
+        self.id = id
+        self.itemId = itemId
+        self.message = message
+    }
+}
+
+public struct EffectiveChecklistState: Sendable, Equatable {
+    public var items: [ChecklistItem]
+    public var hiddenSkipped: [ChecklistItem]
+    public var hiddenUnowned: [ChecklistItem]
+    public var safetyNotes: [ChecklistSafetyNote]
+
+    public init(
+        items: [ChecklistItem],
+        hiddenSkipped: [ChecklistItem],
+        hiddenUnowned: [ChecklistItem],
+        safetyNotes: [ChecklistSafetyNote]
+    ) {
+        self.items = items
+        self.hiddenSkipped = hiddenSkipped
+        self.hiddenUnowned = hiddenUnowned
+        self.safetyNotes = safetyNotes
+    }
+}
+
 public enum RideReadinessEngine {
     public static let readinessBands: [String: ReadinessBandRange] = [
         "needs-change": ReadinessBandRange(min: 0, max: 44),
@@ -532,7 +563,7 @@ public enum RideReadinessEngine {
             items.append(contentsOf: [
                 ChecklistItem(id: "bp-pannier", label: isFr ? "Répartition du poids sacoches / sac de selle (équilibre du vélo)" : "Pannier / Saddlebag weight distribution (balanced load)", category: "gear", checked: false, critical: true),
                 ChecklistItem(id: "bp-sleep", label: isFr ? "Sac de bivouac / tente compacte & matelas isolant" : "Bivouac bag / compact tent & sleeping pad", category: "gear", checked: false, critical: true),
-                ChecklistItem(id: "bp-power", label: isFr ? "Recharge du soir & récupération (batterie 20 000 mAh, câbles & repos)" : "Evening charging & recovery (20,000mAh power bank, cables & rest kit)", category: "gear", checked: false, critical: true),
+                ChecklistItem(id: "bp-power", label: isFr ? "Recharge du soir & récupération (batterie externe, câbles & repos)" : "Evening charging & recovery (power bank, cables & rest kit)", category: "gear", checked: false, critical: true),
                 ChecklistItem(id: "bp-water", label: isFr ? "Flasque filtrante + capacité hydrique de 2 L" : "Water filtration flask + 2L hydration capacity", category: "nutrition", checked: false, critical: true),
                 ChecklistItem(id: "bp-chain", label: isFr ? "Dérive-chaîne, maillons rapides & patte de dérailleur" : "Chain tool, quick-links & spare hanger", category: "mechanics", checked: false, critical: true),
             ])
@@ -550,8 +581,8 @@ public enum RideReadinessEngine {
                     ChecklistItem(
                         id: "bp-charging-autonomy",
                         label: isFr
-                            ? "Recharge du soir multi-étapes (\(totalDays) jours) : chargeur multi-ports USB-C (GPS, radar, phares)"
-                            : "Evening charging & autonomy (\(totalDays) days): multi-port USB-C splitter for GPS, radar & 800-1000lm lights",
+                            ? "Recharge du soir multi-étapes (\(totalDays) jours) : chargeur & câbles (téléphone, GPS, éclairages)"
+                            : "Evening charging (\(totalDays) days): charger & cables for phone, GPS & lights",
                         category: "gear",
                         checked: false,
                         critical: true
@@ -600,7 +631,7 @@ public enum RideReadinessEngine {
 
         if activeChips.contains("night-ride") {
             items.append(contentsOf: [
-                ChecklistItem(id: "chip-night-beam", label: isFr ? "Phare avant 800+ lumens chargé & feu arrière clignotant puissant" : "High-beam headlight (800+ lumens) fully charged & rear flasher", category: "mechanics", checked: false, critical: true),
+                ChecklistItem(id: "chip-night-beam", label: isFr ? "Phare avant & feu arrière chargés" : "Front headlight & rear light charged", category: "mechanics", checked: false, critical: true),
                 ChecklistItem(id: "chip-night-hivis", label: isFr ? "Baudrier / gilet haute visibilité & bandes réfléchissantes de cheville" : "Reflective sash/vest & reflective ankle bands", category: "gear", checked: false, critical: true),
             ])
         }
@@ -648,7 +679,7 @@ public enum RideReadinessEngine {
         if activeChips.contains("solar-power-recharge") {
             items.append(ChecklistItem(
                 id: "chip-solar-bank",
-                label: isFr ? "Batterie externe 20 000 mAh renforcée & faisceau de câbles étanches" : "Rugged 20,000mAh battery pack & weatherproof charging cables",
+                label: isFr ? "Batterie externe & câbles de charge" : "Power bank & charging cables",
                 category: "gear",
                 checked: false,
                 critical: true
@@ -658,7 +689,7 @@ public enum RideReadinessEngine {
         if activeChips.contains("bad-weather-prep") {
             items.append(ChecklistItem(
                 id: "chip-bad-weather",
-                label: isFr ? "Garde-boue intégraux vérifiés & veste pluie Gore-Tex Shakedry" : "Full mudguards inspected & Gore-Tex Shakedry rain shell stowed",
+                label: isFr ? "Garde-boue vérifiés & veste de pluie imperméable rangée" : "Mudguards checked & waterproof rain jacket packed",
                 category: "gear",
                 checked: false,
                 critical: true
@@ -689,7 +720,7 @@ public enum RideReadinessEngine {
         if activeChips.contains("cargo-laptop-pack") {
             items.append(ChecklistItem(
                 id: "chip-cargo-laptop",
-                label: isFr ? "Ordinateur pro 15\" dans housse étanche IPX6 & chargeur USB-C" : "15\" Work laptop inside IPX6 waterproof dry sleeve & USB-C charger",
+                label: isFr ? "Ordinateur pro dans housse étanche & chargeur" : "Work laptop in waterproof sleeve & charger",
                 category: "gear",
                 checked: false,
                 critical: true
@@ -709,7 +740,7 @@ public enum RideReadinessEngine {
         if activeChips.contains("paceline-drafting") || activeChips.contains("fast-group-ride") {
             items.append(ChecklistItem(
                 id: "chip-paceline-radar",
-                label: isFr ? "Radar arrière Garmin Varia chargé & signaux de peloton synchronisés" : "Rear Garmin Varia radar charged & peloton hand signals briefed",
+                label: isFr ? "Feu arrière / radar chargé & signaux de groupe synchronisés" : "Rear light / radar charged & group hand signals briefed",
                 category: "gear",
                 checked: false,
                 critical: true
@@ -783,8 +814,8 @@ public enum RideReadinessEngine {
             items.append(ChecklistItem(
                 id: "vis-lowlight-beam",
                 label: isFr
-                    ? "Éclairage puissant 800–1000 lm & équipement réfléchissant (visibilité réduite météo)"
-                    : "High-output 800–1000 lm headlight & reflective gear (low weather visibility)",
+                    ? "Éclairage avant & équipement réfléchissant (visibilité réduite)"
+                    : "Front headlight & reflective gear (low visibility)",
                 category: "gear",
                 checked: false,
                 critical: true
@@ -794,49 +825,179 @@ public enum RideReadinessEngine {
         return items
     }
 
-    public static func buildEffectiveChecklist(
+    private static let lightSafetyItemIds: Set<String> = [
+        "chip-night-beam", "vis-lowlight-beam", "esc-lights", "chk-lights"
+    ]
+    private static let flatSafetyItemIds: Set<String> = [
+        "tire-setup-tubeless", "tire-setup-tube", "mech-spares", "mech-puncture-kit"
+    ]
+    private static let rainSafetyItemIds: Set<String> = [
+        "chip-bad-weather", "chk-shell"
+    ]
+
+    public static func buildEffectiveChecklistState(
         _ trip: TripProfile,
         riderSpecs: RiderBikeSpecs,
         lang: CadenceLang
-    ) -> [ChecklistItem] {
+    ) -> EffectiveChecklistState {
+        let isFr = (lang == .fr)
         let activeBike = BikeSpecsCatalog.getActiveBike(riderSpecs)
+        let isTubeless = activeBike.isTubeless
         let activeChips = trip.customChips ?? []
         let archetype = getArchetypeFromTag(tag: trip.tag, name: trip.name)
+        let effectiveTag = (archetype == "COMMUTE") ? "VÉLOTAF" : archetype
         let hasRavitoChip = activeChips.contains("hydration-electrolytes") || activeChips.contains("picnic-outing")
 
-        let generated = generateTripChecklist(
-            tag: trip.tag,
+        let fresh = generateTripChecklist(
+            tag: effectiveTag,
             distanceKm: trip.route.distanceKm,
             weather: trip.weather,
             options: ChecklistGenerationOptions(
                 lang: lang,
-                includePunctureKit: (trip.route.distanceKm > 45 || archetype == "BIKEPACKING" || archetype == "SPORT") && !activeBike.isTubeless,
+                includePunctureKit: (trip.route.distanceKm > 45 || archetype == "BIKEPACKING" || archetype == "SPORT") && !isTubeless,
                 includeExtraRavito: trip.route.distanceKm > 60 && !hasRavitoChip,
                 customChips: activeChips,
                 totalDays: max(1, trip.stages?.count ?? 1),
-                isTubeless: activeBike.isTubeless,
+                isTubeless: isTubeless,
                 carbTargetGPerHr: riderSpecs.carbTargetGPerHr,
-                nutritionPreference: riderSpecs.nutritionPreference
+                nutritionPreference: riderSpecs.nutritionPreference,
+                bidonSizeMl: riderSpecs.bidonSizeMl,
+                frameBottleSlots: riderSpecs.frameBottleSlots
             ),
             riderSpecs: riderSpecs
         )
+
+        // Match Web effectiveChecklist.ts 1:1: replace generic mech-spares with bike-specific tire repair item
+        let tireSetupItem = ChecklistItem(
+            id: isTubeless ? "tire-setup-tubeless" : "tire-setup-tube",
+            label: isTubeless
+                ? (isFr
+                    ? "Kit mèches Tubeless + cartouche CO2 & niveau préventif (\(activeBike.name))"
+                    : "Tubeless tire plugs (bacon strips) + CO2 & sealant check (\(activeBike.name))")
+                : (isFr
+                    ? "Chambre à air de secours + démonte-pneus & mini-pompe (\(activeBike.name))"
+                    : "Spare inner tube + tire levers & mini-pump (\(activeBike.name))"),
+            category: "gear",
+            checked: false,
+            critical: true
+        )
+
+        let mergedFresh = [tireSetupItem] + fresh.filter {
+            $0.id != "mech-spares" && !$0.id.hasPrefix("tire-setup-")
+        }
 
         var checkedMap: [String: Bool] = [:]
         for item in trip.checklist {
             checkedMap[item.id] = item.checked
         }
-        var customItems: [ChecklistItem] = []
+
+        let globalCustom: [ChecklistItem] = (riderSpecs.customChecklistItems ?? []).map { item in
+            var copy = item
+            copy.isCustom = true
+            copy.isGlobalCustom = true
+            return copy
+        }
+
+        let generatedIds = Set(mergedFresh.map(\.id))
+        let globalCustomIds = Set(globalCustom.map(\.id))
+
+        // Only carry over genuine user-added custom items or shopping items from trip.checklist
+        // (never misclassify legacy/built-in items as custom so "Skip" and "I don't own this" always work).
+        var localCustomAndShopping: [ChecklistItem] = []
         for item in trip.checklist {
-            if !generated.contains(where: { $0.id == item.id }) {
-                customItems.append(item)
+            guard !generatedIds.contains(item.id) && !globalCustomIds.contains(item.id) else { continue }
+            if (item.isShoppingItem ?? false) || item.id.hasPrefix("shop-") {
+                localCustomAndShopping.append(item)
+            } else if (item.isCustom ?? false) || item.id.hasPrefix("custom-") {
+                var copy = item
+                copy.isCustom = true
+                copy.isGlobalCustom = false
+                localCustomAndShopping.append(copy)
             }
         }
 
-        return generated.map { item in
-            var copy = item
-            copy.checked = checkedMap[item.id] ?? item.checked
-            return copy
-        } + customItems
+        var seenIds = Set<String>()
+        var combined: [ChecklistItem] = []
+        for item in mergedFresh + globalCustom + localCustomAndShopping {
+            if seenIds.insert(item.id).inserted {
+                var copy = item
+                copy.checked = checkedMap[item.id] ?? item.checked
+                combined.append(copy)
+            }
+        }
+
+        let unownedSet = Set(riderSpecs.unownedChecklistIds ?? [])
+        let skippedSet = Set(trip.skippedChecklistIds ?? [])
+
+        var activeItems: [ChecklistItem] = []
+        var hiddenSkipped: [ChecklistItem] = []
+        var hiddenUnowned: [ChecklistItem] = []
+
+        for item in combined {
+            let isUserOwned = (item.isCustom ?? false) || (item.isShoppingItem ?? false) || item.id.hasPrefix("shop-")
+            if !isUserOwned && unownedSet.contains(item.id) {
+                hiddenUnowned.append(item)
+            } else if skippedSet.contains(item.id) {
+                hiddenSkipped.append(item)
+            } else {
+                activeItems.append(item)
+            }
+        }
+
+        // Quiet, non-blocking safety notes (never dock readiness score, and never fire if an active item already covers that group)
+        var safetyNotes: [ChecklistSafetyNote] = []
+        var seenGroups = Set<String>()
+        let distanceKm = trip.route.distanceKm
+        let precipRisk = trip.weather.precipitationRiskPercent
+        let hasActiveLight = activeItems.contains { lightSafetyItemIds.contains($0.id) }
+        let hasActiveFlat = activeItems.contains { flatSafetyItemIds.contains($0.id) }
+        let hasActiveRain = activeItems.contains { rainSafetyItemIds.contains($0.id) }
+
+        for hiddenItem in hiddenUnowned {
+            if lightSafetyItemIds.contains(hiddenItem.id), !hasActiveLight, !seenGroups.contains("lights") {
+                seenGroups.insert("lights")
+                safetyNotes.append(ChecklistSafetyNote(
+                    id: "note-lights",
+                    itemId: hiddenItem.id,
+                    message: isFr
+                        ? "Tu as indiqué ne pas avoir d’éclairage — cette sortie comporte des passages sombres, pense à décaler vers le jour."
+                        : "You marked lights as not owned — this ride includes low-light sections, so consider shifting toward daylight."
+                ))
+            } else if flatSafetyItemIds.contains(hiddenItem.id), !hasActiveFlat, distanceKm >= 25, !seenGroups.contains("flat-repair") {
+                seenGroups.insert("flat-repair")
+                safetyNotes.append(ChecklistSafetyNote(
+                    id: "note-flat-repair",
+                    itemId: hiddenItem.id,
+                    message: isFr
+                        ? "Pas de kit crevaison dans ton équipement — garde une option train ou secours en tête sur cette distance."
+                        : "No flat-repair kit in your gear — keep a transit or pickup backup in mind on this distance."
+                ))
+            } else if rainSafetyItemIds.contains(hiddenItem.id), !hasActiveRain, precipRisk >= 35, !seenGroups.contains("rain") {
+                seenGroups.insert("rain")
+                safetyNotes.append(ChecklistSafetyNote(
+                    id: "note-rain",
+                    itemId: hiddenItem.id,
+                    message: isFr
+                        ? "Équipement pluie marqué comme non possédé — vérifie la météo heure par heure avant de partir."
+                        : "Rain gear marked as not owned — check the hourly forecast before rolling out."
+                ))
+            }
+        }
+
+        return EffectiveChecklistState(
+            items: activeItems,
+            hiddenSkipped: hiddenSkipped,
+            hiddenUnowned: hiddenUnowned,
+            safetyNotes: safetyNotes
+        )
+    }
+
+    public static func buildEffectiveChecklist(
+        _ trip: TripProfile,
+        riderSpecs: RiderBikeSpecs,
+        lang: CadenceLang
+    ) -> [ChecklistItem] {
+        buildEffectiveChecklistState(trip, riderSpecs: riderSpecs, lang: lang).items
     }
 
     // MARK: - Readiness Helpers

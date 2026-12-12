@@ -135,6 +135,8 @@ public struct RideBriefData: Codable, Sendable, Equatable {
     public var readiness: RideReadinessResult
     public var companionNote: RideBriefCompanionNote?
     public var windInsight: HumanWindImpactResult?
+    public var conditionsSummary: RouteConditionsSummary?
+    public var windTerrainAlert: WindTerrainAlertCopy?
 
     public init(
         verdict: RideVerdict,
@@ -172,7 +174,9 @@ public struct RideBriefData: Codable, Sendable, Equatable {
         blockerAlreadyFeatured: Bool,
         readiness: RideReadinessResult,
         companionNote: RideBriefCompanionNote? = nil,
-        windInsight: HumanWindImpactResult? = nil
+        windInsight: HumanWindImpactResult? = nil,
+        conditionsSummary: RouteConditionsSummary? = nil,
+        windTerrainAlert: WindTerrainAlertCopy? = nil
     ) {
         self.verdict = verdict
         self.verdictReason = verdictReason
@@ -210,6 +214,8 @@ public struct RideBriefData: Codable, Sendable, Equatable {
         self.readiness = readiness
         self.companionNote = companionNote
         self.windInsight = windInsight
+        self.conditionsSummary = conditionsSummary
+        self.windTerrainAlert = windTerrainAlert
     }
 }
 
@@ -429,6 +435,13 @@ public enum RideBriefEngine {
             }
         }
 
+        let stretchAlert = RouteConditionsEngine.buildWindTerrainAlertCopy(
+            summary: sectorForecast?.conditionsSummary,
+            targetSpeedKmH: trip.route.targetSpeedKmH > 0 ? trip.route.targetSpeedKmH : speedKmH,
+            lang: lang
+        )
+        let toughestStretch = sectorForecast?.conditionsSummary?.toughestStretch
+
         let worstWindSector: RouteSectorForecast?
         if let sectors = sectorForecast?.sectors, !sectors.isEmpty {
             worstWindSector = sectors.max { $0.effectiveHeadwindKmH < $1.effectiveHeadwindKmH }
@@ -436,7 +449,15 @@ public enum RideBriefEngine {
             worstWindSector = nil
         }
 
-        if let worstWindSector, worstWindSector.effectiveHeadwindKmH >= 18.0 {
+        if let stretchAlert, let toughestStretch, toughestStretch.severity != .none {
+            let sev: BriefProblemSeverity = (toughestStretch.avgHeadwindKmH >= 28.0 || toughestStretch.speedDropKmH >= 9.0) ? .critical : .warning
+            problems.append(RideBriefProblem(
+                id: "wind-terrain-stretch",
+                severity: sev,
+                headline: stretchAlert.shortTitle,
+                detail: "\(stretchAlert.detail) \(stretchAlert.pacingTip)"
+            ))
+        } else if let worstWindSector, worstWindSector.effectiveHeadwindKmH >= 18.0 {
             let startStr = jsNum(worstWindSector.startKm)
             let endStr = jsNum(worstWindSector.endKm)
             let effHw = JSCompat.jsRoundInt(worstWindSector.effectiveHeadwindKmH)
@@ -636,10 +657,25 @@ public enum RideBriefEngine {
 
         let loopComp = sectorForecast?.loopComparison
         let hasRecommendedLoopFlip = (loopComp?.isLoop == true) &&
+            (loopComp?.forwardOrientation != .outAndBack) &&
             (loopComp?.recommendedDirection == .reverse) &&
             ((loopComp?.minutesSaved ?? 0) >= 2)
+        let conditionsSummary = sectorForecast?.conditionsSummary
+        let windTerrainAlert = RouteConditionsEngine.buildWindTerrainAlertCopy(
+            summary: conditionsSummary,
+            targetSpeedKmH: trip.route.targetSpeedKmH > 0 ? trip.route.targetSpeedKmH : (physics.effectiveSpeedKmH > 0 ? physics.effectiveSpeedKmH : 25.0),
+            lang: lang
+        )
+        let toughestStretch = conditionsSummary?.toughestStretch
+        let hasStrongWindTerrainAlert = windTerrainAlert != nil &&
+            toughestStretch != nil &&
+            (toughestStretch?.severity == .heavy ||
+             (toughestStretch?.severity == .notable && toughestStretch?.hasStackedClimbAndWind == true))
         let effectiveHeadwind = JSCompat.jsRoundInt(
-            trip.weather.effectiveHeadwindKmH ?? (trip.weather.isHeadwindActive ? Double(baseWind) : 0.0)
+            max(
+                trip.weather.effectiveHeadwindKmH ?? (trip.weather.isHeadwindActive ? Double(baseWind) : 0.0),
+                toughestStretch?.avgHeadwindKmH ?? 0.0
+            )
         )
         let isHeadwindHard = effectiveHeadwind >= 18 || physics.windDelayMinutes >= 6
         let isLongRide = totalDistanceKm >= 55.0 || timeline.pureMovingMinutes >= 150
@@ -686,6 +722,9 @@ public enum RideBriefEngine {
             narrativeSummary = isFr
                 ? "Partir dans le \(orientationLabelFr) met le vent \(windCardinal) dans ton dos pour rentrer plus léger\(wattsTail)."
                 : "Riding \(orientationLabelEn) puts the \(windCardinal) wind behind you on the way back for a smoother finish\(wattsTail)."
+        } else if hasStrongWindTerrainAlert, let windTerrainAlert {
+            headline = windTerrainAlert.headline
+            narrativeSummary = "\(windTerrainAlert.detail) \(windTerrainAlert.pacingTip)"
         } else if archMode == "COMMUTE" && (vis.nightPercent >= 40 || isLongRide) {
             headline = isFr ? "Pars tranquille." : "Give yourself an easy start."
             narrativeSummary = isFr
@@ -731,7 +770,11 @@ public enum RideBriefEngine {
         let chillDropC = max(0, tempC - feelsLikeC)
 
         var companionNote: RideBriefCompanionNote?
-        if windInsight.ghostElevationM >= 150 && !hasRecommendedLoopFlip {
+        if let calmer = windTerrainAlert?.calmerWindowNote, !hasRecommendedLoopFlip {
+            companionNote = RideBriefCompanionNote(icon: .wind, text: calmer)
+        } else if let alert = windTerrainAlert, !hasStrongWindTerrainAlert, !hasRecommendedLoopFlip {
+            companionNote = RideBriefCompanionNote(icon: .wind, text: "\(alert.detail) \(alert.pacingTip)")
+        } else if windInsight.ghostElevationM >= 150 && !hasRecommendedLoopFlip {
             let iconicSuffix = windInsight.iconicClimbComparison.map { " (\($0))" } ?? ""
             companionNote = RideBriefCompanionNote(
                 icon: .wind,
@@ -835,6 +878,14 @@ public enum RideBriefEngine {
                 detail: isFr
                     ? "Vent \(windCardinal) · \(kit.tierBadge) + \(kit.upperBody)"
                     : "Wind from \(windCardinal) · \(kit.tierBadge) + \(kit.upperBody)"
+            )
+        } else if let windTerrainAlert, let toughestStretch {
+            priority2 = RideBriefPriorityItem(
+                id: "weather-wind-terrain",
+                theme: toughestStretch.severity == .heavy ? .amber : .teal,
+                iconKey: .wind,
+                headline: windTerrainAlert.shortTitle,
+                detail: windTerrainAlert.pacingTip
             )
         } else if gusts >= 28 || baseWind >= 18 {
             priority2 = RideBriefPriorityItem(
@@ -1114,7 +1165,10 @@ public enum RideBriefEngine {
                     trip.weather.estuaryGustKmH.isFinite ? trip.weather.estuaryGustKmH : Double(JSCompat.jsRoundInt(baseWindKmH * 1.4)),
                     worstWeather?.estuaryGustKmH ?? 0.0
                 ),
-                headwindKmH: trip.weather.effectiveHeadwindKmH ?? (trip.weather.isHeadwindActive ? baseWindKmH : 0.0),
+                headwindKmH: max(
+                    trip.weather.effectiveHeadwindKmH ?? (trip.weather.isHeadwindActive ? baseWindKmH : 0.0),
+                    sectorForecast?.conditionsSummary?.toughestStretch?.avgHeadwindKmH ?? 0.0
+                ),
                 feelsLikeC: Double(kit.feelsLikeC)
             ),
             bike: ReadinessBikeInput(
@@ -1203,6 +1257,13 @@ public enum RideBriefEngine {
             readiness: readiness
         )
 
+        let conditionsSummary = sectorForecast?.conditionsSummary
+        let windTerrainAlert = RouteConditionsEngine.buildWindTerrainAlertCopy(
+            summary: conditionsSummary,
+            targetSpeedKmH: trip.route.targetSpeedKmH > 0 ? trip.route.targetSpeedKmH : (physics.effectiveSpeedKmH > 0 ? physics.effectiveSpeedKmH : 25.0),
+            lang: lang
+        )
+
         return RideBriefData(
             verdict: finalVerdict,
             verdictReason: finalReason,
@@ -1244,7 +1305,9 @@ public enum RideBriefEngine {
             blockerAlreadyFeatured: cardMeta.blockerAlreadyFeatured,
             readiness: readiness,
             companionNote: cardMeta.companionNote,
-            windInsight: windInsight
+            windInsight: windInsight,
+            conditionsSummary: conditionsSummary,
+            windTerrainAlert: windTerrainAlert
         )
     }
 }

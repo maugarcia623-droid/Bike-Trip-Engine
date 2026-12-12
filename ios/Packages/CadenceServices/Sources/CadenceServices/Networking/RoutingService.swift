@@ -583,6 +583,182 @@ public actor RoutingService {
         }
     }
 
+    /// Builds a round-trip cycling loop starting & ending at Point A, passing through the rider's
+    /// chosen intermediate stop(s) while still extending past them when needed to hit `targetDistanceKm`.
+    public func generateBikeLoopThroughWaypoints(
+        originText: String,
+        targetDistanceKm: Double,
+        passThroughWaypoints: [RouteWaypointParam],
+        originCoordsOverride: LatLon? = nil,
+        shape: LoopShape = .loop,
+        fallbackBearingDeg: Double = 45.0,
+        spinVariant: Int = 0,
+        lang: CadenceLang = .fr
+    ) async throws -> GeneratedBikeLoopResult {
+        let validVia = passThroughWaypoints.filter {
+            $0.coordinates != nil || !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard !validVia.isEmpty else {
+            return try await generateBikeLoopRoute(
+                originText: originText,
+                targetDistanceKm: targetDistanceKm,
+                originCoordsOverride: originCoordsOverride,
+                shape: shape,
+                bearingDeg: fallbackBearingDeg,
+                lang: lang
+            )
+        }
+
+        let rawTarget = (targetDistanceKm.isFinite && targetDistanceKm > 0) ? targetDistanceKm : 50.0
+        let safeTargetKm = max(5.0, min(300.0, rawTarget))
+
+        let startCoord: LatLon
+        if let override = originCoordsOverride {
+            startCoord = override
+        } else if let geocoded = await locationService.geocodeLocation(originText, lang: lang, biasCoords: nil) {
+            startCoord = geocoded
+        } else {
+            throw RoutingServiceError.loopOriginGeocodeFailed(query: originText, lang: lang)
+        }
+
+        // Resolve any pass-through stops that don't yet have coordinates
+        var resolvedVia: [RouteWaypointParam] = []
+        var prevCoord = startCoord
+        for wp in validVia {
+            if let c = wp.coordinates {
+                resolvedVia.append(wp)
+                prevCoord = c
+            } else if let geocoded = await locationService.geocodeLocation(wp.name, lang: lang, biasCoords: prevCoord) {
+                var copy = wp
+                copy.coordinates = geocoded
+                resolvedVia.append(copy)
+                prevCoord = geocoded
+            }
+        }
+
+        guard !resolvedVia.isEmpty else {
+            return try await generateBikeLoopRoute(
+                originText: originText,
+                targetDistanceKm: safeTargetKm,
+                originCoordsOverride: startCoord,
+                shape: shape,
+                bearingDeg: fallbackBearingDeg,
+                lang: lang
+            )
+        }
+
+        let label = originText.isEmpty ? "Start" : originText
+
+        // Measure straight-line perimeter: Start -> Via 1 -> ... -> Via N -> Start
+        var straightPerimeterKm = 0.0
+        var cursor = startCoord
+        for wp in resolvedVia {
+            guard let c = wp.coordinates else { continue }
+            straightPerimeterKm += OverpassWaterGapEngine.haversineDistanceMeters(
+                lat1: cursor.lat, lon1: cursor.lon, lat2: c.lat, lon2: c.lon
+            ) / 1000.0
+            cursor = c
+        }
+        straightPerimeterKm += OverpassWaterGapEngine.haversineDistanceMeters(
+            lat1: cursor.lat, lon1: cursor.lon, lat2: startCoord.lat, lon2: startCoord.lon
+        ) / 1000.0
+
+        let estimatedDirectRoadKm = straightPerimeterKm * 1.28
+
+        // If the rider's own pass-through stops already span ~85%+ of the target distance,
+        // route directly through them without adding synthetic extension anchors.
+        if estimatedDirectRoadKm >= safeTargetKm * 0.85 {
+            let direct = try await calculateAutoBikeRoute(
+                originText: label,
+                destText: label,
+                originCoordsOverride: startCoord,
+                destCoordsOverride: startCoord,
+                waypoints: resolvedVia,
+                lang: lang
+            )
+            return GeneratedBikeLoopResult(
+                route: direct,
+                originCoordinates: startCoord,
+                usedOfflineFallback: false,
+                shape: shape
+            )
+        }
+
+        // Otherwise, extend the loop past the last pass-through stop along its bearing to hit targetDistanceKm!
+        let lastViaCoord = resolvedVia.last?.coordinates ?? startCoord
+        let viaDistFromStartKm = OverpassWaterGapEngine.haversineDistanceMeters(
+            lat1: startCoord.lat, lon1: startCoord.lon, lat2: lastViaCoord.lat, lon2: lastViaCoord.lon
+        ) / 1000.0
+        let mainBearing = viaDistFromStartKm >= 0.3
+            ? Self.bearingDegrees(from: startCoord, to: lastViaCoord)
+            : fallbackBearingDeg
+
+        let initialRadiusKm: Double = shape == .outAndBack
+            ? max(viaDistFromStartKm + 2.0, safeTargetKm / (2.0 * 1.28))
+            : max(viaDistFromStartKm + 2.5, safeTargetKm / 3.4)
+
+        let firstWaypoints = Self.buildExtendedLoopWaypoints(
+            startCoord: startCoord,
+            passThroughWaypoints: resolvedVia,
+            viaDistFromStartKm: viaDistFromStartKm,
+            radiusKm: initialRadiusKm,
+            mainBearingDeg: mainBearing,
+            shape: shape,
+            spinVariant: spinVariant
+        )
+
+        let firstRoute = try await calculateAutoBikeRoute(
+            originText: label,
+            destText: label,
+            originCoordsOverride: startCoord,
+            destCoordsOverride: startCoord,
+            waypoints: firstWaypoints,
+            lang: lang
+        )
+
+        var bestRoute = firstRoute
+        let errorRatio = abs(firstRoute.distanceKm - safeTargetKm) / safeTargetKm
+
+        if errorRatio > 0.14 && firstRoute.distanceKm > 1.0 {
+            let scaledRadiusKm = max(
+                viaDistFromStartKm + 1.2,
+                min(120.0, initialRadiusKm * (safeTargetKm / firstRoute.distanceKm))
+            )
+            do {
+                let tunedWaypoints = Self.buildExtendedLoopWaypoints(
+                    startCoord: startCoord,
+                    passThroughWaypoints: resolvedVia,
+                    viaDistFromStartKm: viaDistFromStartKm,
+                    radiusKm: scaledRadiusKm,
+                    mainBearingDeg: mainBearing,
+                    shape: shape,
+                    spinVariant: spinVariant
+                )
+                let tunedRoute = try await calculateAutoBikeRoute(
+                    originText: label,
+                    destText: label,
+                    originCoordsOverride: startCoord,
+                    destCoordsOverride: startCoord,
+                    waypoints: tunedWaypoints,
+                    lang: lang
+                )
+                if tunedRoute.coordinates.count >= 2 &&
+                    abs(tunedRoute.distanceKm - safeTargetKm) < abs(firstRoute.distanceKm - safeTargetKm) {
+                    bestRoute = tunedRoute
+                }
+            } catch {
+                // Keep first valid extended loop if calibration fails
+            }
+        }
+
+        return GeneratedBikeLoopResult(
+            route: bestRoute,
+            originCoordinates: startCoord,
+            usedOfflineFallback: false,
+            shape: shape
+        )
+    }
+
     // MARK: - Amenity Rerouting & Removal
 
     public func rerouteTripThroughAmenity(
@@ -1202,6 +1378,71 @@ public actor RoutingService {
             exitIdx += 1
         }
         return (cumDistances, entryIdx, exitIdx)
+    }
+
+    public nonisolated static func bearingDegrees(from a: LatLon, to b: LatLon) -> Double {
+        let lat1 = a.lat * .pi / 180.0
+        let lat2 = b.lat * .pi / 180.0
+        let dLon = (b.lon - a.lon) * .pi / 180.0
+        let y = sin(dLon) * cos(lat2)
+        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        let deg = atan2(y, x) * 180.0 / .pi
+        return JSCompat.posMod(deg, 360.0)
+    }
+
+    private nonisolated static func buildExtendedLoopWaypoints(
+        startCoord: LatLon,
+        passThroughWaypoints: [RouteWaypointParam],
+        viaDistFromStartKm: Double,
+        radiusKm: Double,
+        mainBearingDeg: Double,
+        shape: LoopShape,
+        spinVariant: Int
+    ) -> [RouteWaypointParam] {
+        if shape == .outAndBack {
+            let offsets: [Double] = [0.0, 18.0, -18.0]
+            let offset = offsets[abs(spinVariant) % offsets.count]
+            let turnRadius = max(viaDistFromStartKm + 1.5, radiusKm)
+            let farApex = offsetLatLng(
+                lat: startCoord.lat,
+                lng: startCoord.lon,
+                distKm: turnRadius,
+                bearingDeg: JSCompat.posMod(mainBearingDeg + offset, 360.0)
+            )
+            return passThroughWaypoints + [
+                RouteWaypointParam(id: "loop-ext-turn", name: "Turnaround", coordinates: farApex)
+            ]
+        }
+
+        // Circular loop: continue past the pass-through stop to a far apex, then swing onto a return wing.
+        // Spin flips clockwise vs counter-clockwise and narrow vs wide arc while keeping the rider's stop(s).
+        let variants: [(side: Double, apexDeg: Double, wingDeg: Double)] = [
+            (1.0, 10.0, 62.0),
+            (-1.0, 10.0, 62.0),
+            (1.0, 22.0, 82.0),
+            (-1.0, 22.0, 82.0),
+        ]
+        let v = variants[abs(spinVariant) % variants.count]
+        let farRadius = max(viaDistFromStartKm + 2.0, radiusKm)
+        let wingRadius = max(2.5, farRadius * 0.82)
+
+        let farApex = offsetLatLng(
+            lat: startCoord.lat,
+            lng: startCoord.lon,
+            distKm: farRadius,
+            bearingDeg: JSCompat.posMod(mainBearingDeg + v.side * v.apexDeg, 360.0)
+        )
+        let returnWing = offsetLatLng(
+            lat: startCoord.lat,
+            lng: startCoord.lon,
+            distKm: wingRadius,
+            bearingDeg: JSCompat.posMod(mainBearingDeg + v.side * v.wingDeg, 360.0)
+        )
+
+        return passThroughWaypoints + [
+            RouteWaypointParam(id: "loop-ext-apex", name: "Loop Apex", coordinates: farApex),
+            RouteWaypointParam(id: "loop-ext-wing", name: "Loop Return", coordinates: returnWing),
+        ]
     }
 
     private nonisolated static func buildLoopWaypointsForRadius(

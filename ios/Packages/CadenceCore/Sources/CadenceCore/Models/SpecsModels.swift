@@ -231,6 +231,8 @@ public struct RiderBikeSpecs: Codable, Sendable, Equatable {
     public var dietaryFilters: [DietaryFilter]?
     public var activePantryIds: [String]?
     public var customPantryItems: [PantryItem]?
+    public var unownedChecklistIds: [String]?
+    public var customChecklistItems: [ChecklistItem]?
     public var riderLevel: RiderLevel
     public var cockpitViewMode: CockpitViewMode?
     public var telemetryMode: TelemetryMode?
@@ -257,6 +259,8 @@ public struct RiderBikeSpecs: Codable, Sendable, Equatable {
         dietaryFilters: [DietaryFilter]? = [],
         activePantryIds: [String]? = RiderBikeSpecs.defaultActivePantryIds,
         customPantryItems: [PantryItem]? = [],
+        unownedChecklistIds: [String]? = [],
+        customChecklistItems: [ChecklistItem]? = [],
         riderLevel: RiderLevel = .regular,
         cockpitViewMode: CockpitViewMode? = .essential,
         telemetryMode: TelemetryMode? = .fuelFirst,
@@ -282,6 +286,8 @@ public struct RiderBikeSpecs: Codable, Sendable, Equatable {
         self.dietaryFilters = dietaryFilters
         self.activePantryIds = activePantryIds
         self.customPantryItems = customPantryItems
+        self.unownedChecklistIds = unownedChecklistIds
+        self.customChecklistItems = customChecklistItems
         self.riderLevel = riderLevel
         self.cockpitViewMode = cockpitViewMode
         self.telemetryMode = telemetryMode
@@ -331,6 +337,8 @@ public struct RiderBikeSpecs: Codable, Sendable, Equatable {
         copy.dietaryFilters = dietaryFilters ?? []
         copy.activePantryIds = activePantryIds ?? Self.defaultActivePantryIds
         copy.customPantryItems = customPantryItems ?? []
+        copy.unownedChecklistIds = unownedChecklistIds ?? []
+        copy.customChecklistItems = customChecklistItems ?? []
 
         if mode == .quantitative {
             copy.riderWeightKg = (riderWeightKg.isFinite && riderWeightKg > 25) ? riderWeightKg : 68

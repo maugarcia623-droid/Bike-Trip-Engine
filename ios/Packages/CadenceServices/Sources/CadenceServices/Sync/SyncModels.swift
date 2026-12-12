@@ -18,6 +18,8 @@ public struct RiderSpecsCloudPayload: Codable, Sendable, Equatable {
     public var dietaryFilters: [DietaryFilter]?
     public var activePantryIds: [String]?
     public var customPantryItems: [PantryItem]?
+    public var unownedChecklistIds: [String]?
+    public var customChecklistItems: [ChecklistItem]?
     public var riderLevel: RiderLevel?
     public var cockpitViewMode: CockpitViewMode?
     public var telemetryMode: TelemetryMode?
@@ -43,6 +45,8 @@ public struct RiderSpecsCloudPayload: Codable, Sendable, Equatable {
         dietaryFilters: [DietaryFilter]? = nil,
         activePantryIds: [String]? = nil,
         customPantryItems: [PantryItem]? = nil,
+        unownedChecklistIds: [String]? = nil,
+        customChecklistItems: [ChecklistItem]? = nil,
         riderLevel: RiderLevel? = nil,
         cockpitViewMode: CockpitViewMode? = nil,
         telemetryMode: TelemetryMode? = nil,
@@ -67,6 +71,8 @@ public struct RiderSpecsCloudPayload: Codable, Sendable, Equatable {
         self.dietaryFilters = dietaryFilters
         self.activePantryIds = activePantryIds
         self.customPantryItems = customPantryItems
+        self.unownedChecklistIds = unownedChecklistIds
+        self.customChecklistItems = customChecklistItems
         self.riderLevel = riderLevel
         self.cockpitViewMode = cockpitViewMode
         self.telemetryMode = telemetryMode
@@ -93,6 +99,8 @@ public struct RiderSpecsCloudPayload: Codable, Sendable, Equatable {
         self.dietaryFilters = specs.dietaryFilters
         self.activePantryIds = specs.activePantryIds
         self.customPantryItems = specs.customPantryItems
+        self.unownedChecklistIds = specs.unownedChecklistIds
+        self.customChecklistItems = specs.customChecklistItems
         self.riderLevel = specs.riderLevel
         self.cockpitViewMode = specs.cockpitViewMode
         self.telemetryMode = specs.telemetryMode
@@ -145,6 +153,8 @@ public struct RiderSpecsCloudPayload: Codable, Sendable, Equatable {
             dietaryFilters: dietaryFilters ?? defaults.dietaryFilters,
             activePantryIds: activePantryIds ?? defaults.activePantryIds,
             customPantryItems: customPantryItems ?? defaults.customPantryItems,
+            unownedChecklistIds: unownedChecklistIds ?? defaults.unownedChecklistIds,
+            customChecklistItems: customChecklistItems ?? defaults.customChecklistItems,
             riderLevel: riderLevel ?? defaults.riderLevel,
             cockpitViewMode: cockpitViewMode ?? defaults.cockpitViewMode,
             telemetryMode: telemetryMode ?? defaults.telemetryMode,
@@ -169,6 +179,8 @@ public struct RiderSpecsCloudPayload: Codable, Sendable, Equatable {
         let hasDietary = !(dietaryFilters?.isEmpty ?? true)
         let hasPantry = !(activePantryIds?.isEmpty ?? true)
         let hasCustomPantry = !(customPantryItems?.isEmpty ?? true)
+        let hasUnownedChecklist = !(unownedChecklistIds?.isEmpty ?? true)
+        let hasCustomChecklist = !(customChecklistItems?.isEmpty ?? true)
 
         return hasRiderName
             || riderWeightKg != nil
@@ -182,6 +194,8 @@ public struct RiderSpecsCloudPayload: Codable, Sendable, Equatable {
             || hasDietary
             || hasPantry
             || hasCustomPantry
+            || hasUnownedChecklist
+            || hasCustomChecklist
             || riderLevel != nil
             || cockpitViewMode != nil
             || telemetryMode != nil

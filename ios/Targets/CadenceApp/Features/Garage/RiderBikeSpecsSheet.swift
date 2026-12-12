@@ -268,7 +268,7 @@ public struct RiderBikeSpecsSheet: View {
                             CadenceChip(
                                 level.rawValue.capitalized,
                                 theme: .yellowVest,
-                                isSelected: (specs.riderLevel ?? .regular) == level
+                                isSelected: specs.riderLevel == level
                             ) {
                                 specs.riderLevel = level
                             }

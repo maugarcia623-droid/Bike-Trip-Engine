@@ -62,6 +62,104 @@ public struct SettingsView: View {
                 }
 
                 CadenceCard(
+                    title: isFr ? "Activités en direct & Dynamic Island" : "Live Activities & Dynamic Island",
+                    subtitle: isFr
+                        ? "Lance automatiquement ta timeline (réveil, petit-déjeuner, « Prêt à rouler ? », ravito, arrêt eau et récupération) avec vibrations Apple Watch."
+                        : "Automatically arms your full ride timeline (wake-up, breakfast, \"Ready to ride?\", fuel cues, stops & recovery) with gentle Apple Watch taps.",
+                    headerIcon: { Image(systemName: "waveform.path.ecg") }
+                ) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle(
+                            isOn: Binding(
+                                get: { appState.liveTimeline.autoLaunchEnabled },
+                                set: { enabled in
+                                    appState.liveTimeline.autoLaunchEnabled = enabled
+                                    Task {
+                                        await appState.liveTimeline.scheduleMorningNudgeIfNeeded(
+                                            trips: appState.trips,
+                                            riderSpecs: appState.riderSpecs,
+                                            lang: appState.lang
+                                        )
+                                    }
+                                }
+                            )
+                        ) {
+                            Text(isFr ? "Lancer automatiquement les activités en direct" : "Automatically launch Live Activities")
+                                .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                                .foregroundStyle(CadenceColors.ink)
+                        }
+                        .tint(CadenceColors.volt)
+
+                        HStack(spacing: 8) {
+                            BeaconDot(
+                                tone: appState.liveTimeline.areActivitiesEnabled ? .green : .red,
+                                size: 7
+                            )
+                            Text(
+                                appState.liveTimeline.areActivitiesEnabled
+                                    ? (isFr ? "Activités en direct activées sur cet iPhone" : "Live Activities enabled on this iPhone")
+                                    : (isFr ? "Active les Activités en direct dans Réglages iOS" : "Enable Live Activities in iOS Settings")
+                            )
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(CadenceColors.inkSecondary)
+                        }
+
+                        LaneDivider()
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(isFr ? "Rappels d'hydratation en sortie" : "Ride hydration reminders")
+                                .font(CadenceFonts.font(size: 13.5, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                                .foregroundStyle(CadenceColors.ink)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(HydrationReminderCadence.allCases) { option in
+                                        let isSelected = appState.liveTimeline.hydrationCadence == option
+                                        CadenceChip(
+                                            hydrationCadenceLabel(option),
+                                            theme: isSelected ? .sky : .greyscale,
+                                            isSelected: isSelected
+                                        ) {
+                                            appState.liveTimeline.hydrationCadence = option
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text(
+                                isFr
+                                    ? "Auto ajuste selon la météo : toutes les 25 min par temps froid (≤ 12 °C), 20 min tempéré, 15 min par chaleur."
+                                    : "Auto adapts to weather: every 25 min in cold winter rides (≤ 12°C), 20 min in mild weather, 15 min in heat."
+                            )
+                            .font(.caption)
+                            .foregroundStyle(CadenceColors.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        if appState.liveTimeline.autoLaunchEnabled
+                            && appState.liveTimeline.notificationAuthStatus == .notDetermined {
+                            YellowVestButton(
+                                isFr ? "Autoriser les rappels du matin" : "Allow morning ride-day alerts",
+                                systemImage: "bell.badge.fill",
+                                fullWidth: true
+                            ) {
+                                Task {
+                                    _ = await appState.liveTimeline.requestNotificationPermission()
+                                    await appState.liveTimeline.scheduleMorningNudgeIfNeeded(
+                                        trips: appState.trips,
+                                        riderSpecs: appState.riderSpecs,
+                                        lang: appState.lang
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    .task {
+                        await appState.liveTimeline.refreshAuthorizationStatus()
+                    }
+                }
+
+                CadenceCard(
                     title: isFr ? "Sauvegarde cloud & compte" : "Cloud backup & account",
                     subtitle: isFr
                         ? "Fonctionne 100 % hors ligne sans compte. Connecte-toi pour synchroniser avec le web."
@@ -251,6 +349,17 @@ public struct SettingsView: View {
             await appState.syncWithCloud(fullSync: false)
         } catch {
             authMessage = error.localizedDescription
+        }
+    }
+
+    private func hydrationCadenceLabel(_ option: HydrationReminderCadence) -> String {
+        switch option {
+        case .auto: return "Auto"
+        case .min15: return "15m"
+        case .min20: return "20m"
+        case .min25: return "25m"
+        case .min30: return "30m"
+        case .off: return isFr ? "Désactivé" : "Off"
         }
     }
 }

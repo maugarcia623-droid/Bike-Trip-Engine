@@ -7,6 +7,7 @@ public struct WeatherEffortTabView: View {
 
     @State private var weatherSubTab: String = "wind" // "wind" | "visibility"
     @State private var showWindSimulator: Bool = false
+    @State private var showSectorBreakdown: Bool = false
     @State private var showKitDetails: Bool = true
     @State private var showWattsExplainer: Bool = false
     @State private var showWattBudget: Bool = true
@@ -319,6 +320,110 @@ public struct WeatherEffortTabView: View {
                         }
                         CadenceChip(isFr ? "Effort fixe" : "Steady effort", theme: .emerald, isSelected: isEffortMode) {
                             viewModel.setPacingMode("effort")
+                        }
+                    }
+                }
+            }
+
+            // Effort-Colored Elevation Profile + Dedicated Wind Ribbon
+            if let sectors = viewModel.sectorForecast?.sectors, !sectors.isEmpty {
+                ConcentricPod(padding: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(isFr ? "EFFORT & VENT SUR LE PARCOURS" : "EFFORT & WIND ALONG ROUTE")
+                                .cadenceFont(.eyebrow)
+                                .foregroundStyle(CadenceColors.inkMuted)
+                            Spacer()
+                            if let summary = viewModel.sectorForecast?.conditionsSummary {
+                                Text("~\(String(format: "%.1f", summary.estimatedAvgSpeedKmH)) km/h \(isFr ? "est." : "est.")")
+                                    .font(CadenceFonts.font(size: 11, weight: .semibold, voice: .rounded, relativeTo: .caption2, tabular: true))
+                                    .foregroundStyle(CadenceColors.inkSecondary)
+                            }
+                        }
+
+                        if let profile = viewModel.trip.route.elevationProfile, profile.count >= 2 {
+                            ElevationTerrainStripView(
+                                profile: profile,
+                                totalDistanceKm: viewModel.trip.route.distanceKm,
+                                compact: false,
+                                scrubDistanceKm: viewModel.scrubDistanceKm,
+                                onScrubDistanceKm: { km in
+                                    viewModel.scrubDistanceKm = km
+                                },
+                                windSectors: sectors,
+                                lang: viewModel.lang
+                            )
+                        } else {
+                            RouteWindRibbonView(
+                                sectors: sectors,
+                                lang: viewModel.lang,
+                                activeDistanceKm: viewModel.scrubDistanceKm,
+                                compact: false
+                            )
+                        }
+
+                        Button {
+                            Task { @MainActor in CadenceHaptics.selection() }
+                            showSectorBreakdown.toggle()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(isFr ? "Détail par secteur (allure estimée)" : "Section-by-section pace estimate")
+                                    .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                                    .foregroundStyle(CadenceColors.ink)
+                                Spacer()
+                                Image(systemName: showSectorBreakdown ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(CadenceColors.inkMuted)
+                            }
+                            .padding(.top, 2)
+                        }
+                        .buttonStyle(.plain)
+
+                        CadenceCollapsible(isOpen: showSectorBreakdown) {
+                            VStack(spacing: 6) {
+                                ForEach(sectors, id: \.index) { sec in
+                                    let estSpeed = Int((sec.estimatedSpeedKmH ?? sec.effectiveSpeedKmH).rounded())
+                                    let estMin = sec.estimatedDurationMin ?? sec.durationMin
+                                    let gradeStr: String = {
+                                        guard let g = sec.gradePct, abs(g) >= 0.3 else { return "" }
+                                        return String(format: " · %+.1f%%", g)
+                                    }()
+                                    HStack(spacing: 8) {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text("KM \(Int(sec.startKm.rounded()))–\(Int(sec.endKm.rounded())) · \(sec.etaHHMM)\(gradeStr)")
+                                                .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption, tabular: true))
+                                                .foregroundStyle(CadenceColors.ink)
+                                            Text("\(Int(sec.temperatureC.rounded()))°C · \(RouteWindRibbonView.shortWindLabel(for: sec, lang: viewModel.lang))")
+                                                .font(CadenceFonts.font(size: 11, weight: .regular, voice: .sharp, relativeTo: .caption2))
+                                                .foregroundStyle(CadenceColors.inkSecondary)
+                                        }
+                                        Spacer()
+                                        VStack(alignment: .trailing, spacing: 1) {
+                                            Text("~\(estSpeed) km/h")
+                                                .font(CadenceFonts.font(size: 12.5, weight: .bold, voice: .rounded, relativeTo: .caption, tabular: true))
+                                                .foregroundStyle(CadenceColors.ink)
+                                            Text("\(estMin) min · \(sec.legWatts) W")
+                                                .font(CadenceFonts.font(size: 10.5, weight: .medium, voice: .rounded, relativeTo: .caption2, tabular: true))
+                                                .foregroundStyle(CadenceColors.inkMuted)
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .background(CadenceColors.card)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+
+                                Text(
+                                    isFr
+                                        ? "Estimation indicative basée sur le relief et le vent prévu en terrain dégagé."
+                                        : "Estimate based on route hills and open-air wind forecast — actual pace varies with shelter."
+                                )
+                                .font(CadenceFonts.font(size: 10.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
+                                .foregroundStyle(CadenceColors.inkMuted)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 2)
+                            }
+                            .padding(.top, 4)
                         }
                     }
                 }

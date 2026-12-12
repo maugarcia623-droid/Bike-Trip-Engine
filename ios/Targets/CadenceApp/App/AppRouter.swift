@@ -18,6 +18,7 @@ public enum AppDestination: Hashable, Sendable {
     case ridePlan(tripId: String)
     case settings
     case multiTool(initialTab: MultiToolTab?)
+    case ridePassport(initialTripId: String?)
 }
 
 /// Modal sheets presented from Home or Ride Plan.

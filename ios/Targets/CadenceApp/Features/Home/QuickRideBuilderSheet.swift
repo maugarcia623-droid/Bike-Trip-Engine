@@ -7,9 +7,10 @@ public struct QuickRideBuilderSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String = ""
-    @State private var selectedTag: String = "gravel"
+    @State private var selectedTag: String = "ESCAPADE"
     @State private var distanceKm: Double = 60
     @State private var targetSpeedKmH: Double = 25
+    @State private var arriveAtMode: Bool = false
     @State private var departureTime: Date = Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date()) ?? Date()
 
     public init() {}
@@ -17,10 +18,10 @@ public struct QuickRideBuilderSheet: View {
     private var isFr: Bool { appState.lang == .fr }
 
     private let tags: [(id: String, labelEn: String, labelFr: String, theme: LayeredTokenTheme, icon: String)] = [
-        ("road", "Road", "Route", .sky, "road.lanes"),
-        ("gravel", "Gravel", "Gravel", .amber, "leaf.fill"),
-        ("commute", "Commute", "Trajet", .emerald, "briefcase.fill"),
-        ("bikepacking", "Bikepacking", "Bikepacking", .purple, "tent.fill"),
+        ("SPORT", "Sport", "Sportive", .sky, "road.lanes"),
+        ("ESCAPADE", "Escapade", "Escapade", .amber, "leaf.fill"),
+        ("VÉLOTAF", "Commute", "Vélotaf", .emerald, "briefcase.fill"),
+        ("BIKEPACKING", "Bikepacking", "Bikepacking", .purple, "tent.fill"),
     ]
 
     public var body: some View {
@@ -51,6 +52,7 @@ public struct QuickRideBuilderSheet: View {
                                             isSelected: selectedTag == item.id
                                         ) {
                                             selectedTag = item.id
+                                            arriveAtMode = (item.id == "VÉLOTAF")
                                         }
                                     }
                                 }
@@ -82,8 +84,16 @@ public struct QuickRideBuilderSheet: View {
                                 PelotonSlider(value: $targetSpeedKmH, in: 15...40, step: 0.5, label: "Target speed")
                             }
 
+                            Toggle(isOn: $arriveAtMode) {
+                                Text(isFr ? "Calculer à rebours depuis l'arrivée" : "Work backwards from arrival")
+                                    .cadenceFont(.body, voice: .sharp, tabular: false)
+                            }
+                            .tint(CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest).selectedRing)
+
                             DatePicker(
-                                isFr ? "Heure de départ" : "Leave by",
+                                arriveAtMode
+                                    ? (isFr ? "Arrivée cible" : "Target arrival")
+                                    : (isFr ? "Heure de départ" : "Leave at"),
                                 selection: $departureTime,
                                 displayedComponents: .hourAndMinute
                             )
@@ -115,11 +125,26 @@ public struct QuickRideBuilderSheet: View {
     private func createRide() {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         let hhmm = formatter.string(from: departureTime)
         let activeBike = BikeSpecsCatalog.getActiveBike(appState.riderSpecs)
+        let archetype = RideArchetype.fromTag(selectedTag)
         let resolvedName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "\(Int(distanceKm.rounded())) km \(selectedTag.capitalized)"
+            ? "\(Int(distanceKm.rounded())) km \(isFr ? archetype.labelFr : archetype.labelEn)"
             : name.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let office: OfficeConstraints = {
+            if arriveAtMode {
+                let isCommute = archetype == .commute
+                let postGateMin = isCommute ? 30 : 0
+                let shiftStr = isCommute ? TimelineEngine.addMinutesToTime(hhmm, postGateMin) : hhmm
+                return OfficeConstraints(
+                    shiftStartTime: shiftStr,
+                    targetGateArrivalTime: hhmm
+                )
+            }
+            return OfficeConstraints()
+        }()
 
         let trip = TripProfile(
             departureDate: ISO8601DateFormatter.string(from: Date().addingTimeInterval(86400), timeZone: .current, formatOptions: [.withFullDate]),
@@ -140,7 +165,9 @@ public struct QuickRideBuilderSheet: View {
                 coordinates: SampleTrips.gravelLoop.route.coordinates,
                 routeMode: "corridor",
                 elevationProfile: SampleTrips.gravelLoop.route.elevationProfile
-            )
+            ),
+            office: office,
+            arriveAtMode: arriveAtMode
         )
 
         Task {

@@ -15,7 +15,7 @@ struct DesignTokensAndContrastTests {
         #expect(CadenceFonts.resolvedFamilyName(size: 14, weight: .regular, voice: .sharp) == "Allo Variable")
 
         let roundedAxes = CadenceFonts.resolvedVariationAxes(size: 24, weight: .bold, voice: .rounded)
-        #expect(roundedAxes["wght"] == 700.0)
+        #expect(roundedAxes["wght"] == 800.0)
         #expect(roundedAxes["ROND"] == 100.0)
 
         let sharpAxes = CadenceFonts.resolvedVariationAxes(size: 14, weight: .regular, voice: .sharp, tabular: true)

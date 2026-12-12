@@ -27,7 +27,7 @@
       "source-layer": "landcover",
       "filter": ["in", "class", "wood", "grass", "wetland"],
       "paint": {
-        "fill-color": "#0A120D",
+        "fill-color": "#0E0E10",
         "fill-opacity": 0.8
       }
     },
@@ -37,7 +37,7 @@
       "source": "openmaptiles",
       "source-layer": "park",
       "paint": {
-        "fill-color": "#0D1711",
+        "fill-color": "#111114",
         "fill-opacity": 0.7
       }
     },
@@ -47,7 +47,7 @@
       "source": "openmaptiles",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#0B1622"
+        "fill-color": "#141417"
       }
     },
     {
@@ -56,7 +56,7 @@
       "source": "openmaptiles",
       "source-layer": "waterway",
       "paint": {
-        "line-color": "#112233",
+        "line-color": "#1C1C20",
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.8, 14, 2.2]
       }
     },

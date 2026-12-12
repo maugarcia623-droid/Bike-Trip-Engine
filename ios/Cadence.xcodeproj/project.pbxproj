@@ -16,6 +16,7 @@
 		1BFA6FF3A701A65B16FD0F20 /* TripSetupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEC1CAD4043F4D731685B5E6 /* TripSetupSheet.swift */; };
 		1C335EA930742795DA8B65E2 /* CadenceMap in Frameworks */ = {isa = PBXBuildFile; productRef = D26925E7C72875455F02AC5A /* CadenceMap */; };
 		381BE7E534196A9448FF4074 /* RideBriefCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BC6B5FFFFAD553B2599051B /* RideBriefCardView.swift */; };
+		C1A000012026120700000001 /* ReadinessActionCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120700000001 /* ReadinessActionCardView.swift */; };
 		46F293CC0D96E96CEB435658 /* ConfiguratorFuelSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 420794061BCC9D80577A2E8E /* ConfiguratorFuelSection.swift */; };
 		49F3046F978C5D68D9192861 /* ShareTelemetryStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B2858939D931683EB3BC64 /* ShareTelemetryStudioView.swift */; };
 		4E336E09D0E11F1BFAAA4D7E /* WeatherEffortTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EDB0B08485E7EFE09DDEB95 /* WeatherEffortTabView.swift */; };
@@ -50,12 +51,31 @@
 		E6A78793CF733C1885392837 /* CadenceCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0E78FA54FBD058E4AD8CB44B /* CadenceCore */; };
 		EAB838F68ED2891A988F0382 /* ConfiguratorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7A0E08A07B6D0F129FF6E7 /* ConfiguratorView.swift */; };
 		F700A36FFDF8135EEA97B386 /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5996B75D6F1A0D75EBCAB8CC /* AppRouter.swift */; };
+		C1A000012026120500000001 /* LiveRouteSnapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120500000001 /* LiveRouteSnapper.swift */; };
+		C1A000012026120500000002 /* LiveRideSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120500000002 /* LiveRideSessionManager.swift */; };
+		C1A000012026120500000003 /* LiveRideModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120500000003 /* LiveRideModeView.swift */; };
+		C1A000012026120500000004 /* LiveTimelineCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120500000004 /* LiveTimelineCoordinator.swift */; };
+		C1A000012026120500000005 /* CadenceRideActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120500000005 /* CadenceRideActivityAttributes.swift */; };
+		C1A000012026120500000006 /* CadenceLiveActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120500000006 /* CadenceLiveActivityIntents.swift */; };
+		C2A000012026120500000001 /* CadenceRideActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120500000005 /* CadenceRideActivityAttributes.swift */; };
+		C2A000012026120500000002 /* CadenceLiveActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120500000006 /* CadenceLiveActivityIntents.swift */; };
+		C2A000012026120500000003 /* CadenceLiveActivityBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A000022026120500000001 /* CadenceLiveActivityBundle.swift */; };
+		C2A000012026120500000004 /* CadenceRideLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A000022026120500000002 /* CadenceRideLiveActivityWidget.swift */; };
+		C2A000012026120500000005 /* CadenceDesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = 94638CB4A377DC5E6AEAB0A3 /* CadenceDesignSystem */; };
+		C2A000012026120500000006 /* CadenceLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C2A000022026120500000004 /* CadenceLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C1A000012026120900000001 /* VintageStampArtworkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120900000001 /* VintageStampArtworkView.swift */; };
+		C1A000012026120900000002 /* StampPostcardRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120900000002 /* StampPostcardRenderer.swift */; };
+		C1A000012026120900000003 /* StampPressSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120900000003 /* StampPressSheet.swift */; };
+		C1A000012026120900000004 /* RidePassportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120900000004 /* RidePassportView.swift */; };
+		C1A000012026120900000005 /* PassportBookletFlipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120900000005 /* PassportBookletFlipView.swift */; };
+		C1A000012026120900000006 /* StampInspectOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000022026120900000006 /* StampInspectOverlay.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		0884CE11A66EBD60D126EC39 /* ConfiguratorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfiguratorViewModel.swift; sourceTree = "<group>"; };
 		29D53489F14AC4CFFEDF049C /* GpxStageSlicerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GpxStageSlicerViewModel.swift; sourceTree = "<group>"; };
 		2BC6B5FFFFAD553B2599051B /* RideBriefCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideBriefCardView.swift; sourceTree = "<group>"; };
+		C1A000022026120700000001 /* ReadinessActionCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadinessActionCardView.swift; sourceTree = "<group>"; };
 		2DF64589676BDB178C82939C /* CadenceMap */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CadenceMap; path = Packages/CadenceMap; sourceTree = SOURCE_ROOT; };
 		30A0401185C2A0B7DC319863 /* ConfiguratorPhysicsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfiguratorPhysicsSection.swift; sourceTree = "<group>"; };
 		31A95E0E1071D7FF3693CEB4 /* TripSwitcherSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripSwitcherSheet.swift; sourceTree = "<group>"; };
@@ -98,7 +118,47 @@
 		F0EE40D845778162A9C4795A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		F70DF536AF4CAA5CE85566B7 /* ShareTelemetryCardRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareTelemetryCardRenderer.swift; sourceTree = "<group>"; };
 		FE7A0E08A07B6D0F129FF6E7 /* ConfiguratorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfiguratorView.swift; sourceTree = "<group>"; };
+		C1A000022026120500000001 /* LiveRouteSnapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRouteSnapper.swift; sourceTree = "<group>"; };
+		C1A000022026120500000002 /* LiveRideSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRideSessionManager.swift; sourceTree = "<group>"; };
+		C1A000022026120500000003 /* LiveRideModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRideModeView.swift; sourceTree = "<group>"; };
+		C1A000022026120500000004 /* LiveTimelineCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimelineCoordinator.swift; sourceTree = "<group>"; };
+		C1A000022026120500000005 /* CadenceRideActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceRideActivityAttributes.swift; sourceTree = "<group>"; };
+		C1A000022026120500000006 /* CadenceLiveActivityIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceLiveActivityIntents.swift; sourceTree = "<group>"; };
+		C1A000022026120900000001 /* VintageStampArtworkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VintageStampArtworkView.swift; sourceTree = "<group>"; };
+		C1A000022026120900000002 /* StampPostcardRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampPostcardRenderer.swift; sourceTree = "<group>"; };
+		C1A000022026120900000003 /* StampPressSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampPressSheet.swift; sourceTree = "<group>"; };
+		C1A000022026120900000004 /* RidePassportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePassportView.swift; sourceTree = "<group>"; };
+		C1A000022026120900000005 /* PassportBookletFlipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassportBookletFlipView.swift; sourceTree = "<group>"; };
+		C1A000022026120900000006 /* StampInspectOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampInspectOverlay.swift; sourceTree = "<group>"; };
+		C2A000022026120500000001 /* CadenceLiveActivityBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceLiveActivityBundle.swift; sourceTree = "<group>"; };
+		C2A000022026120500000002 /* CadenceRideLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceRideLiveActivityWidget.swift; sourceTree = "<group>"; };
+		C2A000022026120500000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C2A000022026120500000004 /* CadenceLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CadenceLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXContainerItemProxy section */
+		C2A000052026120500000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9FA114BF81E88A4D01B65D31 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C2A000042026120500000001;
+			remoteInfo = CadenceLiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C2A000062026120500000001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C2A000012026120500000006 /* CadenceLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A4825876B58E0A3136F5F51B /* Frameworks */ = {
@@ -109,6 +169,14 @@
 				6560558A8324CEC436939B50 /* CadenceServices in Frameworks */,
 				1C335EA930742795DA8B65E2 /* CadenceMap in Frameworks */,
 				7D4356083C780665AB06631E /* CadenceDesignSystem in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000072026120500000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2A000012026120500000005 /* CadenceDesignSystem in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -127,6 +195,8 @@
 			isa = PBXGroup;
 			children = (
 				AAB587C191C987278E7260E3 /* CadenceApp */,
+				C2A000032026120500000001 /* CadenceLiveActivity */,
+				C2A000032026120500000002 /* Shared */,
 				BE9D6ACC5D9D37512579251A /* Packages */,
 				ADFE63F9A7B11522B6C8E81A /* Products */,
 			);
@@ -171,12 +241,27 @@
 				9B5D7F53EE689D72CBF2D128 /* Export */,
 				E5C7B0347EFC853FE7831E96 /* Garage */,
 				D71C1E7658AB9CA0851A19EC /* Home */,
+				C1A000032026120500000001 /* LiveRide */,
 				5BF95C18D8ECE7F2E9640A05 /* Onboarding */,
+				C1A000032026120900000001 /* Passport */,
 				9FE98DCFE1127D886C023D01 /* RidePlan */,
 				B922F2EC30294DDF01177750 /* Tools */,
 				D0EFCD3E10C090FCAFF0FC87 /* Tour */,
 			);
 			path = Features;
+			sourceTree = "<group>";
+		};
+		C1A000032026120900000001 /* Passport */ = {
+			isa = PBXGroup;
+			children = (
+				C1A000022026120900000005 /* PassportBookletFlipView.swift */,
+				C1A000022026120900000004 /* RidePassportView.swift */,
+				C1A000022026120900000006 /* StampInspectOverlay.swift */,
+				C1A000022026120900000002 /* StampPostcardRenderer.swift */,
+				C1A000022026120900000003 /* StampPressSheet.swift */,
+				C1A000022026120900000001 /* VintageStampArtworkView.swift */,
+			);
+			path = Passport;
 			sourceTree = "<group>";
 		};
 		9FE98DCFE1127D886C023D01 /* RidePlan */ = {
@@ -185,6 +270,7 @@
 				DD98890470BF478A423B93D8 /* FuelResupplyTabView.swift */,
 				E7399E1128631C2BA432DACA /* HeroMapCardView.swift */,
 				49971DED2F19C1E0DEB6FDD2 /* PartnerSyncCardView.swift */,
+				C1A000022026120700000001 /* ReadinessActionCardView.swift */,
 				2BC6B5FFFFAD553B2599051B /* RideBriefCardView.swift */,
 				8C75F7E65325D79F757F0211 /* RidePlanView.swift */,
 				9C6EAC89CE329432CB23052F /* RidePlanViewModel.swift */,
@@ -211,6 +297,7 @@
 			isa = PBXGroup;
 			children = (
 				AFD1A00760D52C7E5C0062BA /* Cadence.app */,
+				C2A000022026120500000004 /* CadenceLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -221,6 +308,38 @@
 				42526873F2EC7C1E8FF4760E /* CyclingMultiToolView.swift */,
 			);
 			path = Tools;
+			sourceTree = "<group>";
+		};
+		C1A000032026120500000001 /* LiveRide */ = {
+			isa = PBXGroup;
+			children = (
+				C1A000022026120500000003 /* LiveRideModeView.swift */,
+				C1A000022026120500000002 /* LiveRideSessionManager.swift */,
+				C1A000022026120500000001 /* LiveRouteSnapper.swift */,
+				C1A000022026120500000004 /* LiveTimelineCoordinator.swift */,
+			);
+			path = LiveRide;
+			sourceTree = "<group>";
+		};
+		C2A000032026120500000001 /* CadenceLiveActivity */ = {
+			isa = PBXGroup;
+			children = (
+				C2A000022026120500000001 /* CadenceLiveActivityBundle.swift */,
+				C2A000022026120500000002 /* CadenceRideLiveActivityWidget.swift */,
+				C2A000022026120500000003 /* Info.plist */,
+			);
+			name = CadenceLiveActivity;
+			path = Targets/CadenceLiveActivity;
+			sourceTree = "<group>";
+		};
+		C2A000032026120500000002 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				C1A000022026120500000005 /* CadenceRideActivityAttributes.swift */,
+				C1A000022026120500000006 /* CadenceLiveActivityIntents.swift */,
+			);
+			name = Shared;
+			path = Targets/Shared;
 			sourceTree = "<group>";
 		};
 		BE9D6ACC5D9D37512579251A /* Packages */ = {
@@ -289,10 +408,12 @@
 				FA9066A7306A5FD9973ECE1E /* Sources */,
 				32ABB68EA99A8AAEA20F0C33 /* Resources */,
 				A4825876B58E0A3136F5F51B /* Frameworks */,
+				C2A000062026120500000001 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C2A000082026120500000001 /* PBXTargetDependency */,
 			);
 			name = CadenceApp;
 			packageProductDependencies = (
@@ -305,6 +426,26 @@
 			productReference = AFD1A00760D52C7E5C0062BA /* Cadence.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C2A000042026120500000001 /* CadenceLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C2A000092026120500000001 /* Build configuration list for PBXNativeTarget "CadenceLiveActivity" */;
+			buildPhases = (
+				C2A000102026120500000001 /* Sources */,
+				C2A000072026120500000001 /* Frameworks */,
+				C2A000112026120500000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CadenceLiveActivity;
+			packageProductDependencies = (
+				94638CB4A377DC5E6AEAB0A3 /* CadenceDesignSystem */,
+			);
+			productName = CadenceLiveActivity;
+			productReference = C2A000022026120500000004 /* CadenceLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -315,6 +456,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					9F6A1A3A4864BF360117DE73 = {
+						ProvisioningStyle = Automatic;
+					};
+					C2A000042026120500000001 = {
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -340,6 +484,7 @@
 			projectRoot = "";
 			targets = (
 				9F6A1A3A4864BF360117DE73 /* CadenceApp */,
+				C2A000042026120500000001 /* CadenceLiveActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -351,6 +496,13 @@
 			files = (
 				5E6C1D5BEE62E2FF6BD537EC /* Assets.xcassets in Resources */,
 				5CAB057430C32F9900AFD479 /* Cadence App Icon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2A000112026120500000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -377,13 +529,22 @@
 				AE27F11ABBADA5B711A74E3B /* GpxStageSlicerViewModel.swift in Sources */,
 				A03E1835C78F95EBB3342E39 /* HeroMapCardView.swift in Sources */,
 				07625F10B5B9199C66E213B5 /* HomeView.swift in Sources */,
+				C1A000012026120500000003 /* LiveRideModeView.swift in Sources */,
+				C1A000012026120500000002 /* LiveRideSessionManager.swift in Sources */,
+				C1A000012026120500000001 /* LiveRouteSnapper.swift in Sources */,
+				C1A000012026120500000004 /* LiveTimelineCoordinator.swift in Sources */,
+				C1A000012026120500000005 /* CadenceRideActivityAttributes.swift in Sources */,
+				C1A000012026120500000006 /* CadenceLiveActivityIntents.swift in Sources */,
 				678BC029F9F3007EA05247A4 /* LongRouteChoiceSheet.swift in Sources */,
 				C32F1C74D4937EFD3F81F55C /* OnboardingFlowView.swift in Sources */,
 				5F4ED6856C9FD39C61FBC2C7 /* PartnerSyncCardView.swift in Sources */,
 				7BC8CC08C854A9FA62C4C324 /* PresetRuleCardView.swift in Sources */,
 				190666D590566B67D2EF4692 /* PrintPreviewSheet.swift in Sources */,
 				D0F83352F00A1E238000546D /* QuickRideBuilderSheet.swift in Sources */,
+				C1A000012026120700000001 /* ReadinessActionCardView.swift in Sources */,
 				381BE7E534196A9448FF4074 /* RideBriefCardView.swift in Sources */,
+				C1A000012026120900000005 /* PassportBookletFlipView.swift in Sources */,
+				C1A000012026120900000004 /* RidePassportView.swift in Sources */,
 				D9DCD9BA240D5DBE3891E247 /* RidePlanView.swift in Sources */,
 				8855E139BBFE95F6AA7A6BED /* RidePlanViewModel.swift in Sources */,
 				6264E6D372CCDE90E5297BA2 /* RiderBikeSpecsSheet.swift in Sources */,
@@ -393,22 +554,45 @@
 				BCE7FF1B8A4226077FF87FCF /* ShareTelemetryCardRenderer.swift in Sources */,
 				49F3046F978C5D68D9192861 /* ShareTelemetryStudioView.swift in Sources */,
 				8B4F48A91118D2D139866056 /* SlicerElevationChartView.swift in Sources */,
+				C1A000012026120900000006 /* StampInspectOverlay.swift in Sources */,
+				C1A000012026120900000002 /* StampPostcardRenderer.swift in Sources */,
+				C1A000012026120900000003 /* StampPressSheet.swift in Sources */,
 				1BFA6FF3A701A65B16FD0F20 /* TripSetupSheet.swift in Sources */,
 				7F9EB520D38F091C59F13143 /* TripSwitcherSheet.swift in Sources */,
 				85FE4CEF228B80DBF186FBE6 /* UnifiedExportSheet.swift in Sources */,
+				C1A000012026120900000001 /* VintageStampArtworkView.swift in Sources */,
 				4E336E09D0E11F1BFAAA4D7E /* WeatherEffortTabView.swift in Sources */,
 				05D1E540968FE25C31A6B85C /* WeatherForecastSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C2A000102026120500000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2A000012026120500000001 /* CadenceRideActivityAttributes.swift in Sources */,
+				C2A000012026120500000002 /* CadenceLiveActivityIntents.swift in Sources */,
+				C2A000012026120500000003 /* CadenceLiveActivityBundle.swift in Sources */,
+				C2A000012026120500000004 /* CadenceRideLiveActivityWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C2A000082026120500000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C2A000042026120500000001 /* CadenceLiveActivity */;
+			targetProxy = C2A000052026120500000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		72194FBDD798F7AAD5A0F2B8 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "Cadence App Icon";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -446,7 +630,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "Cadence App Icon";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -463,6 +647,56 @@
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
+		};
+		C2A000122026120500000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HLSXY77WQ6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Targets/CadenceLiveActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = cc.ridecadence.app.LiveActivity;
+				PRODUCT_NAME = CadenceLiveActivity;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C2A000122026120500000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = HLSXY77WQ6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Targets/CadenceLiveActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = cc.ridecadence.app.LiveActivity;
+				PRODUCT_NAME = CadenceLiveActivity;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
@@ -481,6 +715,15 @@
 			buildConfigurations = (
 				C8CE394B889E59AC00F85F3E /* Debug */,
 				72194FBDD798F7AAD5A0F2B8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C2A000092026120500000001 /* Build configuration list for PBXNativeTarget "CadenceLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C2A000122026120500000001 /* Debug */,
+				C2A000122026120500000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
