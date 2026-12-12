@@ -2,6 +2,27 @@
 
 All notable changes to **Cadence** (`ridecadence.cc`) are documented in this file.
 
+## [2026-12-12] — Wireless Garmin & Wahoo Route Push, Route Wind Ribbon, Personalized Checklists & iOS Live Ride / Passport
+
+### Added
+- **Wireless Bike-Computer Route Push (Live on `ridecadence.cc` & Supabase):**
+  - **1-Tap Garmin & Wahoo Connect & Push (`headUnitIntegration.ts`, `RiderBikeSpecsModal`, `RideBriefCard`):** Enabled connecting/disconnecting **Garmin Connect** and **Wahoo** in Settings and pushing planned routes wirelessly directly from each trip's **Export & send route** menu (keeping Hammerhead hidden cleanly until its API approval arrives).
+  - **OAuth 2.0 PKCE & Official Course Formatters (`headunit-auth`, `push-course`, `_shared/security.ts`, `_shared/courseFormat.ts`):** Added AES-256-GCM sealed PKCE verifiers inside signed OAuth state, official **Garmin Courses API 2.0** JSON export (mapping Cadence climb categories and food/water stops to Garmin *Up Ahead* points, downsampling within Garmin's 10,000-point limit, and calling mandatory `/registration` cleanup on disconnect), **Wahoo Cloud Routes API** base64 `.FIT` uploads with route start/distance/ascent metadata, and a server-side `.FIT` binary decoder fallback so iOS and web clients both work seamlessly.
+- **Route Wind Ribbon & Corridor Weather Intelligence (Web & iOS):**
+  - **Route Conditions Engine (`routeConditions.ts` / `RouteConditionsEngine.swift`):** Detects route geometry (loop, out-and-back, point-to-point), pinpoints the toughest stacked climb + headwind stretch, calculates wind/terrain time deltas, and recommends calmer departure windows, backed by unit tests (`routeConditions.test.ts` / `RouteConditionsTests.swift`).
+  - **Interactive Route Wind Ribbon (`RouteWindRibbon.tsx` / `RouteWindRibbonView.swift`):** Color-coded sector-by-sector headwind, crosswind, tailwind, and calm strip synchronized with route scrubbing across Web and iOS.
+- **Personalized Pre-Flight Checklist & Interactive Readiness Fixes (Web & iOS):**
+  - **Effective Checklist Engine (`effectiveChecklist.ts`, `PreFlightChecklistBento`):** Added global custom kit items, per-ride *"Skip for this ride"* and persistent *"I don't own this"* options with zero readiness-score penalty, non-destructive check resets, and quiet non-blocking safety notes for missing lights, flat kit, or rain shell.
+  - **Interactive Readiness Action Cards (`ReadinessActionCard.tsx`, `ReadinessActionCardView.swift`):** Inline 1-tap actions to ease effort load (insert a recovery stop or shorten the route), resolve checklist items, and undo applied changes.
+- **Native iOS Live Ride Mode, Live Activities & Ride Passport *(in local iOS workspace)*:**
+  - **Live Ride Mode & Dynamic Island (`LiveRideModeView`, `LiveRideSessionManager`, `LiveRouteSnapper`, `LiveTimelineCoordinator`, `CadenceLiveActivity`):** Real-time GPS route-snapped riding cockpit with Lock Screen and Dynamic Island Live Activities plus interactive Live Activity intents.
+  - **Tactile Ride Passport (`RidePassportEngine`, `RidePassportView`, `PassportBookletFlipView`, `VintageStampArtworkView`, `StampPressSheet`, `StampInspectOverlay`, `StampPostcardRenderer`):** Collectible vintage rubber-stamp booklet featuring 4 stamp styles (*Brevet Seal*, *Alpine Col*, *Café Ticket*, *Compass Visa*), 6 ink-pad palettes for paper and OLED dark mode, press/inspect animations, and shareable stamp postcards.
+
+### Changed
+- **Upgraded Multi-Client Cloud Sync (`cloudSync.ts`, `cloudSync.test.ts`):** Added row-level trip/bike reconciliation, deletion tombstones, per-entity timestamps, and full unit test coverage to keep Web and iOS reliably in sync.
+- **Unified Export & Send Menu & Cockpit Refinements (`RideBriefCard`, `HeroRouteCard`, `BentoDashboard`, `TerrainEffortStory`, `AtmosphereCard`):** Consolidated `.FIT` / `.GPX` / `.TCX` downloads, wireless Garmin/Wahoo sends, A4 ride sheet printing, and group sharing into a single **Export & send route** menu with live connection badges and auto-dismissing toast feedback, alongside streamlined Hero Route and Terrain Effort cards.
+- **iOS Visual Assets & Map Polish (`CadenceMap`, `CadenceDesignSystem`):** Refined Light Tarmac and OLED Dark map styles and updated custom App Icon vector assets.
+
 ## [2026-12-05] — Native iOS Phase 4 Complete, Visual Polish, App Icon & Live Cloud Sync
 
 ### Added
@@ -9,14 +30,16 @@ All notable changes to **Cadence** (`ridecadence.cc`) are documented in this fil
   - **4-Section Trip Configurator:** Replaced the slim setup sheet with a full modular Configurator (*Route & Stages* with GPX/TCX/FIT import, *Stops & Rules*, *Fuel & Packing*, and *Advanced Physics*).
   - **Multi-Day GPX Slicer:** Added `LongRouteChoiceSheet` (`Cut it for me` vs. `Fine-tune`), `GpxStageSlicerView` with draggable cut pins and daily ride settings, and a multi-day stage switcher on the Ride Plan.
   - **Print & Real-Scale Stem Sticker PDFs:** Added `CadencePDFRenderer` and `PrintPreviewSheet` with live PDFKit preview, AirPrint, Share PDF, Road 36 mm / Gravel 46 mm presets, 1×/2× copies, 5 cm verification ruler, fuel/climb toggles, and custom km cue notes.
+  - **Native 9:16 Share Studio:** Built tactile thermal-paper Flight Receipt and transparent HUD Sticker story card generation for Strava and Instagram Stories.
   - **Unified Export Sheet:** `.FIT` 2.0 Up Ahead binary export, `.GPX` (single stage & full tour), `.TCX`, Partner Live ETA (`/p/<code>`) link, and Print/PDF shortcuts.
   - **1-Tap Resupply Detour Splicing:** Splice or remove pinned water/bakery stops directly into the route GPX and elevation profile.
   - **Standalone 7-Tool Cycling Multi-Tool Parity:** Added GPX/TCX/FIT import inside Flip My Loop (CW vs. CCW wind analysis), standalone Water & Bakery Overpass corridor scanner with water gaps & opening-hour badges, and 1:1 Stem Sticker printing.
   - **Ride Lifecycle & Account Management:** Swipe/context Delete & Duplicate actions across Home, Rides, and Ride Plan; upcoming planned trips separated from past rides; full Supabase account login, Sign in with Apple, Bike Garage, working dietary filters, and Strava Connect.
   - **Native App Icon:** Integrated the custom `Cadence App Icon.icon` bundle into `CadenceApp`.
-  - **Public Privacy Policy:** Added public privacy policy page for third-party API integrations (`ridecadence.cc`).
+  - **Public Privacy Policy:** Added public privacy policy page for third-party API integrations (`https://ridecadence.cc/privacy.html`).
 
 ### Changed
+- **Self-Hosted Allo Variable Typography (`ridecadence.cc`):** Unified the web app onto the self-hosted Allo Variable font family.
 - **Shared Cloud Sync Session & Foreground Refresh (`CadenceServices`, `CadenceApp`):** Unified `AuthService` and `CloudSyncCoordinator` on a single `SharedSupabaseClient` session lifecycle and added automatic sync refresh whenever Cadence returns to the foreground.
 - **4-Mission Apple HIG Visual & Motion Polish:**
   - Fixed Light & Dark Mode segmented control contrast, button padding/scaling, bottle size pickers, and Cloud Sync status dot.
