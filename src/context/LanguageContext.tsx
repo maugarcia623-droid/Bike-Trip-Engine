@@ -365,12 +365,12 @@ export function getChecklistItemLabel(
       fr: 'Lunettes photochromiques / verres hydrophobes (embruns estuaire)',
     },
     'chk-lights': {
-      en: 'Front 800lm Beam mounted in strobe/steady daytime mode',
-      fr: 'Phare avant 800 lm monté en mode flash diurne / fixe',
+      en: 'Front headlight & rear light charged',
+      fr: 'Phare avant & feu arrière chargés',
     },
     'chk-shell': {
-      en: 'Gore-Tex Shakedry emergency shell stowed in middle pocket',
-      fr: 'Veste pluie compacte Gore-Tex rangée dans la poche centrale',
+      en: 'Waterproof rain jacket stowed in pocket',
+      fr: 'Veste de pluie imperméable rangée dans la poche',
     },
     'chk-bidon': {
       en: hydrationEn,
@@ -501,8 +501,8 @@ export function getChecklistItemLabel(
       fr: 'Sac de bivouac / tente compacte & matelas isolant',
     },
     'bp-power': {
-      en: 'Evening charging & recovery (20,000mAh power bank, cables & rest kit)',
-      fr: 'Recharge du soir & récupération (batterie 20 000 mAh, câbles & kit repos)',
+      en: 'Evening charging & recovery (power bank, cables & rest kit)',
+      fr: 'Recharge du soir & récupération (batterie externe, câbles & repos)',
     },
     'bp-charging-autonomy': {
       en: 'Evening charging & autonomy: multi-port USB-C splitter for GPS, radar & 800-1000lm lights',
@@ -557,8 +557,8 @@ export function getChecklistItemLabel(
       fr: 'Tracés GPS topographiques hors-ligne & secours montagne',
     },
     'chip-night-beam': {
-      en: 'High-beam headlight (800+ lumens) fully charged & rear flasher',
-      fr: 'Phare avant 800+ lumens chargé & feu arrière clignotant puissant',
+      en: 'Front headlight & rear light charged',
+      fr: 'Phare avant & feu arrière chargés',
     },
     'chip-night-hivis': {
       en: 'Reflective sash/vest & reflective ankle bands',
@@ -581,12 +581,12 @@ export function getChecklistItemLabel(
       fr: 'Trousse de secours : pansements compressifs, antiseptique & couverture de survie',
     },
     'chip-solar-bank': {
-      en: 'Rugged 20,000mAh battery pack & weatherproof charging cables',
-      fr: 'Batterie externe 20 000 mAh renforcée & faisceau de câbles étanches',
+      en: 'Power bank & charging cables',
+      fr: 'Batterie externe & câbles de charge',
     },
     'chip-bad-weather': {
-      en: 'Full mudguards inspected & Gore-Tex Shakedry rain shell stowed',
-      fr: 'Garde-boue intégraux vérifiés & veste pluie Gore-Tex Shakedry',
+      en: 'Mudguards checked & waterproof rain jacket packed',
+      fr: 'Garde-boue vérifiés & veste de pluie imperméable rangée',
     },
     'chip-bivouac-kit': {
       en: 'Ultralight bivouac shelter, insulated sleeping pad & water filter flask',
@@ -597,16 +597,16 @@ export function getChecklistItemLabel(
       fr: `Mélange glucidique calibré (~${carbTarget} g/h) & capsules de sodium`,
     },
     'chip-cargo-laptop': {
-      en: '15" Work laptop inside IPX6 waterproof dry sleeve & USB-C charger',
-      fr: 'Ordinateur pro 15" dans housse étanche IPX6 & chargeur USB-C',
+      en: 'Work laptop in waterproof sleeve & charger',
+      fr: 'Ordinateur pro dans housse étanche & chargeur',
     },
     'chip-gravel-pressure': {
       en: 'Trail tire pressure lowered to 2.4-2.8 bar & plug tool mounted',
       fr: 'Pression tout-terrain ajustée à 2,4–2,8 bar & outil mèches prêt',
     },
     'chip-paceline-radar': {
-      en: 'Rear Garmin Varia radar charged & peloton hand signals briefed',
-      fr: 'Radar arrière Garmin Varia chargé & signaux de peloton synchronisés',
+      en: 'Rear light / radar charged & group hand signals briefed',
+      fr: 'Feu arrière / radar chargé & signaux de groupe synchronisés',
     },
     'chip-shower-kit': {
       en: 'Microfiber quick-dry towel, toiletries & fresh change of clothes in dry bag',

@@ -2,6 +2,15 @@ import { TripProfile, WeatherCondition } from '../types/trip';
 import { Language } from '../context/LanguageContext';
 import { calculatePhysics } from '../utils/physics';
 import { addDaysToIso } from '../utils/stageManager';
+import {
+  CalmerWindowHint,
+  classifySectorWind,
+  normalizeSignedAngleDeg,
+  RouteConditionsSummary,
+  RouteSectorWindCategory,
+  RouteShapeKind,
+  summarizeRouteConditions,
+} from '../utils/routeConditions';
 import { computeCumulativeDistances, haversineDistanceMeters } from './overpassCorridor';
 import { calculateAirDensity, checkForecastHorizon, degreesToCompassCardinal } from './weatherService';
 import { loadSectorWeatherFromIdb, saveSectorWeatherToIdb } from './offlineIdb';
@@ -21,6 +30,18 @@ export interface RouteSectorForecast {
   windDirectionDegrees: number;
   windCardinal: string;
   effectiveHeadwindKmH: number;
+  /** Average slope (%) across this sector. */
+  gradePct?: number;
+  /** Positive elevation gain (m) climbed inside this sector. */
+  elevationGainM?: number;
+  /** Signed wind angle relative to rider heading (-180..+180; 0 = headwind, ±180 = tailwind). */
+  relativeWindAngleDeg?: number;
+  /** Categorized wind relative to rider heading for ribbon coloring. */
+  windCategory?: RouteSectorWindCategory;
+  /** Realistic estimated speed (km/h) at normal sustainable effort factoring in slope + wind. */
+  estimatedSpeedKmH?: number;
+  /** Realistic estimated duration (min) across this sector at estimatedSpeedKmH. */
+  estimatedDurationMin?: number;
   precipitationRiskPercent: number;
   visibilityKm: number;
   airDensityRho: number;
@@ -51,6 +72,8 @@ export interface RouteWeatherAnalysis {
   worstCaseWeather: WeatherCondition;
   coldestSectorLabel: string;
   source: 'live' | 'planned' | 'simulated';
+  /** Realistic effort-based duration/speed summary & stacked wind+climbing alert. */
+  conditionsSummary?: RouteConditionsSummary;
 }
 
 interface HourlyPointData {
@@ -164,6 +187,7 @@ interface RawSectorGeom {
   lon: number;
   bearingDeg: number;
   gradePct: number;
+  elevationGainM: number;
 }
 
 function buildSectors(
@@ -176,8 +200,8 @@ function buildSectors(
   const rawTotalM = cumM[cumM.length - 1] || 1;
   const distKm = Math.max(2, totalDistanceKm || rawTotalM / 1000);
 
-  // Sample roughly every 5-8 km, clamped between 4 and 8 sectors
-  const sectorCount = Math.max(4, Math.min(8, Math.round(distKm / 6)));
+  // Sample roughly every 6 km, clamped between 4 and 10 sectors (24 km = 4, 65 km = 10)
+  const sectorCount = Math.max(4, Math.min(10, Math.round(distKm / 6)));
   const sectors: RawSectorGeom[] = [];
 
   const coordAtFraction = (frac: number): [number, number] => {
@@ -208,6 +232,18 @@ function buildSectors(
     return best.eleM;
   };
 
+  const gainBetweenKm = (startKm: number, endKm: number): number | null => {
+    if (!elevationProfile || elevationProfile.length < 2) return null;
+    const pts = elevationProfile.filter((p) => p.distKm >= startKm - 0.05 && p.distKm <= endKm + 0.05);
+    if (pts.length < 2) return null;
+    let gain = 0;
+    for (let j = 1; j < pts.length; j++) {
+      const d = pts[j].eleM - pts[j - 1].eleM;
+      if (d > 0) gain += d;
+    }
+    return Math.round(gain);
+  };
+
   for (let i = 0; i < sectorCount; i++) {
     const f0 = i / sectorCount;
     const f1 = (i + 1) / sectorCount;
@@ -228,6 +264,12 @@ function buildSectors(
       gradePct = Number(Math.max(-10, Math.min(12, ((e1 - e0) / (secKm * 1000)) * 100)).toFixed(1));
     }
 
+    const sampledGain = gainBetweenKm(startKm, endKm);
+    const elevationGainM =
+      sampledGain !== null
+        ? sampledGain
+        : Math.max(0, Math.round((gradePct / 100) * secKm * 1000));
+
     sectors.push({
       index: i,
       startKm,
@@ -237,6 +279,7 @@ function buildSectors(
       lon: pMid[1],
       bearingDeg,
       gradePct,
+      elevationGainM,
     });
   }
 
@@ -255,6 +298,44 @@ function evaluateDirectionPhysics(
 ): RouteSectorForecast[] {
   const results: RouteSectorForecast[] = [];
   let elapsedMin = 0;
+
+  // Baseline sustainable leg watts on flat calm tarmac at the rider's planned effort or speed
+  const explicitEffortWatts =
+    trip.route?.pacingMode === 'effort' &&
+    typeof trip.route?.targetEffortWatts === 'number' &&
+    Number.isFinite(trip.route.targetEffortWatts) &&
+    trip.route.targetEffortWatts > 0
+      ? Math.max(55, trip.route.targetEffortWatts)
+      : null;
+
+  const flatCalmBaseline = calculatePhysics(
+    { ...trip.physics, gradientPercent: 0 },
+    {
+      ...trip.route,
+      distanceKm: 10,
+      targetSpeedKmH,
+      pacingMode: explicitEffortWatts !== null ? 'effort' : 'speed',
+      targetEffortWatts: explicitEffortWatts ?? trip.route.targetEffortWatts,
+      elevationProfile: undefined,
+    },
+    {
+      ...trip.weather,
+      baseWindSpeedKmH: 0,
+      effectiveHeadwindKmH: 0,
+      isHeadwindActive: false,
+      windDirection: 'calm',
+    },
+    lang,
+    ftpWatts
+  );
+  const baseFlatWatts = explicitEffortWatts ?? Math.max(55, flatCalmBaseline.baselineLegWatts);
+  const effectivePlannedSpeedKmH =
+    explicitEffortWatts !== null ? Math.max(8, flatCalmBaseline.calmSpeedKmH) : targetSpeedKmH;
+  const resolvedFtp = Math.max(100, ftpWatts || flatCalmBaseline.ftpWatts || 210);
+  const maxRealisticSpeedKmH = Math.min(
+    46,
+    Math.max(effectivePlannedSpeedKmH + 6, effectivePlannedSpeedKmH * 1.35)
+  );
 
   for (let i = 0; i < sectorsGeom.length; i++) {
     const g = sectorsGeom[i];
@@ -284,8 +365,10 @@ function evaluateDirectionPhysics(
     }
 
     const rho = calculateAirDensity(tempC, pressureHpa);
-    const angleDiffRad = toRad(windDirDeg - g.bearingDeg);
+    const relativeWindAngleDeg = normalizeSignedAngleDeg(windDirDeg - g.bearingDeg);
+    const angleDiffRad = toRad(relativeWindAngleDeg);
     const effectiveHeadwindKmH = Number((windSpeedKmH * Math.cos(angleDiffRad)).toFixed(1));
+    const windCategory = classifySectorWind(windSpeedKmH, relativeWindAngleDeg);
 
     const sectorWeather: WeatherCondition = {
       ...trip.weather,
@@ -305,7 +388,7 @@ function evaluateDirectionPhysics(
       ...trip.route,
       distanceKm: g.distanceKm,
       targetSpeedKmH,
-      elevationGainM: Math.max(0, Math.round((g.gradePct / 100) * g.distanceKm * 1000)),
+      elevationGainM: g.elevationGainM,
       elevationProfile: undefined,
     };
 
@@ -317,10 +400,37 @@ function evaluateDirectionPhysics(
       ftpWatts
     );
 
-    const durationMin = Math.max(1, Math.round(phys.movingTimeSeconds / 60));
-    elapsedMin += durationMin;
+    // Realistic speed at natural sustainable effort (slight natural push into resistance, easy spin with tailwind/descent)
+    const naturalEffortFactor =
+      effectiveHeadwindKmH >= 6 || g.gradePct >= 0.5
+        ? 1.08
+        : effectiveHeadwindKmH <= -6 || g.gradePct <= -0.8
+        ? 0.92
+        : 1.0;
+    const effortCeilingWatts = Math.max(resolvedFtp * 0.92, explicitEffortWatts ?? 0);
+    const naturalEffortWatts = Math.min(
+      effortCeilingWatts,
+      Math.max(55, baseFlatWatts * naturalEffortFactor)
+    );
+    const effortPhys = calculatePhysics(
+      { ...trip.physics, gradientPercent: g.gradePct, rho },
+      { ...sectorRoute, pacingMode: 'effort', targetEffortWatts: naturalEffortWatts },
+      sectorWeather,
+      lang,
+      ftpWatts
+    );
+    const estimatedSpeedKmH = Number(
+      Math.max(6, Math.min(maxRealisticSpeedKmH, effortPhys.effectiveSpeedKmH)).toFixed(1)
+    );
+    const estimatedDurationMin = Math.max(
+      1,
+      Math.round((g.distanceKm / Math.max(6, estimatedSpeedKmH)) * 60)
+    );
 
-    const windChillC = computeCyclingWindChillC(tempC, phys.effectiveSpeedKmH, effectiveHeadwindKmH);
+    const durationMin = Math.max(1, Math.round(phys.movingTimeSeconds / 60));
+    elapsedMin += estimatedDurationMin;
+
+    const windChillC = computeCyclingWindChillC(tempC, estimatedSpeedKmH, effectiveHeadwindKmH);
 
     results.push({
       index: i,
@@ -337,6 +447,12 @@ function evaluateDirectionPhysics(
       windDirectionDegrees: windDirDeg,
       windCardinal: degreesToCompassCardinal(windDirDeg, lang === 'fr' ? 'fr' : 'en'),
       effectiveHeadwindKmH,
+      gradePct: g.gradePct,
+      elevationGainM: g.elevationGainM,
+      relativeWindAngleDeg,
+      windCategory,
+      estimatedSpeedKmH,
+      estimatedDurationMin,
       precipitationRiskPercent: precipProb,
       visibilityKm: visKm,
       airDensityRho: rho,
@@ -349,6 +465,83 @@ function evaluateDirectionPhysics(
   }
 
   return results;
+}
+
+/**
+ * Checks -2h / -1h / +1h / +2h departure shifts using the already-fetched hourly arrays
+ * (zero extra API calls) to spot if leaving slightly earlier or later dodges heavy wind.
+ */
+function findCalmerDepartureWindow(
+  sectorsGeom: RawSectorGeom[],
+  hourlyByIdx: HourlyPointData[] | null,
+  targetDate: string,
+  departureTime: string,
+  forwardSectors: RouteSectorForecast[]
+): CalmerWindowHint | undefined {
+  if (!hourlyByIdx || hourlyByIdx.length !== sectorsGeom.length || forwardSectors.length === 0) {
+    return undefined;
+  }
+
+  const headwindIndices = forwardSectors
+    .map((s, idx) => (s.effectiveHeadwindKmH >= 10 ? idx : -1))
+    .filter((idx) => idx >= 0);
+  if (headwindIndices.length === 0) return undefined;
+
+  const avgWindAtDeparture = (depHHMM: string, dayOffBase = 0): number | null => {
+    let totalHead = 0;
+    let count = 0;
+    let cumMin = 0;
+    for (let i = 0; i < sectorsGeom.length; i++) {
+      const { hour, dayOffset } = addMinutesHHMM(depHHMM, cumMin);
+      const secDate =
+        dayOffBase + dayOffset !== 0
+          ? addDaysToIso(targetDate, dayOffBase + dayOffset)
+          : targetDate;
+      const targetHourStr = `${secDate}T${String(hour).padStart(2, '0')}:00`;
+      if (headwindIndices.includes(i)) {
+        const hData = hourlyByIdx[i];
+        const idx = hData?.time?.findIndex((t) => t.startsWith(targetHourStr)) ?? -1;
+        if (idx < 0) return null;
+        const wSpd = hData.wind_speed_10m?.[idx];
+        const wDir = hData.wind_direction_10m?.[idx];
+        if (typeof wSpd !== 'number' || typeof wDir !== 'number') return null;
+        const hw = Math.max(0, wSpd * Math.cos(toRad(wDir - sectorsGeom[i].bearingDeg)));
+        totalHead += hw;
+        count++;
+      }
+      cumMin += forwardSectors[i].estimatedDurationMin ?? forwardSectors[i].durationMin;
+    }
+    return count > 0 ? totalHead / count : null;
+  };
+
+  const nowAvg = avgWindAtDeparture(departureTime, 0);
+  if (nowAvg === null || nowAvg < 12) return undefined;
+
+  const [depH] = (departureTime || '08:30').split(':').map(Number);
+  const safeDepH = Number.isFinite(depH) ? depH : 8;
+
+  let best: CalmerWindowHint | undefined;
+  for (const shiftHours of [-2, -1, 1, 2]) {
+    const candidateH = safeDepH + shiftHours;
+    if (candidateH < 5 || candidateH > 20) continue;
+    const shifted = addMinutesHHMM(departureTime, shiftHours * 60);
+    if (shifted.dayOffset !== 0) continue;
+    const altAvg = avgWindAtDeparture(shifted.hhmm, 0);
+    if (altAvg === null) continue;
+    const drop = nowAvg - altAvg;
+    if (drop >= 5 && drop / nowAvg >= 0.22) {
+      if (!best || drop > best.windDropKmH) {
+        best = {
+          shiftHours,
+          recommendedDepartureHHMM: shifted.hhmm,
+          windDropKmH: Number(drop.toFixed(1)),
+          avgWindNowKmH: Number(nowAvg.toFixed(1)),
+          avgWindAltKmH: Number(altAvg.toFixed(1)),
+        };
+      }
+    }
+  }
+  return best;
 }
 
 /**
@@ -370,7 +563,14 @@ export function buildSectorCacheKey(
   const last = coords[coords.length - 1];
   const distTag = Math.round((trip.route?.distanceKm || 0) * 10);
   const ftpTag = Math.round(ftpWatts || 0);
-  return `${trip.id}:${distTag}:${first[0].toFixed(3)},${first[1].toFixed(3)}:${last[0].toFixed(3)},${last[1].toFixed(3)}:${targetDate}:${departureTime}:${Math.round(targetSpeedKmH)}:${trip.route?.pacingMode || 'speed'}:${lang}:${ftpTag}`;
+  const pacing = trip.route?.pacingMode || 'speed';
+  const effortSuffix =
+    pacing === 'effort' &&
+    typeof trip.route?.targetEffortWatts === 'number' &&
+    trip.route.targetEffortWatts > 0
+      ? `:${Math.round(trip.route.targetEffortWatts)}w`
+      : '';
+  return `${trip.id}:${distTag}:${first[0].toFixed(3)},${first[1].toFixed(3)}:${last[0].toFixed(3)},${last[1].toFixed(3)}:${targetDate}:${departureTime}:${Math.round(targetSpeedKmH)}:${pacing}:${lang}:${ftpTag}${effortSuffix}`;
 }
 
 export function getCachedRouteSectorForecast(
@@ -471,6 +671,7 @@ export async function fetchRouteSectorForecast(
       index: idx,
       bearingDeg: (s.bearingDeg + 180) % 360,
       gradePct: -s.gradePct,
+      elevationGainM: Math.max(0, Math.round((-s.gradePct / 100) * s.distanceKm * 1000)),
     }));
   const reverseHourly = hourlyByIdx ? [...hourlyByIdx].reverse() : null;
 
@@ -487,7 +688,8 @@ export async function fetchRouteSectorForecast(
       )
     : forwardSectors;
 
-  const sumMin = (arr: RouteSectorForecast[]) => arr.reduce((a, b) => a + b.durationMin, 0);
+  const sumMin = (arr: RouteSectorForecast[]) =>
+    arr.reduce((a, b) => a + (b.estimatedDurationMin ?? b.durationMin), 0);
   const avgWatts = (arr: RouteSectorForecast[]) =>
     Math.round(arr.reduce((a, b) => a + b.legWatts, 0) / Math.max(1, arr.length));
 
@@ -500,13 +702,65 @@ export async function fetchRouteSectorForecast(
   const wattDiff = forwardAvgWatts - reverseAvgWatts; // positive -> reverse takes fewer watts
 
   let recommendedDirection: 'forward' | 'reverse' | 'neutral' = 'neutral';
-  if (isLoop) {
+  if (isLoop && orientation !== 'out-and-back') {
     if (minDiff >= 2 || wattDiff >= 5) {
       recommendedDirection = 'reverse';
     } else if (minDiff <= -2 || wattDiff <= -5) {
       recommendedDirection = 'forward';
     }
   }
+
+  const routeShape: RouteShapeKind = !isLoop
+    ? 'point-to-point'
+    : orientation === 'out-and-back'
+    ? 'out-and-back'
+    : 'loop';
+
+  const calmerWindowHint = findCalmerDepartureWindow(
+    sectorsGeom,
+    hourlyByIdx,
+    targetDate,
+    departureTime,
+    forwardSectors
+  );
+  const summaryTargetSpeedKmH = (() => {
+    if (
+      trip.route?.pacingMode === 'effort' &&
+      typeof trip.route?.targetEffortWatts === 'number' &&
+      Number.isFinite(trip.route.targetEffortWatts) &&
+      trip.route.targetEffortWatts > 0
+    ) {
+      const calmEffort = calculatePhysics(
+        { ...trip.physics, gradientPercent: 0 },
+        {
+          ...trip.route,
+          distanceKm: 10,
+          targetSpeedKmH,
+          pacingMode: 'effort',
+          targetEffortWatts: Math.max(55, trip.route.targetEffortWatts),
+          elevationProfile: undefined,
+        },
+        {
+          ...trip.weather,
+          baseWindSpeedKmH: 0,
+          effectiveHeadwindKmH: 0,
+          isHeadwindActive: false,
+          windDirection: 'calm',
+        },
+        lang,
+        ftpWatts
+      );
+      return Math.max(8, calmEffort.calmSpeedKmH || targetSpeedKmH);
+    }
+    return targetSpeedKmH;
+  })();
+
+  const conditionsSummary = summarizeRouteConditions(
+    forwardSectors,
+    summaryTargetSpeedKmH,
+    routeShape,
+    calmerWindowHint
+  );
 
   const coldestSector = forwardSectors.reduce(
     (minS, s) => (s.windChillC < minS.windChillC ? s : minS),
@@ -553,6 +807,7 @@ export async function fetchRouteSectorForecast(
     worstCaseWeather,
     coldestSectorLabel,
     source,
+    conditionsSummary,
   };
 
   if (source === 'simulated') {

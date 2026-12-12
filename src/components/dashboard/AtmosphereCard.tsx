@@ -31,6 +31,7 @@ import { Badge } from '../common/Badge';
 import { IconBadge } from '../common/IconBadge';
 import { CadenceInsight } from '../common/CadenceInsight';
 import { Collapsible, DisclosureChevron } from '../common/Collapsible';
+import { RouteWindRibbon } from '../common/RouteWindRibbon';
 import { WeatherGlance } from './WeatherGlance';
 import {
   CHIP_DUOTONE_ISOLATION_CLASSES,
@@ -65,6 +66,7 @@ interface AtmosphereCardProps {
   onUpdateTrip: (updated: TripProfile) => void;
   hardRolloutTime?: string;
   defaultExpanded?: boolean;
+  sectorForecast?: RouteWeatherAnalysis | null;
 }
 
 export const AtmosphereCard: React.FC<AtmosphereCardProps> = ({
@@ -73,6 +75,7 @@ export const AtmosphereCard: React.FC<AtmosphereCardProps> = ({
   onUpdateTrip,
   hardRolloutTime,
   defaultExpanded = false,
+  sectorForecast: externalSectorForecast,
 }) => {
   const { lang, t } = useTranslation();
   const isFr = lang === 'fr';
@@ -182,7 +185,8 @@ export const AtmosphereCard: React.FC<AtmosphereCardProps> = ({
     return calculateRideVisibility(trip, currentDateStr, currentTimeStr, effectiveSpeed);
   }, [trip, currentDateStr, currentTimeStr, effectiveSpeed]);
 
-  const [sectorAnalysis, setSectorAnalysis] = useState<RouteWeatherAnalysis | null>(null);
+  const [fetchedSectorAnalysis, setFetchedSectorAnalysis] = useState<RouteWeatherAnalysis | null>(null);
+  const sectorAnalysis = externalSectorForecast !== undefined ? externalSectorForecast : fetchedSectorAnalysis;
   const [isSectorsOpen, setIsSectorsOpen] = useState<boolean>(false);
 
   const windInsight = useMemo(
@@ -242,19 +246,21 @@ export const AtmosphereCard: React.FC<AtmosphereCardProps> = ({
       : undefined;
 
   useEffect(() => {
+    if (externalSectorForecast !== undefined) return;
     const coords = trip.route?.coordinates;
     if (!coords || coords.length < 2) {
-      setSectorAnalysis(null);
+      setFetchedSectorAnalysis(null);
       return;
     }
     let cancelled = false;
     fetchRouteSectorForecast(trip, currentDateStr, currentTimeStr, lang, physicsResult?.ftpWatts).then((res) => {
-      if (!cancelled) setSectorAnalysis(res);
+      if (!cancelled) setFetchedSectorAnalysis(res);
     });
     return () => {
       cancelled = true;
     };
   }, [
+    externalSectorForecast,
     trip.id,
     trip.route?.coordinates,
     trip.route?.distanceKm,
@@ -1006,12 +1012,23 @@ export const AtmosphereCard: React.FC<AtmosphereCardProps> = ({
                 <DisclosureChevron open={isSectorsOpen} />
               </Button>
 
-              <Collapsible open={isSectorsOpen} innerClassName="px-3.5 pb-3.5 pt-1 space-y-2">
+              <Collapsible open={isSectorsOpen} innerClassName="px-3.5 pb-3.5 pt-1 space-y-2.5">
                 <div className="lane-divider mb-1" aria-hidden="true" />
+                <RouteWindRibbon
+                  sectors={sectorAnalysis.sectors}
+                  lang={isFr ? 'fr' : 'en'}
+                  compact
+                />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {sectorAnalysis.sectors.map((sec) => {
                     const isHead = sec.effectiveHeadwindKmH > 2;
                     const isTail = sec.effectiveHeadwindKmH < -2;
+                    const estSpeed = sec.estimatedSpeedKmH ?? sec.effectiveSpeedKmH;
+                    const estMin = sec.estimatedDurationMin ?? sec.durationMin;
+                    const gradeLabel =
+                      typeof sec.gradePct === 'number' && Math.abs(sec.gradePct) >= 0.3
+                        ? ` · ${sec.gradePct > 0 ? '+' : ''}${sec.gradePct.toFixed(1)}%`
+                        : '';
                     return (
                       <div
                         key={sec.index}
@@ -1020,6 +1037,7 @@ export const AtmosphereCard: React.FC<AtmosphereCardProps> = ({
                         <div className="min-w-0">
                           <div className="font-semibold text-ink">
                             KM {sec.startKm}–{sec.endKm} · {sec.etaHHMM}
+                            {gradeLabel}
                           </div>
                           <div className="text-[11px] text-ink-muted">
                             {sec.temperatureC}°C ·{' '}
@@ -1038,9 +1056,9 @@ export const AtmosphereCard: React.FC<AtmosphereCardProps> = ({
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="font-bold text-ink">{sec.legWatts} W</div>
+                          <div className="font-bold text-ink">~{Math.round(estSpeed)} km/h</div>
                           <div className="text-[10px] text-ink-muted">
-                            {sec.durationMin} min · {sec.carbsG}g
+                            {estMin} min · {sec.legWatts} W
                           </div>
                         </div>
                       </div>

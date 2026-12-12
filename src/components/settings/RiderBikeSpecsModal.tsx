@@ -41,6 +41,7 @@ import {
 } from '../../services/stravaIntegration';
 import {
   disconnectHeadUnit,
+  ENABLED_HEADUNIT_PROVIDERS,
   fetchHeadUnitStatuses,
   getCachedHeadUnitStatuses,
   HEADUNIT_PUSH_ENABLED,
@@ -1151,37 +1152,48 @@ export const RiderBikeSpecsModal: React.FC<RiderBikeSpecsModalProps> = ({
                     )}
                   </div>
 
-                  {/* Bike Computers: Wahoo / Hammerhead / Garmin (shelved until API keys are added) */}
+                  {/* Bike Computers: enabled providers (Garmin / Wahoo; Hammerhead joins once approved) */}
                   {HEADUNIT_PUSH_ENABLED && (
-                    <div className="pt-2 border-t border-ink/5 dark:border-white/5 flex flex-wrap items-center gap-1.5">
-                      {(['wahoo', 'hammerhead', 'garmin'] as HeadUnitProvider[]).map((hu) => {
-                        const isConnected = headUnitStatuses[hu];
-                        const label =
-                          hu === 'wahoo' ? 'Wahoo' : hu === 'hammerhead' ? 'Hammerhead' : 'Garmin';
-                        return (
-                          <Button
-                            key={hu}
-                            variant="ghost"
-                            type="button"
-                            onClick={() =>
-                              isConnected
-                                ? void disconnectHeadUnit(hu)
-                                : startHeadUnitOAuthConnect(hu)
-                            }
-                            className={`min-h-[36px] px-3 rounded-full text-[11px] font-rounded font-semibold cursor-pointer transition-colors ${
-                              isConnected
-                                ? `${CHIP_TOKENS.emerald.surface} ${CHIP_TOKENS.emerald.primary}`
-                                : 'bg-pod hover:bg-chip text-ink-secondary hover:text-ink'
-                            }`}
-                          >
-                            {isConnected
-                              ? `${label} ✓`
-                              : isFr
-                              ? `Connecter ${label}`
-                              : `Connect ${label}`}
-                          </Button>
-                        );
-                      })}
+                    <div className="pt-2 border-t border-ink/5 dark:border-white/5 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {ENABLED_HEADUNIT_PROVIDERS.map((hu) => {
+                          const isConnected = headUnitStatuses[hu];
+                          const label =
+                            hu === 'wahoo' ? 'Wahoo' : hu === 'hammerhead' ? 'Hammerhead' : 'Garmin';
+                          return (
+                            <Button
+                              key={hu}
+                              variant="ghost"
+                              type="button"
+                              onClick={() =>
+                                isConnected
+                                  ? void disconnectHeadUnit(hu)
+                                  : startHeadUnitOAuthConnect(hu)
+                              }
+                              className={`min-h-[36px] px-3 rounded-full text-[11px] font-rounded font-semibold cursor-pointer transition-colors ${
+                                isConnected
+                                  ? `${CHIP_TOKENS.emerald.surface} ${CHIP_TOKENS.emerald.primary}`
+                                  : 'bg-pod hover:bg-chip text-ink-secondary hover:text-ink'
+                              }`}
+                            >
+                              {isConnected
+                                ? `${label} ✓`
+                                : isFr
+                                ? `Connecter ${label}`
+                                : `Connect ${label}`}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                      {headUnitStatuses.lastError &&
+                        (!headUnitStatuses.lastErrorProvider ||
+                          ENABLED_HEADUNIT_PROVIDERS.includes(headUnitStatuses.lastErrorProvider)) && (
+                          <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                            {isFr
+                              ? `Connexion interrompue (${headUnitStatuses.lastError})`
+                              : `Connection interrupted (${headUnitStatuses.lastError})`}
+                          </p>
+                        )}
                     </div>
                   )}
                 </div>

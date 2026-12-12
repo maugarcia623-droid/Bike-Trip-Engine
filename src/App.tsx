@@ -32,6 +32,10 @@ import {
   setActiveTripId as saveActiveTripId,
   generateRandomPresetTrips,
   buildDefaultNewTripTemplate,
+  loadSyncMeta,
+  saveSyncMeta,
+  createEmptySyncMeta,
+  type LocalSyncMeta,
 } from './utils/storage';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import {
@@ -95,7 +99,6 @@ function ViewLoadingFallback() {
 }
 import type { SharedPlanMeta } from './utils/planShare';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { AppDataPayload } from './types/auth';
 import { loadUserProfile, saveUserProfile } from './utils/userProfileStorage';
 
 function hasSharedPlanInLocation(loc: Pick<Location, 'pathname' | 'search' | 'hash'>): boolean {
@@ -249,6 +252,97 @@ function AppContent() {
   const isCloudApplyingRef = React.useRef(false);
   const saveTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSyncedPayloadHashRef = React.useRef<string>('');
+  const syncMetaRef = React.useRef<LocalSyncMeta>(loadSyncMeta());
+  const hasHydratedCloudForUserRef = React.useRef<string | null>(null);
+  const syncInFlightRef = React.useRef<Promise<void> | null>(null);
+  const pendingResyncRef = React.useRef<boolean>(false);
+  const lastCloudSyncAtMsRef = React.useRef<number>(0);
+  const latestUserIdRef = React.useRef<string | null>(user?.id ?? null);
+  latestUserIdRef.current = user?.id ?? null;
+  const latestRiderSpecsRef = React.useRef(riderSpecs);
+  latestRiderSpecsRef.current = riderSpecs;
+  const latestActiveTripIdRef = React.useRef(activeTripId);
+  latestActiveTripIdRef.current = activeTripId;
+
+  const persistSyncMeta = React.useCallback((next: LocalSyncMeta) => {
+    syncMetaRef.current = next;
+    saveSyncMeta(next);
+  }, []);
+
+  const markTripTombstone = React.useCallback(
+    (tripId: string) => {
+      if (!tripId) return;
+      const nowIso = new Date().toISOString();
+      const prev = syncMetaRef.current;
+      persistSyncMeta({
+        ...prev,
+        tombstones: {
+          ...prev.tombstones,
+          trips: {
+            ...prev.tombstones.trips,
+            [tripId]: nowIso,
+          },
+        },
+      });
+    },
+    [persistSyncMeta]
+  );
+
+  const clearTripTombstone = React.useCallback(
+    (tripId: string) => {
+      if (!tripId) return;
+      const prev = syncMetaRef.current;
+      if (!(tripId in prev.tombstones.trips)) return;
+      const nextTrips = { ...prev.tombstones.trips };
+      delete nextTrips[tripId];
+      persistSyncMeta({
+        ...prev,
+        tombstones: {
+          ...prev.tombstones,
+          trips: nextTrips,
+        },
+      });
+    },
+    [persistSyncMeta]
+  );
+
+  const markProfileAndBikeChanges = React.useCallback(
+    (prevSpecs: RiderBikeSpecs, nextSpecs: RiderBikeSpecs) => {
+      const nowIso = new Date().toISOString();
+      const prevMeta = syncMetaRef.current;
+      const nextBikeUpdatedAt = { ...prevMeta.bikeUpdatedAt };
+      const nextBikeTombstones = { ...prevMeta.tombstones.bikes };
+
+      const prevBikesById = new Map((prevSpecs.bikes || []).map((b) => [b.id, b]));
+      const nextBikesById = new Map((nextSpecs.bikes || []).map((b) => [b.id, b]));
+
+      for (const [bikeId, bike] of nextBikesById.entries()) {
+        const prior = prevBikesById.get(bikeId);
+        if (!prior || JSON.stringify(prior) !== JSON.stringify(bike)) {
+          nextBikeUpdatedAt[bikeId] = nowIso;
+        }
+        delete nextBikeTombstones[bikeId];
+      }
+
+      for (const bikeId of prevBikesById.keys()) {
+        if (!nextBikesById.has(bikeId)) {
+          nextBikeTombstones[bikeId] = nowIso;
+          delete nextBikeUpdatedAt[bikeId];
+        }
+      }
+
+      persistSyncMeta({
+        ...prevMeta,
+        profileUpdatedAt: nowIso,
+        bikeUpdatedAt: nextBikeUpdatedAt,
+        tombstones: {
+          ...prevMeta.tombstones,
+          bikes: nextBikeTombstones,
+        },
+      });
+    },
+    [persistSyncMeta]
+  );
   const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     // Never ambush visitors opening /tools/*, direct deep-links, or shared plan links with onboarding
@@ -434,12 +528,17 @@ function AppContent() {
         ? applyPersonalLensToSharedTrip(decoded.trip, currentSpecs, { lang })
         : decoded.trip;
 
+      const stampedSharedTrip: TripProfile = {
+        ...finalTrip,
+        updatedAt: new Date().toISOString(),
+      };
+      clearTripTombstone(stampedSharedTrip.id);
       setTrips((prev) => [
-        finalTrip,
-        ...prev.filter((existing) => existing.id !== finalTrip.id),
+        stampedSharedTrip,
+        ...prev.filter((existing) => existing.id !== stampedSharedTrip.id),
       ]);
-      setActiveTripId(finalTrip.id);
-      saveActiveTripId(finalTrip.id);
+      setActiveTripId(stampedSharedTrip.id);
+      saveActiveTripId(stampedSharedTrip.id);
       setSharedPlanBanner({
         name: finalTrip.name,
         needsPersonalization: !hadSavedSpecs,
@@ -695,128 +794,246 @@ function AppContent() {
     })();
   }, []);
 
-  // Cloud sync on user login or initial session
-  useEffect(() => {
-    if (!user) {
-      setSyncStatus('idle');
-      return;
-    }
+  // Core serialized bidirectional cloud sync (per-row LWW + explicit tombstones)
+  const runCloudSync = React.useCallback(
+    async (
+      targetUserId: string,
+      reason: 'login' | 'auto' | 'focus' | 'manual'
+    ): Promise<void> => {
+      if (!targetUserId) return;
 
-    const currentUserId = user.id;
-    let isMounted = true;
-    setSyncStatus('loading');
-
-    async function handleLoginSync() {
-      try {
-        const { fetchCloudUserState, saveCloudUserState, isCloudDataEmpty } = await import(
-          './services/cloudSync'
-        );
-        const { data, error } = await fetchCloudUserState(currentUserId);
-        if (!isMounted) return;
-
-        if (error) {
-          console.error('Error fetching Supabase cloud user_state:', error);
-          setSyncStatus('error');
-          return;
+      if (syncInFlightRef.current) {
+        if (reason !== 'focus') {
+          pendingResyncRef.current = true;
         }
+        await syncInFlightRef.current;
+        return;
+      }
 
-        const cloudAppData = data?.app_data;
-        const cloudEmpty = isCloudDataEmpty(cloudAppData);
+      const execute = async () => {
+        if (latestUserIdRef.current !== targetUserId) return;
 
-        if (cloudEmpty) {
-          // If logged in and cloud account is empty, upload local data into cloud account ONLY if user actually has trips
-          if (trips.length > 0) {
-            const currentUserProf = loadUserProfile();
-            const initialPayload: AppDataPayload = {
-              trips,
-              riderSpecs,
-              activeTripId,
-              updatedAt: new Date().toISOString(),
-              userProfile: currentUserProf || undefined,
-            };
+        setSyncStatus(reason === 'login' || reason === 'focus' ? 'loading' : 'saving');
 
-            const { error: uploadError } = await saveCloudUserState(currentUserId, initialPayload);
-            if (!isMounted) return;
+        try {
+          // Never carry pending tombstones across distinct user accounts
+          if (syncMetaRef.current.userId && syncMetaRef.current.userId !== targetUserId) {
+            persistSyncMeta(createEmptySyncMeta(targetUserId));
+          }
 
-            if (uploadError) {
-              console.error('Error uploading initial local data to Supabase:', uploadError);
-              setSyncStatus('error');
-            } else {
-              lastSyncedPayloadHashRef.current = JSON.stringify({ trips, riderSpecs, activeTripId });
-              setSyncStatus('synced');
-              setLastSyncedAt(new Date());
+          const snapshotTrips = latestTripsRef.current;
+          const snapshotSpecs = latestRiderSpecsRef.current;
+          const snapshotActiveId = latestActiveTripIdRef.current;
+          const snapshotUserProf = loadUserProfile();
+          const snapshotMeta: LocalSyncMeta = {
+            userId: targetUserId,
+            profileUpdatedAt: syncMetaRef.current.profileUpdatedAt,
+            bikeUpdatedAt: { ...syncMetaRef.current.bikeUpdatedAt },
+            tombstones: {
+              trips: { ...syncMetaRef.current.tombstones.trips },
+              bikes: { ...syncMetaRef.current.tombstones.bikes },
+            },
+          };
+
+          const snapshotTripUpdatedAt = new Map<string, string>(
+            snapshotTrips.map((t) => [t.id, t.updatedAt || ''])
+          );
+          const snapshotTripIds = new Set(snapshotTrips.map((t) => t.id));
+
+          const { syncCloudUserState } = await import('./services/cloudSync');
+          const { data, error } = await syncCloudUserState(targetUserId, {
+            trips: snapshotTrips,
+            riderSpecs: snapshotSpecs,
+            activeTripId: snapshotActiveId,
+            userProfile: snapshotUserProf || undefined,
+            profileUpdatedAt: snapshotMeta.profileUpdatedAt,
+            bikeUpdatedAt: snapshotMeta.bikeUpdatedAt,
+            tombstones: snapshotMeta.tombstones,
+            hasSavedLocalSpecs: hasSavedRiderBikeSpecs(),
+            hasLocalProfileChanges: Boolean(snapshotMeta.profileUpdatedAt),
+          });
+
+          if (latestUserIdRef.current !== targetUserId) return;
+
+          if (error || !data) {
+            console.error('Error syncing with Supabase cloud:', error);
+            setSyncStatus('error');
+            return;
+          }
+
+          // Prune ONLY tombstones whose timestamp matches what we just reconciled
+          // (preserves any deletion the user made while this network request was in flight)
+          const liveMeta = syncMetaRef.current;
+          const nextTripTombstones = { ...liveMeta.tombstones.trips };
+          for (const resolvedId of data.resolvedTripTombstones) {
+            if (nextTripTombstones[resolvedId] === snapshotMeta.tombstones.trips[resolvedId]) {
+              delete nextTripTombstones[resolvedId];
             }
-          } else {
-            setSyncStatus('synced');
-            setLastSyncedAt(new Date());
           }
-        } else if (cloudAppData) {
-          // Cloud account has existing data; load app_data from Supabase
-          isCloudApplyingRef.current = true;
-          const incomingTrips = cloudAppData.trips;
-          const incomingSpecs = cloudAppData.riderSpecs;
-          const incomingActiveId = cloudAppData.activeTripId;
-
-          if (Array.isArray(incomingTrips) && incomingTrips.length > 0) {
-            setTrips(incomingTrips);
-            saveTrips(incomingTrips);
+          const nextBikeTombstones = { ...liveMeta.tombstones.bikes };
+          for (const resolvedId of data.resolvedBikeTombstones) {
+            if (nextBikeTombstones[resolvedId] === snapshotMeta.tombstones.bikes[resolvedId]) {
+              delete nextBikeTombstones[resolvedId];
+            }
           }
 
-          if (incomingSpecs && typeof incomingSpecs === 'object') {
-            const normalizedSpecs = normalizeRiderBikeSpecs(incomingSpecs);
-            setRiderSpecs(normalizedSpecs);
-            saveRiderBikeSpecs(normalizedSpecs);
+          const hasInFlightProfileEdit =
+            liveMeta.profileUpdatedAt !== snapshotMeta.profileUpdatedAt;
+          const nextProfileUpdatedAt = hasInFlightProfileEdit
+            ? liveMeta.profileUpdatedAt
+            : data.profileUpdatedAt;
+
+          const nextBikeUpdatedAt = { ...data.bikeUpdatedAt };
+          for (const [bikeId, ts] of Object.entries(liveMeta.bikeUpdatedAt)) {
+            if (ts !== snapshotMeta.bikeUpdatedAt[bikeId]) {
+              nextBikeUpdatedAt[bikeId] = ts;
+            }
           }
 
-          if (cloudAppData.userProfile && cloudAppData.userProfile.name) {
-            saveUserProfile(cloudAppData.userProfile);
+          persistSyncMeta({
+            userId: targetUserId,
+            profileUpdatedAt: nextProfileUpdatedAt,
+            bikeUpdatedAt: nextBikeUpdatedAt,
+            tombstones: {
+              trips: nextTripTombstones,
+              bikes: nextBikeTombstones,
+            },
+          });
+
+          // Preserve any local trip edits/creations/deletions made while sync was in flight
+          const liveTrips = latestTripsRef.current;
+          const inFlightEditedById = new Map<string, TripProfile>();
+          const inFlightNewTrips: TripProfile[] = [];
+          for (const liveTrip of liveTrips) {
+            if (!snapshotTripIds.has(liveTrip.id)) {
+              inFlightNewTrips.push(liveTrip);
+            } else if ((liveTrip.updatedAt || '') !== (snapshotTripUpdatedAt.get(liveTrip.id) || '')) {
+              inFlightEditedById.set(liveTrip.id, liveTrip);
+            }
           }
 
+          let finalTrips = data.app_data.trips
+            .filter((t) => !(t.id in nextTripTombstones))
+            .map((t) => inFlightEditedById.get(t.id) ?? t);
+
+          for (const newTrip of inFlightNewTrips) {
+            if (!finalTrips.some((t) => t.id === newTrip.id) && !(newTrip.id in nextTripTombstones)) {
+              finalTrips = [newTrip, ...finalTrips];
+            }
+          }
+
+          const hasInFlightMutations =
+            inFlightEditedById.size > 0 ||
+            inFlightNewTrips.length > 0 ||
+            hasInFlightProfileEdit ||
+            Object.keys(nextTripTombstones).length > 0 ||
+            Object.keys(nextBikeTombstones).length > 0;
+
+          const finalSpecs = hasInFlightProfileEdit
+            ? latestRiderSpecsRef.current
+            : normalizeRiderBikeSpecs(data.app_data.riderSpecs, { skipLegacyGarageSeed: true });
+
+          const currentActiveId = latestActiveTripIdRef.current;
           const resolvedActiveId =
-            incomingActiveId && incomingTrips?.some((t: TripProfile) => t.id === incomingActiveId)
-              ? incomingActiveId
-              : incomingTrips?.[0]?.id || activeTripId;
+            currentActiveId && finalTrips.some((t) => t.id === currentActiveId)
+              ? currentActiveId
+              : data.app_data.activeTripId && finalTrips.some((t) => t.id === data.app_data.activeTripId)
+                ? data.app_data.activeTripId
+                : finalTrips[0]?.id ?? '';
 
-          if (resolvedActiveId) {
+          isCloudApplyingRef.current = true;
+          setTrips(finalTrips);
+          saveTrips(finalTrips);
+
+          if (!hasInFlightProfileEdit) {
+            setRiderSpecs(finalSpecs);
+            saveRiderBikeSpecs(finalSpecs);
+            if (data.app_data.userProfile && data.app_data.userProfile.name) {
+              saveUserProfile(data.app_data.userProfile);
+            }
+          }
+
+          if (resolvedActiveId !== currentActiveId) {
             setActiveTripId(resolvedActiveId);
             saveActiveTripId(resolvedActiveId);
           }
 
           lastSyncedPayloadHashRef.current = JSON.stringify({
-            trips: incomingTrips,
-            riderSpecs: incomingSpecs || riderSpecs,
-            activeTripId: resolvedActiveId,
+            trips: finalTrips,
+            riderSpecs: finalSpecs,
           });
-
+          hasHydratedCloudForUserRef.current = targetUserId;
+          lastCloudSyncAtMsRef.current = Date.now();
           setSyncStatus('synced');
-          setLastSyncedAt(data?.updated_at ? new Date(data.updated_at) : new Date());
+          setLastSyncedAt(data.updated_at ? new Date(data.updated_at) : new Date());
+
+          if (hasInFlightMutations) {
+            pendingResyncRef.current = true;
+          }
+        } catch (err) {
+          console.error('Exception during Supabase cloud sync:', err);
+          if (latestUserIdRef.current === targetUserId) {
+            setSyncStatus('error');
+          }
         }
-      } catch (err) {
-        console.error('Exception during Supabase cloud login sync:', err);
-        if (isMounted) setSyncStatus('error');
+      };
+
+      const task = execute();
+      syncInFlightRef.current = task;
+      try {
+        await task;
+      } finally {
+        if (syncInFlightRef.current === task) {
+          syncInFlightRef.current = null;
+        }
       }
+
+      if (pendingResyncRef.current && latestUserIdRef.current === targetUserId) {
+        pendingResyncRef.current = false;
+        await runCloudSync(targetUserId, 'auto');
+      }
+    },
+    [persistSyncMeta, setSyncStatus, setLastSyncedAt]
+  );
+
+  // Cloud sync on user login / initial session, and clean reset on sign-out
+  useEffect(() => {
+    const currentUserId = user?.id ?? null;
+    if (!currentUserId) {
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
+      }
+      hasHydratedCloudForUserRef.current = null;
+      lastSyncedPayloadHashRef.current = '';
+      pendingResyncRef.current = false;
+      if (syncMetaRef.current.userId) {
+        persistSyncMeta(createEmptySyncMeta(null));
+      }
+      setSyncStatus('idle');
+      return;
     }
 
-    handleLoginSync();
+    void runCloudSync(currentUserId, 'login');
+  }, [user?.id, runCloudSync, persistSyncMeta, setSyncStatus]);
 
-    return () => {
-      isMounted = false;
-    };
-  }, [user?.id]);
-
-  // Auto-save changes to Supabase user_state while logged in
+  // Auto-sync local edits to Supabase ONLY AFTER initial cloud sync has completed for this user
   useEffect(() => {
-    if (!user) return;
-
-    const currentUserId = user.id;
+    const currentUserId = user?.id ?? null;
+    if (!currentUserId) return;
+    if (hasHydratedCloudForUserRef.current !== currentUserId) return;
 
     if (isCloudApplyingRef.current) {
       isCloudApplyingRef.current = false;
       return;
     }
 
-    const currentHash = JSON.stringify({ trips, riderSpecs, activeTripId });
-    if (currentHash === lastSyncedPayloadHashRef.current) {
+    const currentHash = JSON.stringify({ trips, riderSpecs });
+    const hasPendingTombstones =
+      Object.keys(syncMetaRef.current.tombstones.trips).length > 0 ||
+      Object.keys(syncMetaRef.current.tombstones.bikes).length > 0;
+
+    if (currentHash === lastSyncedPayloadHashRef.current && !hasPendingTombstones) {
       return;
     }
 
@@ -826,69 +1043,62 @@ function AppContent() {
       clearTimeout(saveTimeoutRef.current);
     }
 
-    saveTimeoutRef.current = setTimeout(async () => {
-      try {
-        const currentUserProf = loadUserProfile();
-        const payload: AppDataPayload = {
-          trips,
-          riderSpecs,
-          activeTripId,
-          updatedAt: new Date().toISOString(),
-          userProfile: currentUserProf || undefined,
-        };
-
-        const { saveCloudUserState } = await import('./services/cloudSync');
-        const { error } = await saveCloudUserState(currentUserId, payload);
-        if (error) {
-          console.error('Error auto-saving changes to Supabase user_state:', error);
-          setSyncStatus('error');
-        } else {
-          lastSyncedPayloadHashRef.current = currentHash;
-          setSyncStatus('synced');
-          setLastSyncedAt(new Date());
-        }
-      } catch (err) {
-        console.error('Exception during auto-save to Supabase:', err);
-        setSyncStatus('error');
-      }
+    saveTimeoutRef.current = setTimeout(() => {
+      saveTimeoutRef.current = null;
+      void runCloudSync(currentUserId, 'auto');
     }, 1000);
 
     return () => {
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
       }
     };
-  }, [trips, riderSpecs, activeTripId, user]);
+  }, [trips, riderSpecs, user?.id, runCloudSync, setSyncStatus]);
 
-  // Register manual force-sync trigger
+  // Pull remote changes whenever the user returns to this browser tab or comes back online
+  useEffect(() => {
+    const currentUserId = user?.id ?? null;
+    if (!currentUserId || typeof window === 'undefined') return;
+
+    const triggerPullIfStale = (force = false) => {
+      if (latestUserIdRef.current !== currentUserId) return;
+      if (hasHydratedCloudForUserRef.current !== currentUserId) return;
+      if (!force && Date.now() - lastCloudSyncAtMsRef.current < 5000) return;
+      void runCloudSync(currentUserId, 'focus');
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        triggerPullIfStale(false);
+      }
+    };
+    const handleFocus = () => triggerPullIfStale(false);
+    const handleOnline = () => triggerPullIfStale(true);
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [user?.id, runCloudSync]);
+
+  // Register manual force-sync trigger (full bidirectional reconcile, never a blind overwrite)
   useEffect(() => {
     registerForceSync(async () => {
-      if (!user) return;
-      const currentUserId = user.id;
-      setSyncStatus('saving');
-      try {
-        const currentUserProf = loadUserProfile();
-        const payload: AppDataPayload = {
-          trips,
-          riderSpecs,
-          activeTripId,
-          updatedAt: new Date().toISOString(),
-          userProfile: currentUserProf || undefined,
-        };
-        const { saveCloudUserState } = await import('./services/cloudSync');
-        const { error } = await saveCloudUserState(currentUserId, payload);
-        if (error) {
-          setSyncStatus('error');
-        } else {
-          lastSyncedPayloadHashRef.current = JSON.stringify({ trips, riderSpecs, activeTripId });
-          setSyncStatus('synced');
-          setLastSyncedAt(new Date());
-        }
-      } catch (err) {
-        setSyncStatus('error');
+      const currentUserId = latestUserIdRef.current;
+      if (!currentUserId) return;
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
       }
+      await runCloudSync(currentUserId, 'manual');
     });
-  }, [user, trips, riderSpecs, activeTripId, registerForceSync, setSyncStatus, setLastSyncedAt]);
+  }, [registerForceSync, runCloudSync]);
 
   // Ensure scroll position resets to top on view changes
   useEffect(() => {
@@ -962,15 +1172,17 @@ function AppContent() {
   };
 
   const handleDuplicateTrip = (trip: TripProfile) => {
+    const nowIso = new Date().toISOString();
     const duplicated: TripProfile = {
       ...trip,
       id: `trip-${Date.now()}`,
       name: `${trip.name} ${t('copySuffix')}`,
       tag: t('duplicateTag'),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
       checklist: (trip.checklist || []).map((c) => ({ ...c })),
     };
+    clearTripTombstone(duplicated.id);
     const updated = [duplicated, ...trips];
     setTrips(updated);
     handleSelectTrip(duplicated.id);
@@ -987,6 +1199,7 @@ function AppContent() {
       setConfirmDialog({ kind: 'deleteTrip', tripId: id, tripName: label });
       return;
     }
+    markTripTombstone(id);
     const filtered = trips.filter((tripItem) => tripItem.id !== id);
     setTrips(filtered);
     if (activeTripId === id) {
@@ -995,8 +1208,12 @@ function AppContent() {
   };
 
   const handleUpdateActiveTrip = (updated: TripProfile) => {
-    const updatedList = trips.map((tripItem) => (tripItem.id === updated.id ? updated : tripItem));
-    setTrips(updatedList);
+    const stamped: TripProfile = {
+      ...updated,
+      updatedAt: new Date().toISOString(),
+    };
+    clearTripTombstone(stamped.id);
+    setTrips((prev) => prev.map((tripItem) => (tripItem.id === stamped.id ? stamped : tripItem)));
   };
 
   const handleToggleHeadwind = () => {
@@ -1025,17 +1242,22 @@ function AppContent() {
   };
 
   const handleSaveConfiguratorTrip = (tripToSave: TripProfile) => {
+    const stamped: TripProfile = {
+      ...tripToSave,
+      updatedAt: new Date().toISOString(),
+    };
+    clearTripTombstone(stamped.id);
     setTrips((prev) => {
-      const exists = prev.some((tripItem) => tripItem.id === tripToSave.id);
+      const exists = prev.some((tripItem) => tripItem.id === stamped.id);
       const updated = exists
-        ? prev.map((tripItem) => (tripItem.id === tripToSave.id ? tripToSave : tripItem))
-        : [...prev, tripToSave];
+        ? prev.map((tripItem) => (tripItem.id === stamped.id ? stamped : tripItem))
+        : [stamped, ...prev];
       saveTrips(updated);
       return updated;
     });
-    setActiveTripId(tripToSave.id);
-    saveActiveTripId(tripToSave.id);
-    setConfiguratorTrip(tripToSave);
+    setActiveTripId(stamped.id);
+    saveActiveTripId(stamped.id);
+    setConfiguratorTrip(stamped);
     setIsNewTrip(false);
   };
 
@@ -1095,6 +1317,7 @@ function AppContent() {
   };
 
   const handleSaveRiderSpecs = (updated: RiderBikeSpecs) => {
+    markProfileAndBikeChanges(latestRiderSpecsRef.current, updated);
     saveRiderBikeSpecs(updated);
     setRiderSpecs(updated);
     applySpecsToActiveTrip(updated);
@@ -1105,6 +1328,7 @@ function AppContent() {
       ...riderSpecs,
       activeBikeId: bikeId,
     };
+    markProfileAndBikeChanges(latestRiderSpecsRef.current, nextSpecs);
     saveRiderBikeSpecs(nextSpecs);
     setRiderSpecs(nextSpecs);
     applySpecsToActiveTrip(nextSpecs);
@@ -1121,14 +1345,19 @@ function AppContent() {
     options?: { autoOpenSlicer?: boolean }
   ) => {
     markOnboardingSeen();
+    const stampedQuick: TripProfile = {
+      ...quickTrip,
+      updatedAt: new Date().toISOString(),
+    };
+    clearTripTombstone(stampedQuick.id);
     setTrips((prev) => {
-      const updated = [quickTrip, ...prev.filter((t) => t.id !== quickTrip.id)];
+      const updated = [stampedQuick, ...prev.filter((t) => t.id !== stampedQuick.id)];
       saveTrips(updated);
       return updated;
     });
-    setActiveTripId(quickTrip.id);
-    saveActiveTripId(quickTrip.id);
-    setConfiguratorTrip(quickTrip);
+    setActiveTripId(stampedQuick.id);
+    saveActiveTripId(stampedQuick.id);
+    setConfiguratorTrip(stampedQuick);
     setIsNewTrip(false);
     if (options?.autoOpenSlicer) {
       setAutoOpenSlicer(true);
@@ -1213,21 +1442,27 @@ function AppContent() {
             : b
         ),
       };
+      markProfileAndBikeChanges(latestRiderSpecsRef.current, syncedSpecs);
       saveRiderBikeSpecs(syncedSpecs);
       setRiderSpecs(syncedSpecs);
     }
 
+    const stampedCalibrated: TripProfile = {
+      ...calibratedTrip,
+      updatedAt: new Date().toISOString(),
+    };
+    clearTripTombstone(stampedCalibrated.id);
     setTrips((prev) => {
-      const exists = prev.some((t) => t.id === calibratedTrip.id);
+      const exists = prev.some((t) => t.id === stampedCalibrated.id);
       const updated = exists
-        ? prev.map((t) => (t.id === calibratedTrip.id ? calibratedTrip : t))
-        : [calibratedTrip, ...prev];
+        ? prev.map((t) => (t.id === stampedCalibrated.id ? stampedCalibrated : t))
+        : [stampedCalibrated, ...prev];
       saveTrips(updated);
       return updated;
     });
-    setActiveTripId(calibratedTrip.id);
-    saveActiveTripId(calibratedTrip.id);
-    setConfiguratorTrip(calibratedTrip);
+    setActiveTripId(stampedCalibrated.id);
+    saveActiveTripId(stampedCalibrated.id);
+    setConfiguratorTrip(stampedCalibrated);
     setIsNewTrip(false);
     setIsOnboardingOpen(false);
     navigateAppView('dashboard');
@@ -1238,11 +1473,18 @@ function AppContent() {
     if (skipConfirm !== true) {
       setConfirmDialog({ kind: 'resetDefaults' });
     } else {
+      const nowIso = new Date().toISOString();
+      for (const existing of trips) {
+        markTripTombstone(existing.id);
+      }
       const freshPresets = generateRandomPresetTrips(
         3,
         trips.map((tripItem) => tripItem.id),
         lang
-      );
+      ).map((preset) => ({ ...preset, updatedAt: nowIso }));
+      for (const preset of freshPresets) {
+        clearTripTombstone(preset.id);
+      }
       setTrips(freshPresets);
       setActiveTripId(freshPresets[0].id);
       saveActiveTripId(freshPresets[0].id);
@@ -1253,7 +1495,14 @@ function AppContent() {
   };
 
   const handleLoadDemoTrips = () => {
-    const sampleTrips = generateRandomPresetTrips(3, [], lang);
+    const nowIso = new Date().toISOString();
+    const sampleTrips = generateRandomPresetTrips(3, [], lang).map((preset) => ({
+      ...preset,
+      updatedAt: nowIso,
+    }));
+    for (const preset of sampleTrips) {
+      clearTripTombstone(preset.id);
+    }
     setTrips(sampleTrips);
     setActiveTripId(sampleTrips[0].id);
     saveActiveTripId(sampleTrips[0].id);
@@ -1264,15 +1513,22 @@ function AppContent() {
   };
 
   const handleOpenTripFromTool = (trip: TripProfile, sourceTool: FreeWebToolId) => {
+    const stampedToolTrip: TripProfile = {
+      ...trip,
+      updatedAt: new Date().toISOString(),
+    };
+    clearTripTombstone(stampedToolTrip.id);
     setTrips((prev) => {
-      const exists = prev.some((t) => t.id === trip.id);
-      const updated = exists ? prev.map((t) => (t.id === trip.id ? trip : t)) : [trip, ...prev];
+      const exists = prev.some((t) => t.id === stampedToolTrip.id);
+      const updated = exists
+        ? prev.map((t) => (t.id === stampedToolTrip.id ? stampedToolTrip : t))
+        : [stampedToolTrip, ...prev];
       saveTrips(updated);
       return updated;
     });
-    setActiveTripId(trip.id);
-    saveActiveTripId(trip.id);
-    setConfiguratorTrip(trip);
+    setActiveTripId(stampedToolTrip.id);
+    saveActiveTripId(stampedToolTrip.id);
+    setConfiguratorTrip(stampedToolTrip);
     setIsNewTrip(false);
     markOnboardingSeen();
     setIsOnboardingOpen(false);
@@ -1489,6 +1745,7 @@ function AppContent() {
                   onOpenTools={(tab) => handleOpenTools(tab || 'hub', 'home-card')}
                   sharedPlanBanner={sharedPlanBanner}
                   onApplyPartnerPersonalization={(nextSpecs, luggageWeightKg) => {
+                    markProfileAndBikeChanges(latestRiderSpecsRef.current, nextSpecs);
                     saveRiderBikeSpecs(nextSpecs);
                     setRiderSpecs(nextSpecs);
                     void import('./utils/planShare').then(({ applyPersonalLensToSharedTrip }) => {

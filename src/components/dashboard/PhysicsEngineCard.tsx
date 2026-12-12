@@ -34,6 +34,7 @@ import { TerrainEffortStory } from './TerrainEffortStory';
 import { computeSurfaceBreakdown } from '../../utils/surfaceProfile';
 import { formatElevationRealWorldScale } from '../../utils/windInsights';
 import { useOsmSurface } from '../../services/osmSurfaceService';
+import type { RouteWeatherAnalysis } from '../../services/routeWeatherService';
 import { useTranslation } from '../../context/LanguageContext';
 import { CockpitViewMode, RiderBikeSpecs } from '../../types/specs';
 import { loadRiderBikeSpecs } from '../../utils/specsStorage';
@@ -52,6 +53,7 @@ interface PhysicsEngineCardProps {
   viewMode?: CockpitViewMode;
   onToggleViewMode?: (mode: CockpitViewMode) => void;
   riderSpecs?: RiderBikeSpecs;
+  sectorForecast?: RouteWeatherAnalysis | null;
 }
 
 function getZoneChipTheme(zone: PowerZoneCode): ChipTheme {
@@ -76,6 +78,7 @@ export const PhysicsEngineCard: React.FC<PhysicsEngineCardProps> = ({
   viewMode = 'essential',
   onToggleViewMode,
   riderSpecs: riderSpecsProp,
+  sectorForecast,
 }) => {
   const { lang, t } = useTranslation();
   const isFr = lang === 'fr';
@@ -86,10 +89,20 @@ export const PhysicsEngineCard: React.FC<PhysicsEngineCardProps> = ({
   const climbSplitsPanelId = useId();
   const telemetryDrawerId = useId();
 
-  // Collapsed summary view by default: 4 headline KPIs visible, deep drawers tucked until clicked
-  const [showSectional, setShowSectional] = useState<boolean>(false);
+  // Auto-open terrain + wind ribbon when a notable/heavy wind+hills stretch exists
+  const hasNotableWindStretch = Boolean(
+    sectorForecast?.conditionsSummary?.toughestStretch &&
+      sectorForecast.conditionsSummary.toughestStretch.severity !== 'none'
+  );
+  const [showSectional, setShowSectional] = useState<boolean>(() => hasNotableWindStretch);
   const [showClimbSplits, setShowClimbSplits] = useState<boolean>(() => !isEssential);
   const [showTelemetryDrawer, setShowTelemetryDrawer] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (hasNotableWindStretch) {
+      setShowSectional(true);
+    }
+  }, [hasNotableWindStretch, trip.id]);
 
   const carbTargetGPerHr = specs.carbTargetGPerHr ?? 60;
   const isLockedCarbTarget =
@@ -242,14 +255,18 @@ export const PhysicsEngineCard: React.FC<PhysicsEngineCardProps> = ({
     ]
   );
 
-  const physicsEnvContext = useMemo(
-    () =>
-      buildPhysicsEnvironmentContext(trip, {
-        surfaceBreakdown,
-        isTubeless: activeBike?.isTubeless,
-      }),
-    [trip, surfaceBreakdown, activeBike?.isTubeless]
-  );
+  const physicsEnvContext = useMemo(() => {
+    const base = buildPhysicsEnvironmentContext(trip, {
+      surfaceBreakdown,
+      isTubeless: activeBike?.isTubeless,
+    });
+    const sectorWinds = sectorForecast?.sectors?.map((s) => ({
+      startKm: s.startKm,
+      endKm: s.endKm,
+      effectiveHeadwindKmH: s.effectiveHeadwindKmH,
+    }));
+    return sectorWinds && sectorWinds.length > 0 ? { ...base, sectorWinds } : base;
+  }, [trip, surfaceBreakdown, activeBike?.isTubeless, sectorForecast?.sectors]);
 
   const sectional = useMemo(
     () =>
@@ -950,6 +967,7 @@ export const PhysicsEngineCard: React.FC<PhysicsEngineCardProps> = ({
             sectional={sectional}
             showWatts={!isEssential || showWattsInGuided}
             totalKcal={Math.round(physicsResult.totalKcalBurn)}
+            windSectors={sectorForecast?.sectors}
             surfaceSlot={
               <SurfaceProfileBar
                 bare

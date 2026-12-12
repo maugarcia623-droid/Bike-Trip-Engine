@@ -17,7 +17,10 @@ import {
   getStationaryRecoveryRuleForTrip,
   PRE_DAWN_WINTER_MAX_REST_MIN,
 } from '../../utils/stationaryRecovery';
-import { buildEffectiveChecklist } from '../../utils/effectiveChecklist';
+import {
+  buildEffectiveChecklistState,
+} from '../../utils/effectiveChecklist';
+import { saveRiderBikeSpecs } from '../../utils/specsStorage';
 import { getChecklistItemLabel } from '../../context/LanguageContext';
 import { calculateRideVisibility } from '../../utils/solarVisibility';
 import {
@@ -42,6 +45,9 @@ import {
   Sliders,
   Loader2,
   Trash,
+  MoreHorizontal,
+  EyeSlash,
+  TriangleAlert,
 } from '@/components/icons';
 
 export interface ReadinessActionAppliedInfo {
@@ -61,6 +67,7 @@ export interface ReadinessActionCardProps {
   brief: RideBriefData;
   lang: 'en' | 'fr';
   onUpdateTrip: (updated: TripProfile) => void;
+  onUpdateRiderSpecs?: (updated: RiderBikeSpecs) => void;
   onSelectBike?: (bikeId: string) => void;
   onOpenSpecs?: () => void;
   onOpenConfigurator?: () => void;
@@ -252,6 +259,7 @@ export const ReadinessActionCard: React.FC<ReadinessActionCardProps> = ({
   brief,
   lang,
   onUpdateTrip,
+  onUpdateRiderSpecs,
   onSelectBike,
   onOpenSpecs,
   onOpenConfigurator,
@@ -299,6 +307,7 @@ export const ReadinessActionCard: React.FC<ReadinessActionCardProps> = ({
   // ── Time shift state (weather / daylight) ──
   const [shiftDeltaMin, setShiftDeltaMin] = useState<number>(action === 'daylight-window' ? 60 : 60);
   const [isRefreshingWeather, setIsRefreshingWeather] = useState<boolean>(false);
+  const [openChecklistMenuId, setOpenChecklistMenuId] = useState<string | null>(null);
 
   // Sync defaults when trip or action changes
   useEffect(() => {
@@ -369,11 +378,13 @@ export const ReadinessActionCard: React.FC<ReadinessActionCardProps> = ({
     return { trip: cand, vis, ...evalRes };
   }, [action, trip, shiftDeltaMin, timeline, riderSpecs, amenities, lang]);
 
-  // Checklist items for inline ticking
-  const effectiveChecklist = useMemo(() => {
-    if (action !== 'checklist') return [];
-    return buildEffectiveChecklist(trip, riderSpecs, lang);
+  // Checklist items for inline ticking & equipment dismissal
+  const checklistState = useMemo(() => {
+    if (action !== 'checklist') return null;
+    return buildEffectiveChecklistState(trip, riderSpecs, lang);
   }, [action, trip, riderSpecs, lang]);
+
+  const effectiveChecklist = checklistState?.items || [];
 
   const uncheckedChecklist = useMemo(() => {
     return effectiveChecklist
@@ -459,13 +470,63 @@ export const ReadinessActionCard: React.FC<ReadinessActionCardProps> = ({
   };
 
   const handleTickChecklistItem = (itemId: string) => {
-    const nextList = effectiveChecklist.map((item) =>
+    setOpenChecklistMenuId(null);
+    const nextList = [
+      ...effectiveChecklist,
+      ...(checklistState?.hiddenSkipped || []),
+    ].map((item) =>
       item.id === itemId ? { ...item, checked: !item.checked } : item
     );
     onUpdateTrip({
       ...trip,
       updatedAt: new Date().toISOString(),
       checklist: nextList,
+    });
+  };
+
+  const handleSkipChecklistItem = (itemId: string) => {
+    setOpenChecklistMenuId(null);
+    const existingSkipped = trip.skippedChecklistIds || [];
+    if (existingSkipped.includes(itemId)) return;
+    onUpdateTrip({
+      ...trip,
+      updatedAt: new Date().toISOString(),
+      skippedChecklistIds: [...existingSkipped, itemId],
+    });
+  };
+
+  const handleMarkChecklistItemUnowned = (itemId: string) => {
+    setOpenChecklistMenuId(null);
+    const existingUnowned = riderSpecs.unownedChecklistIds || [];
+    if (existingUnowned.includes(itemId)) return;
+    const nextSpecs: RiderBikeSpecs = {
+      ...riderSpecs,
+      unownedChecklistIds: [...existingUnowned, itemId],
+    };
+    if (onUpdateRiderSpecs) {
+      onUpdateRiderSpecs(nextSpecs);
+    } else {
+      saveRiderBikeSpecs(nextSpecs);
+    }
+  };
+
+  const handleRemoveCustomChecklistItem = (itemId: string, isGlobalCustom?: boolean) => {
+    setOpenChecklistMenuId(null);
+    if (isGlobalCustom) {
+      const nextSpecs: RiderBikeSpecs = {
+        ...riderSpecs,
+        customChecklistItems: (riderSpecs.customChecklistItems || []).filter((x) => x.id !== itemId),
+      };
+      if (onUpdateRiderSpecs) {
+        onUpdateRiderSpecs(nextSpecs);
+      } else {
+        saveRiderBikeSpecs(nextSpecs);
+      }
+    }
+    onUpdateTrip({
+      ...trip,
+      updatedAt: new Date().toISOString(),
+      checklist: (trip.checklist || []).filter((x) => x.id !== itemId),
     });
   };
 
@@ -990,24 +1051,94 @@ export const ReadinessActionCard: React.FC<ReadinessActionCardProps> = ({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {uncheckedChecklist.slice(0, 6).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleTickChecklistItem(item.id)}
-                  className="flex items-center gap-2.5 rounded-pod bg-pod hover:bg-chip px-3 py-2 text-left transition-all active:scale-[0.99] cursor-pointer"
-                >
-                  <span className="w-5 h-5 rounded-full border-2 border-ink/25 dark:border-white/25 flex items-center justify-center shrink-0">
-                    <Check className="w-3 h-3 opacity-0" />
-                  </span>
-                  <span className="text-xs font-medium text-ink font-body leading-snug flex-1 min-w-0 truncate">
-                    {getChecklistItemLabel(item, trip.route.distanceKm, lang)}
-                  </span>
-                  {item.critical && (
-                    <span className="text-[10px] font-bold font-rounded px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 shrink-0">
-                      {isFr ? 'Essentiel' : 'Essential'}
+                <div key={item.id} className="relative">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleTickChecklistItem(item.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleTickChecklistItem(item.id);
+                      }
+                    }}
+                    className="flex items-center gap-2.5 rounded-pod bg-pod hover:bg-chip px-3 py-2 text-left transition-all active:scale-[0.99] cursor-pointer"
+                  >
+                    <span className="w-5 h-5 rounded-full border-2 border-ink/25 dark:border-white/25 flex items-center justify-center shrink-0">
+                      <Check className="w-3 h-3 opacity-0" />
                     </span>
+                    <span className="text-xs font-medium text-ink font-body leading-snug flex-1 min-w-0 truncate">
+                      {getChecklistItemLabel(item, trip.route.distanceKm, lang)}
+                    </span>
+                    {item.critical && (
+                      <span className="text-[10px] font-bold font-rounded px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 shrink-0">
+                        {isFr ? 'Essentiel' : 'Essential'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenChecklistMenuId((prev) => (prev === item.id ? null : item.id));
+                      }}
+                      aria-label={isFr ? 'Options' : 'Options'}
+                      className="p-1 rounded-full text-ink-muted hover:text-ink hover:bg-card transition-colors shrink-0 cursor-pointer"
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {openChecklistMenuId === item.id && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute right-0 top-full mt-1 z-40 w-52 rounded-2xl bg-card p-1.5 shadow-xl ring-1 ring-inset ring-ink/10 dark:ring-white/15 space-y-0.5"
+                    >
+                      {item.isCustom ? (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomChecklistItem(item.id, item.isGlobalCustom)}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-pod transition-colors cursor-pointer"
+                        >
+                          <Trash className="w-3.5 h-3.5 shrink-0" />
+                          <span>{isFr ? 'Supprimer l’élément' : 'Remove item'}</span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleSkipChecklistItem(item.id)}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs font-medium text-ink hover:bg-pod transition-colors cursor-pointer"
+                          >
+                            <EyeSlash className="w-3.5 h-3.5 shrink-0 text-ink-muted" />
+                            <span>{isFr ? 'Ignorer pour cette sortie' : 'Skip for this ride'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkChecklistItemUnowned(item.id)}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-xs font-medium text-ink hover:bg-pod transition-colors cursor-pointer"
+                          >
+                            <Trash className="w-3.5 h-3.5 shrink-0 text-ink-muted" />
+                            <span>{isFr ? 'Je n’ai pas cet équipement' : "I don't own this"}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   )}
-                </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {checklistState && checklistState.safetyNotes.length > 0 && (
+            <div className="space-y-1.5">
+              {checklistState.safetyNotes.map((note) => (
+                <div
+                  key={note.id}
+                  className="flex items-start gap-2 rounded-xl bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200"
+                >
+                  <TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <span className="leading-snug">{note.message}</span>
+                </div>
               ))}
             </div>
           )}

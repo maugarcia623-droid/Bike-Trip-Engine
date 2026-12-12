@@ -10,6 +10,25 @@ import { StageAmenity } from '../../types/amenities';
 import { RideBriefData, RideBriefPriorityIconKey } from '../../utils/rideBrief';
 import { SenderBaseline } from '../../utils/planShare';
 import { copyShortPlanShareUrl } from '../../services/planShareService';
+import { downloadTripGpx, downloadTripTcx } from '../../utils/gpxExporter';
+import { downloadTripFit } from '../../utils/fitExporter';
+import {
+  ENABLED_HEADUNIT_PROVIDERS,
+  fetchHeadUnitStatuses,
+  getCachedHeadUnitStatuses,
+  HEADUNIT_PUSH_ENABLED,
+  HeadUnitProvider,
+  HeadUnitStatuses,
+  pushCourseToHeadUnit,
+  startHeadUnitOAuthConnect,
+  subscribeHeadUnitStatuses,
+} from '../../services/headUnitIntegration';
+import {
+  CHIP_RING_BASE,
+  CHIP_TOKENS,
+  YELLOW_VEST_SOLID_CTA_CLASSES,
+  ChipTheme,
+} from '../../tokens/chipTokens';
 import { useTranslation, getLocalizedTripMeta } from '../../context/LanguageContext';
 import {
   getStationaryRecoveryRuleForTrip,
@@ -50,6 +69,15 @@ import {
   Link2,
   Newspaper,
   X,
+  Play,
+  ShareNetwork,
+  Download,
+  Map as MapIcon,
+  Printer,
+  Send,
+  Flame,
+  Check,
+  ShieldCheck,
 } from '@/components/icons';
 
 export interface RideBriefCardProps {
@@ -66,10 +94,14 @@ export interface RideBriefCardProps {
   senderBaseline?: SenderBaseline;
   onOpenTools?: (tab?: FreeWebToolId) => void;
   onUpdateTrip?: (updated: TripProfile) => void;
+  onUpdateRiderSpecs?: (updated: RiderBikeSpecs) => void;
   onSelectBike?: (bikeId: string) => void;
   onOpenSpecs?: () => void;
   onOpenConfigurator?: () => void;
   onJumpToSection?: (sectionId: string) => void;
+  onStartRideMode?: () => void;
+  onPrint?: () => void;
+  onShareReceipt?: () => void;
 }
 
 function getPriorityIcon(key: RideBriefPriorityIconKey) {
@@ -106,10 +138,14 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
   senderBaseline,
   onOpenTools: _onOpenTools,
   onUpdateTrip,
+  onUpdateRiderSpecs,
   onSelectBike,
   onOpenSpecs,
   onOpenConfigurator,
   onJumpToSection,
+  onStartRideMode,
+  onPrint,
+  onShareReceipt,
 }) => {
   const isSidecar = layout === 'sidecar';
   const effectiveExpanded = isSidecar ? true : isExpanded;
@@ -122,6 +158,14 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
   const [appliedFeedback, setAppliedFeedback] = React.useState<ReadinessActionAppliedInfo | null>(null);
   const [copiedPlanLink, setCopiedPlanLink] = React.useState(false);
   const [isCopyingPlanLink, setIsCopyingPlanLink] = React.useState(false);
+  const [showExportMenu, setShowExportMenu] = React.useState(false);
+  const [includeFitFuelCues, setIncludeFitFuelCues] = React.useState(true);
+  const [headUnitStatuses, setHeadUnitStatuses] = React.useState<HeadUnitStatuses>(() =>
+    getCachedHeadUnitStatuses()
+  );
+  const [pushingProvider, setPushingProvider] = React.useState<HeadUnitProvider | null>(null);
+  const [exportFeedback, setExportFeedback] = React.useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
+  const exportToastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const readiness = brief.readiness;
   const effectiveSpecs = riderSpecs ?? loadRiderBikeSpecs();
   const rawPlannedLongStopMin = Math.max(0, Math.round(Number(trip.ruleSettings?.plannedLongStopMin ?? 0)));
@@ -131,7 +175,71 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
   React.useEffect(() => {
     setActiveReadinessAction(null);
     setAppliedFeedback(null);
+    setShowExportMenu(false);
   }, [trip.id]);
+
+  React.useEffect(() => {
+    return () => {
+      if (exportToastTimerRef.current) {
+        clearTimeout(exportToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  React.useEffect(() => {
+    const unsub = subscribeHeadUnitStatuses(() => {
+      setHeadUnitStatuses(getCachedHeadUnitStatuses());
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!showExportMenu || !HEADUNIT_PUSH_ENABLED) return;
+    void fetchHeadUnitStatuses().then((next) => setHeadUnitStatuses(next));
+  }, [showExportMenu]);
+
+  React.useEffect(() => {
+    if (!showExportMenu) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowExportMenu(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [showExportMenu]);
+
+  const showExportToast = (kind: 'ok' | 'err', msg: string) => {
+    if (exportToastTimerRef.current) {
+      clearTimeout(exportToastTimerRef.current);
+    }
+    setExportFeedback({ kind, msg });
+    exportToastTimerRef.current = setTimeout(() => {
+      setExportFeedback(null);
+    }, 2400);
+  };
+
+  const runFileExport = (formatLabel: string, exporter: () => void) => {
+    try {
+      exporter();
+      setShowExportMenu(false);
+      showExportToast(
+        'ok',
+        isFr ? `${formatLabel} téléchargé` : `${formatLabel} downloaded`
+      );
+    } catch (err) {
+      showExportToast(
+        'err',
+        err instanceof Error
+          ? err.message
+          : isFr
+          ? `Export ${formatLabel} indisponible`
+          : `${formatLabel} export unavailable`
+      );
+    }
+  };
 
   const handleTriggerReadinessAction = (actionKind: ReadinessActionKind) => {
     setAppliedFeedback(null);
@@ -294,6 +402,7 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
       <Collapsible
         open={effectiveExpanded}
         id="ride-brief-body"
+        allowOverflowWhenOpen
         className={isSidecar ? 'flex-1' : ''}
         innerClassName={isSidecar ? 'pt-3.5 h-full flex flex-col justify-between' : 'pt-4 md:pt-3.5'}
       >
@@ -326,6 +435,14 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
                 headline={brief.companionNote.text}
                 className="mt-1 max-w-3xl"
               />
+            )}
+            {brief.conditionsSummary && (
+              <p className="text-[11px] font-body text-ink-muted leading-snug max-w-3xl">
+                {brief.windTerrainAlert?.estimationNote ??
+                  (isFr
+                    ? 'Durée et heure d’arrivée estimées selon le relief et le vent prévu en terrain dégagé.'
+                    : 'Duration and finish time are estimated from route hills and open-air wind forecast.')}
+              </p>
             )}
           </div>
 
@@ -360,6 +477,7 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
               brief={brief}
               lang={lang === 'fr' ? 'fr' : 'en'}
               onUpdateTrip={onUpdateTrip}
+              onUpdateRiderSpecs={onUpdateRiderSpecs}
               onSelectBike={onSelectBike}
               onOpenSpecs={onOpenSpecs}
               onOpenConfigurator={onOpenConfigurator}
@@ -533,8 +651,22 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
             </div>
           )}
 
-          {/* Layer 1 Actions: Trip Setup + Duo Partner Share */}
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {/* Layer 1 Actions: Start Ride + Trip Setup + Export & Print + Partner Share */}
+          <div className="relative flex flex-wrap items-center gap-2 min-w-0">
+            {onStartRideMode && (
+              <Button
+                variant="primary"
+                size="sm"
+                type="button"
+                data-testid="ride-brief-start-ride-btn"
+                onClick={onStartRideMode}
+                className={`min-h-[40px] sm:h-9 sm:min-h-0 px-3.5 rounded-full text-xs font-rounded font-bold inline-flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer shadow-xs ${YELLOW_VEST_SOLID_CTA_CLASSES}`}
+              >
+                <Play className="w-3.5 h-3.5 shrink-0 fill-current" />
+                <span>{isFr ? 'Démarrer' : 'Start ride'}</span>
+              </Button>
+            )}
+
             {onOpenConfigurator && (
               <Button
                 variant="ghost"
@@ -547,6 +679,351 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
                 <span>{t('navConfigurator')}</span>
               </Button>
             )}
+
+            {/* Export & Print Popover Trigger (matches iOS Ride Brief bar) */}
+            <div className="relative">
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                data-testid="ride-brief-export-btn"
+                onClick={() => setShowExportMenu((v) => !v)}
+                aria-expanded={showExportMenu}
+                aria-haspopup="menu"
+                className="min-h-[40px] sm:h-9 sm:min-h-0 px-3.5 rounded-full bg-pod hover:bg-chip text-ink text-xs font-rounded font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <ShareNetwork className="w-3.5 h-3.5 shrink-0" />
+                <span>{isFr ? 'Exporter' : 'Export & Print'}</span>
+              </Button>
+
+              {showExportMenu && (() => {
+                const pinnedStopCount = trip.pinnedAmenities?.length || 0;
+                const stopSuffix =
+                  pinnedStopCount > 0
+                    ? isFr
+                      ? ` · ${pinnedStopCount} arrêt${pinnedStopCount > 1 ? 's' : ''}`
+                      : ` · ${pinnedStopCount} stop${pinnedStopCount > 1 ? 's' : ''}`
+                    : '';
+
+                const exportActions: Array<{
+                  id: string;
+                  theme: ChipTheme;
+                  icon: React.ElementType;
+                  title: string;
+                  sub: string;
+                  badge?: string;
+                  onSelect: () => void;
+                }> = [
+                  {
+                    id: 'fit',
+                    theme: 'amber',
+                    icon: Download,
+                    title: 'Garmin / Wahoo .FIT',
+                    sub: includeFitFuelCues
+                      ? isFr
+                        ? `Parcours + cols & alertes nutrition${stopSuffix}`
+                        : `Course + climb & fueling alerts${stopSuffix}`
+                      : isFr
+                      ? `Parcours binaire + virages${stopSuffix}`
+                      : `Binary course + Up Ahead cues${stopSuffix}`,
+                    badge: '.FIT',
+                    onSelect: () => {
+                      const fitSpecs = riderSpecs ?? loadRiderBikeSpecs();
+                      runFileExport('.FIT', () =>
+                        downloadTripFit(trip, {
+                          includeFuelingCues: includeFitFuelCues,
+                          includeClimbCues: includeFitFuelCues,
+                          lang,
+                          ftpWatts: fitSpecs.ftpWatts,
+                          carbTargetGPerHr: fitSpecs.carbTargetGPerHr,
+                          carbPacingMode: fitSpecs.carbPacingMode,
+                          riderLevel: fitSpecs.riderLevel,
+                          nutritionPreference: fitSpecs.nutritionPreference,
+                        })
+                      );
+                    },
+                  },
+                  {
+                    id: 'gpx',
+                    theme: 'sky',
+                    icon: MapIcon,
+                    title: 'GPS .GPX',
+                    sub: isFr
+                      ? `Trace GPS universelle & repères${stopSuffix}`
+                      : `Universal GPS track & waypoints${stopSuffix}`,
+                    badge: '.GPX',
+                    onSelect: () => {
+                      const gpxSpecs = riderSpecs ?? loadRiderBikeSpecs();
+                      runFileExport('.GPX', () =>
+                        downloadTripGpx(trip, {
+                          ftpWatts: gpxSpecs.ftpWatts,
+                          carbTargetGPerHr: gpxSpecs.carbTargetGPerHr,
+                          carbPacingMode: gpxSpecs.carbPacingMode,
+                          riderLevel: gpxSpecs.riderLevel,
+                          nutritionPreference: gpxSpecs.nutritionPreference,
+                        })
+                      );
+                    },
+                  },
+                  {
+                    id: 'tcx',
+                    theme: 'emerald',
+                    icon: Compass,
+                    title: isFr ? 'Entraînement .TCX' : 'Training .TCX',
+                    sub: isFr
+                      ? 'Parcours avec dénivelé, allure & watts'
+                      : 'Course with elevation, pace & power',
+                    badge: '.TCX',
+                    onSelect: () => {
+                      const tcxSpecs = riderSpecs ?? loadRiderBikeSpecs();
+                      runFileExport('.TCX', () =>
+                        downloadTripTcx(trip, {
+                          ftpWatts: tcxSpecs.ftpWatts,
+                          carbTargetGPerHr: tcxSpecs.carbTargetGPerHr,
+                          carbPacingMode: tcxSpecs.carbPacingMode,
+                          riderLevel: tcxSpecs.riderLevel,
+                          nutritionPreference: tcxSpecs.nutritionPreference,
+                        })
+                      );
+                    },
+                  },
+                  ...(HEADUNIT_PUSH_ENABLED
+                    ? ENABLED_HEADUNIT_PROVIDERS.map((id) => ({
+                        id,
+                        label: id === 'wahoo' ? 'Wahoo' : id === 'hammerhead' ? 'Hammerhead' : 'Garmin',
+                      }))
+                    : []
+                  ).map((hu) => {
+                    const isConnected = headUnitStatuses[hu.id];
+                    const isSending = pushingProvider === hu.id;
+                    return {
+                      id: `push-${hu.id}`,
+                      theme: 'amber' as ChipTheme,
+                      icon: ShareNetwork,
+                      title: isSending
+                        ? isFr
+                          ? `Envoi vers ${hu.label}…`
+                          : `Sending to ${hu.label}…`
+                        : isFr
+                        ? `Envoyer vers ${hu.label}`
+                        : `Send to ${hu.label}`,
+                      sub: isConnected
+                        ? hu.id === 'garmin'
+                          ? isFr
+                            ? 'Synchroniser le parcours sans fil vers Garmin Connect'
+                            : 'Wireless course push to Garmin Connect'
+                          : isFr
+                          ? `Synchroniser le .FIT sans fil vers ${hu.label}`
+                          : `Wireless .FIT course push to ${hu.label}`
+                        : isFr
+                        ? `Connecter ${hu.label} pour l'envoi en 1 clic`
+                        : `Connect ${hu.label} for 1-tap wireless push`,
+                      badge: isSending
+                        ? '…'
+                        : isConnected
+                        ? isFr
+                          ? 'Prêt'
+                          : 'Push'
+                        : isFr
+                        ? 'Lier'
+                        : 'Connect',
+                      onSelect: () => {
+                        if (pushingProvider) return;
+                        if (!isConnected) {
+                          void startHeadUnitOAuthConnect(hu.id);
+                          return;
+                        }
+                        const fitSpecs = riderSpecs ?? loadRiderBikeSpecs();
+                        setPushingProvider(hu.id);
+                        void pushCourseToHeadUnit(trip, hu.id, {
+                          includeFuelingCues: includeFitFuelCues,
+                          includeClimbCues: includeFitFuelCues,
+                          lang,
+                          ftpWatts: fitSpecs.ftpWatts,
+                          carbTargetGPerHr: fitSpecs.carbTargetGPerHr,
+                          carbPacingMode: fitSpecs.carbPacingMode,
+                          riderLevel: fitSpecs.riderLevel,
+                          nutritionPreference: fitSpecs.nutritionPreference,
+                        })
+                          .then((res) => {
+                            if (res.ok) {
+                              setShowExportMenu(false);
+                              showExportToast(
+                                'ok',
+                                isFr ? `Envoyé vers ${hu.label}` : `Sent to ${hu.label}`
+                              );
+                            } else {
+                              showExportToast(
+                                'err',
+                                isFr
+                                  ? `Échec ${hu.label} (${res.reason || 'erreur'})`
+                                  : `${hu.label} push failed (${res.reason || 'error'})`
+                              );
+                            }
+                          })
+                          .finally(() => {
+                            setPushingProvider(null);
+                          });
+                      },
+                    };
+                  }),
+                ];
+
+                if (onPrint) {
+                  exportActions.push({
+                    id: 'print',
+                    theme: 'blue',
+                    icon: Printer,
+                    title: isFr ? 'Imprimer feuille de route A4' : 'Print A4 Ride Sheet',
+                    sub: isFr
+                      ? 'Carnet de route et check-list imprimables'
+                      : 'Printable A4 summary & cue sheet',
+                    onSelect: () => {
+                      setShowExportMenu(false);
+                      requestAnimationFrame(() => onPrint());
+                    },
+                  });
+                }
+
+                if (onShareReceipt) {
+                  exportActions.push({
+                    id: 'share',
+                    theme: 'purple',
+                    icon: Send,
+                    title: isFr ? 'Partager lien groupe / Carte' : 'Share Group Link / Receipt',
+                    sub: isFr
+                      ? 'Lien du plan groupe + carte story PNG'
+                      : 'Copy group plan URL + PNG ride card',
+                    onSelect: () => {
+                      setShowExportMenu(false);
+                      onShareReceipt();
+                    },
+                  });
+                }
+
+                return (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowExportMenu(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      role="menu"
+                      aria-label={isFr ? 'Options d’export et partage' : 'Export and share options'}
+                      data-testid="ride-brief-export-popover"
+                      className="absolute left-0 lg:left-auto lg:right-0 bottom-full mb-2 w-[min(21.5rem,calc(100vw-3rem))] sm:w-80 z-50 rounded-pod p-3.5 bg-card ring-1 ring-inset ring-ink/10 dark:ring-white/15 shadow-2xl animate-apple-popover text-ink"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+                        <span className="text-xs font-rounded font-bold text-ink">
+                          {isFr ? 'Exporter & envoyer le parcours' : 'Export & send route'}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          onClick={() => setShowExportMenu(false)}
+                          aria-label={t('closeModalAria')}
+                          className="w-11 h-11 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-ink-muted hover:text-ink hover:bg-pod cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+
+                      <div className="mb-2.5 px-0.5 space-y-1.5">
+                        <Badge
+                          variant="emerald"
+                          size="xs"
+                          icon={ShieldCheck}
+                          className="font-rounded font-bold"
+                        >
+                          {isFr
+                            ? '100% Gratuit — Sans abonnement Pro'
+                            : '100% Free — No Pro paywall'}
+                        </Badge>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={includeFitFuelCues}
+                          onClick={() => setIncludeFitFuelCues((v) => !v)}
+                          className="w-full rounded-pod px-2.5 py-1.5 bg-pod hover:bg-chip flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <Flame className={`w-3.5 h-3.5 shrink-0 ${CHIP_TOKENS.amber.primary}`} />
+                            <span className="text-[11px] font-semibold text-ink truncate">
+                              {isFr
+                                ? 'Alertes nutrition & cols (.FIT)'
+                                : 'Nutrition & climb cues (.FIT)'}
+                            </span>
+                          </span>
+                          <span
+                            className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold shrink-0 ${
+                              includeFitFuelCues
+                                ? 'bg-volt text-[#4d5200]'
+                                : 'bg-card text-ink-muted ring-1 ring-ink/15'
+                            }`}
+                          >
+                            {includeFitFuelCues ? <Check className="w-2.5 h-2.5" /> : null}
+                          </span>
+                        </button>
+
+                        {!HEADUNIT_PUSH_ENABLED && (
+                          <p
+                            data-testid="ride-brief-export-sideload-note"
+                            className="text-[11px] font-medium text-ink-secondary leading-tight px-0.5"
+                          >
+                            {isFr
+                              ? 'Garmin / Wahoo : téléchargez le .FIT ci-dessous'
+                              : 'Garmin / Wahoo: download .FIT below'}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        {exportActions.map((action) => (
+                          <Button
+                            key={action.id}
+                            variant="ghost"
+                            type="button"
+                            role="menuitem"
+                            onClick={action.onSelect}
+                            className="w-full min-h-[46px] rounded-2xl px-2.5 py-2 bg-pod hover:bg-chip text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <IconBadge
+                                theme={action.theme}
+                                icon={action.icon}
+                                size="md"
+                                shape="circle"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-semibold text-ink leading-tight break-words">
+                                  {action.title}
+                                </div>
+                                <div className="text-[11px] text-ink-muted leading-snug mt-0.5 break-words">
+                                  {action.sub}
+                                </div>
+                              </div>
+                            </div>
+                            {action.badge && (
+                              <span className="text-[10px] font-rounded font-extrabold tnum px-2 py-0.5 rounded-full bg-card text-ink-secondary shrink-0">
+                                {action.badge}
+                              </span>
+                            )}
+                          </Button>
+                        ))}
+                      </div>
+
+                      {exportFeedback && exportFeedback.kind === 'err' && (
+                        <p className="mt-2 px-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                          {exportFeedback.msg}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
 
             <Button
               variant="ghost"
@@ -575,6 +1052,16 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
                   : 'Share with partner'}
               </span>
             </Button>
+
+            {exportFeedback && exportFeedback.kind === 'ok' && (
+              <span
+                role="status"
+                className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-rounded font-bold shadow-xs ${CHIP_TOKENS.emerald.surface} ${CHIP_TOKENS.emerald.primary} ${CHIP_RING_BASE} ${CHIP_TOKENS.emerald.selectedRing} animate-apple-popover`}
+              >
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span>{exportFeedback.msg}</span>
+              </span>
+            )}
           </div>
         </div>
       </Collapsible>

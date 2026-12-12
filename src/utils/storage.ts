@@ -8,6 +8,74 @@ import {
 const STORAGE_KEY_PROFILES = 'bike_trip_engine_profiles_v2';
 const STORAGE_KEY_ACTIVE_ID = 'bike_trip_engine_active_id_v2';
 const STORAGE_KEY_THEME = 'bike_trip_engine_theme_v1';
+const STORAGE_KEY_SYNC_META = 'cadence_cloud_sync_meta_v1';
+
+export interface LocalSyncMeta {
+  userId: string | null;
+  profileUpdatedAt: string | null;
+  bikeUpdatedAt: Record<string, string>;
+  tombstones: {
+    trips: Record<string, string>;
+    bikes: Record<string, string>;
+  };
+}
+
+export function createEmptySyncMeta(userId: string | null = null): LocalSyncMeta {
+  return {
+    userId,
+    profileUpdatedAt: null,
+    bikeUpdatedAt: {},
+    tombstones: {
+      trips: {},
+      bikes: {},
+    },
+  };
+}
+
+export function loadSyncMeta(): LocalSyncMeta {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SYNC_META);
+    if (!raw) return createEmptySyncMeta();
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return createEmptySyncMeta();
+    return {
+      userId: typeof parsed.userId === 'string' ? parsed.userId : null,
+      profileUpdatedAt: typeof parsed.profileUpdatedAt === 'string' ? parsed.profileUpdatedAt : null,
+      bikeUpdatedAt:
+        parsed.bikeUpdatedAt && typeof parsed.bikeUpdatedAt === 'object' && !Array.isArray(parsed.bikeUpdatedAt)
+          ? { ...parsed.bikeUpdatedAt }
+          : {},
+      tombstones: {
+        trips:
+          parsed.tombstones?.trips && typeof parsed.tombstones.trips === 'object' && !Array.isArray(parsed.tombstones.trips)
+            ? { ...parsed.tombstones.trips }
+            : {},
+        bikes:
+          parsed.tombstones?.bikes && typeof parsed.tombstones.bikes === 'object' && !Array.isArray(parsed.tombstones.bikes)
+            ? { ...parsed.tombstones.bikes }
+            : {},
+      },
+    };
+  } catch {
+    return createEmptySyncMeta();
+  }
+}
+
+export function saveSyncMeta(meta: LocalSyncMeta): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_SYNC_META, JSON.stringify(meta));
+  } catch (e) {
+    console.error('Error saving sync metadata to localStorage', e);
+  }
+}
+
+export function clearSyncMeta(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY_SYNC_META);
+  } catch (e) {
+    console.error('Error clearing sync metadata from localStorage', e);
+  }
+}
 
 export { generateRandomPresetTrips, getAllPresetTrips, buildDefaultNewTripTemplate };
 

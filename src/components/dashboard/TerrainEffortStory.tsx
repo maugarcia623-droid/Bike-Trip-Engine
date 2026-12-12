@@ -8,6 +8,11 @@ import {
 import { useTranslation } from '../../context/LanguageContext';
 import { Badge } from '../common/Badge';
 import {
+  formatSectorWindShort,
+  RouteWindRibbon,
+} from '../common/RouteWindRibbon';
+import type { RouteSectorForecast } from '../../services/routeWeatherService';
+import {
   ChipTheme,
 } from '../../tokens/chipTokens';
 
@@ -54,6 +59,8 @@ interface TerrainEffortStoryProps {
   /** Show watts readouts (Pro view, or Guided riders who pace by power). */
   showWatts: boolean;
   totalKcal: number;
+  /** Optional per-sector wind & realistic speed forecast for the wind ribbon underneath. */
+  windSectors?: RouteSectorForecast[];
   /** Rendered below effort & terrain (road surfaces & tire suitability). */
   surfaceSlot?: React.ReactNode;
 }
@@ -83,24 +90,35 @@ function bandName(id: SectionalEffortBand['id'], isFr: boolean) {
   return isFr ? 'Côtes' : 'Climbs';
 }
 
-/* ── Elevation as flat pill bars, each painted with its effort zone ── */
+/* ── Elevation as flat pill bars, each painted with its effort zone, plus optional wind ribbon underneath ── */
 const ElevationBars: React.FC<{
   trace: EffortTracePoint[];
   ftp: number;
   peakKm: number;
   peakLabel: string;
   peakTheme: ChipTheme;
+  windSectors?: RouteSectorForecast[];
   isFr: boolean;
   fmtNum: (v: number, d?: number) => string;
-}> = ({ trace, ftp, peakKm, peakLabel, peakTheme, isFr, fmtNum }) => {
+}> = ({ trace, ftp, peakKm, peakLabel, peakTheme, windSectors, isFr, fmtNum }) => {
+  const [hoveredBarIdx, setHoveredBarIdx] = useState<number | null>(null);
+  const [hoveredSector, setHoveredSector] = useState<RouteSectorForecast | null>(null);
+
   const model = useMemo(() => {
     if (trace.length < 2) return null;
     const d0 = trace[0].distKm;
     const dN = trace[trace.length - 1].distKm;
     const span = Math.max(0.1, dN - d0);
     const N = Math.min(72, Math.max(24, trace.length - 1));
-    const bars: Array<{ ele: number; watts: number; startKm: number; endKm: number }> = [];
-    let last = { ele: trace[0].eleM, watts: trace[0].watts };
+    const bars: Array<{
+      ele: number;
+      watts: number;
+      gradePct: number;
+      startKm: number;
+      endKm: number;
+      midKm: number;
+    }> = [];
+    let last = { ele: trace[0].eleM, watts: trace[0].watts, gradePct: trace[0].gradePct };
     for (let k = 0; k < N; k++) {
       const a = d0 + (k / N) * span;
       const b = d0 + ((k + 1) / N) * span;
@@ -109,9 +127,10 @@ const ElevationBars: React.FC<{
         last = {
           ele: pts.reduce((s, p) => s + p.eleM, 0) / pts.length,
           watts: pts.reduce((s, p) => s + p.watts, 0) / pts.length,
+          gradePct: pts.reduce((s, p) => s + p.gradePct, 0) / pts.length,
         };
       }
-      bars.push({ ...last, startKm: a, endKm: b });
+      bars.push({ ...last, startKm: a, endKm: b, midKm: (a + b) * 0.5 });
     }
     const eles = bars.map((b) => b.ele);
     const eMin = Math.min(...eles);
@@ -126,6 +145,9 @@ const ElevationBars: React.FC<{
       bars: bars.map((b) => ({
         h: 18 + ((b.ele - eMin) / range) * 82,
         zone: zoneForPct(Math.round((b.watts / ftp) * 100)),
+        ele: Math.round(b.ele),
+        gradePct: b.gradePct,
+        midKm: b.midKm,
       })),
       peakIdx,
       eMin: Math.round(Math.min(...trace.map((p) => p.eleM))),
@@ -138,39 +160,113 @@ const ElevationBars: React.FC<{
   const peakLeftPct = ((model.peakIdx + 0.5) / model.bars.length) * 100;
   const anchor = peakLeftPct > 80 ? 'right' : peakLeftPct < 20 ? 'left' : 'center';
 
+  const activeBar = hoveredBarIdx !== null ? model.bars[hoveredBarIdx] : null;
+  const activeKm = activeBar
+    ? activeBar.midKm
+    : hoveredSector
+    ? (hoveredSector.startKm + hoveredSector.endKm) * 0.5
+    : null;
+  const matchedSector =
+    hoveredSector ??
+    (activeBar && windSectors && windSectors.length > 0
+      ? windSectors.find((s) => activeBar.midKm >= s.startKm && activeBar.midKm <= s.endKm) ??
+        windSectors[windSectors.length - 1]
+      : null);
+
   return (
     <div
       role="img"
       aria-label={
         isFr
-          ? 'Profil altimétrique, chaque barre colorée selon la zone d’effort'
-          : 'Elevation profile, each bar coloured by effort zone'
+          ? 'Profil altimétrique coloré par effort avec ruban de vent dessous'
+          : 'Elevation profile coloured by effort with wind ribbon underneath'
       }
+      onMouseLeave={() => {
+        setHoveredBarIdx(null);
+        setHoveredSector(null);
+      }}
     >
-      {/* Dedicated label lane: the peak badge never overlaps the bars */}
-      <div className="relative h-6">
-        <span
-          className={`absolute top-0 ${
-            anchor === 'center' ? '-translate-x-1/2' : anchor === 'right' ? '-translate-x-full' : ''
-          }`}
-          style={{ left: `${peakLeftPct}%` }}
-        >
-          <Badge variant={peakTheme} size="xs" className="tnum whitespace-nowrap">
-            {peakLabel}
-          </Badge>
-        </span>
-      </div>
-      <div className="h-20 flex items-end justify-between gap-[2px]">
-        {model.bars.map((b, i) => (
+      {/* Dedicated label lane: live scrub readout or peak badge */}
+      <div className="relative min-h-[24px] mb-1 flex items-center">
+        {activeBar || matchedSector ? (
+          <div className="w-full flex items-center justify-between gap-2 text-[11px] font-rounded font-semibold text-ink tnum flex-wrap">
+            <span>
+              {activeBar
+                ? `km ${fmtNum(activeBar.midKm)} · ${activeBar.ele} m · ${
+                    activeBar.gradePct > 0 ? '+' : ''
+                  }${fmtNum(activeBar.gradePct)}%`
+                : matchedSector
+                ? `km ${matchedSector.startKm}–${matchedSector.endKm}${
+                    typeof matchedSector.gradePct === 'number'
+                      ? ` · ${matchedSector.gradePct > 0 ? '+' : ''}${fmtNum(matchedSector.gradePct)}%`
+                      : ''
+                  }`
+                : ''}
+            </span>
+            {matchedSector && (
+              <span className="text-ink-secondary">
+                {formatSectorWindShort(matchedSector, isFr ? 'fr' : 'en')} · ~
+                {Math.round(matchedSector.estimatedSpeedKmH ?? matchedSector.effectiveSpeedKmH)} km/h
+              </span>
+            )}
+          </div>
+        ) : (
           <span
-            key={i}
-            className={`w-[2.5px] sm:w-[3px] shrink-0 rounded-full ${ZONE_FILL[b.zone]} ${
-              i === model.peakIdx ? 'ring-2 ring-ink' : ''
+            className={`absolute top-0 ${
+              anchor === 'center' ? '-translate-x-1/2' : anchor === 'right' ? '-translate-x-full' : ''
             }`}
-            style={{ height: `${b.h}%` }}
-          />
-        ))}
+            style={{ left: `${peakLeftPct}%` }}
+          >
+            <Badge variant={peakTheme} size="xs" className="tnum whitespace-nowrap">
+              {peakLabel}
+            </Badge>
+          </span>
+        )}
       </div>
+
+      {/* Effort/Steepness-colored Elevation Bars */}
+      <div className="h-20 flex items-end justify-between gap-[2px]">
+        {model.bars.map((b, i) => {
+          const isBarHighlighted =
+            hoveredBarIdx === i ||
+            (hoveredSector !== null &&
+              b.midKm >= hoveredSector.startKm &&
+              b.midKm <= hoveredSector.endKm);
+          return (
+            <span
+              key={i}
+              onMouseEnter={() => {
+                setHoveredBarIdx(i);
+                setHoveredSector(null);
+              }}
+              className={`w-[2.5px] sm:w-[3px] shrink-0 rounded-full cursor-crosshair transition-opacity ${
+                ZONE_FILL[b.zone]
+              } ${i === model.peakIdx || isBarHighlighted ? 'ring-2 ring-ink' : ''} ${
+                (hoveredBarIdx !== null || hoveredSector !== null) && !isBarHighlighted
+                  ? 'opacity-55'
+                  : 'opacity-100'
+              }`}
+              style={{ height: `${b.h}%` }}
+            />
+          );
+        })}
+      </div>
+
+      {/* Dedicated Wind Ribbon directly beneath elevation */}
+      {windSectors && windSectors.length > 0 && (
+        <div className="mt-2">
+          <RouteWindRibbon
+            sectors={windSectors}
+            lang={isFr ? 'fr' : 'en'}
+            activeKm={activeKm}
+            onHoverSector={(sec) => {
+              setHoveredSector(sec);
+              if (sec) setHoveredBarIdx(null);
+            }}
+          />
+        </div>
+      )}
+
       <div className="mt-1.5 flex items-center justify-between text-[10px] font-rounded font-semibold text-ink-muted tnum">
         <span>0 km</span>
         <span>
@@ -186,6 +282,7 @@ export const TerrainEffortStory: React.FC<TerrainEffortStoryProps> = ({
   sectional,
   showWatts,
   totalKcal: _totalKcal,
+  windSectors,
   surfaceSlot,
 }) => {
   const { lang, t } = useTranslation();
@@ -325,6 +422,7 @@ export const TerrainEffortStory: React.FC<TerrainEffortStoryProps> = ({
             peakKm={peakKm}
             peakLabel={showWatts ? `${sectional.peakClimbWatts} W` : sectional.peakZone}
             peakTheme={ZONE_THEME[sectional.peakZone]}
+            windSectors={windSectors}
             isFr={isFr}
             fmtNum={f.num}
           />

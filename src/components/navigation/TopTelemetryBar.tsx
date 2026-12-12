@@ -496,7 +496,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={syncStatus === 'saving'}
+                    disabled={syncStatus === 'saving' || syncStatus === 'loading'}
                     onClick={async () => {
                       setSyncDone(false);
                       await forceSyncNow();
@@ -508,11 +508,11 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
                     }`}
                   >
                     <RefreshCw
-                      className={`w-3.5 h-3.5 ${syncStatus === 'saving' ? 'animate-spin' : ''}`}
+                      className={`w-3.5 h-3.5 ${syncStatus === 'saving' || syncStatus === 'loading' ? 'animate-spin' : ''}`}
                       aria-hidden="true"
                     />
                     <span>
-                      {syncStatus === 'saving'
+                      {syncStatus === 'saving' || syncStatus === 'loading'
                         ? t('syncStatusSaving')
                         : syncDone
                         ? t('cloudSynced')

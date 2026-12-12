@@ -9,35 +9,24 @@ import {
   Clock,
   Path,
   Map as MapIcon,
-  Flame,
   Flame2,
   Mountains,
   MapPin,
-  Bicycle,
   BikeFast,
   Timer,
   CaretDown,
   CaretUp,
-  CircleChevronDown,
-  CircleChevronUp,
   ArrowsLeftRight,
   SlidersHorizontal,
   Upload,
   X,
   Check,
   BadgeInfo,
-  Radar,
   CloudArrowDown,
   CloudCheck,
-  ShareNetwork,
   Download,
-  ShieldCheck,
-  TriangleAlert,
   LoaderCircle,
-  Printer,
-  Send,
   Compass,
-  Play,
   Luggage,
   Maximize2,
   Minimize2,
@@ -49,42 +38,33 @@ import {
   Wrench,
   CheckCircle,
   ThumbsUp,
+  TriangleAlert,
 } from '@/components/icons';
-import { downloadTripGpx, downloadTripTcx } from '../../utils/gpxExporter';
+import { downloadTripGpx } from '../../utils/gpxExporter';
 import { downloadTripFit } from '../../utils/fitExporter';
-import {
-  getCachedHeadUnitStatuses,
-  HEADUNIT_PUSH_ENABLED,
-  HeadUnitProvider,
-  pushCourseToHeadUnit,
-  startHeadUnitOAuthConnect,
-} from '../../services/headUnitIntegration';
 import {
   getExpeditionPackStatus,
   OfflineExpeditionPackMeta,
   saveExpeditionPack,
 } from '../../services/offlinePackService';
-import { TripProfile, PhysicsCalculationResult, SurfaceType } from '../../types/trip';
+import { TripProfile, PhysicsCalculationResult } from '../../types/trip';
 import { AmenityCategory, StageAmenity } from '../../types/amenities';
-import { RiderBikeSpecs, resolveBikeTireWidthMm } from '../../types/specs';
+import { RiderBikeSpecs } from '../../types/specs';
 import { getActiveBike, loadRiderBikeSpecs } from '../../utils/specsStorage';
 import { synthesizeRouteElevationProfile } from '../../utils/gpxParser';
 import { computeSurfaceBreakdown, SURFACE_VISUAL_META } from '../../utils/surfaceProfile';
 import { useOsmSurface } from '../../services/osmSurfaceService';
 import { ReverseTimelineCalculation } from '../../utils/timeline';
+import type { RouteWeatherAnalysis } from '../../services/routeWeatherService';
 import { useTranslation } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { calculateDynamicCarbTarget } from '../../utils/nutrition';
 import { Badge } from '../common/Badge';
-import { IconBadge } from '../common/IconBadge';
 import {
   CHIP_DUOTONE_ISOLATION_CLASSES,
   CHIP_RING_BASE,
   CHIP_RING_UNSELECTED,
   CHIP_TOKENS,
-  GREYSCALE_TOKENS,
-  YELLOW_VEST_SOLID_CTA_CLASSES,
-  ChipTheme,
 } from '../../tokens/chipTokens';
 
 interface HeroRouteCardProps {
@@ -121,9 +101,10 @@ interface HeroRouteCardProps {
   onStartRideMode?: () => void;
   onOpenStageSlicer?: () => void;
   onJumpToSection?: (sectionId: string) => void;
+  sectorForecast?: RouteWeatherAnalysis | null;
 }
 
-type ActiveHeroPopover = 'bike' | 'load' | 'tripType' | 'target' | 'route' | 'pace' | 'export' | null;
+type ActiveHeroPopover = 'load' | 'tripType' | 'target' | 'route' | 'pace' | null;
 
 function shiftTimeHHMM(timeStr: string, deltaMinutes: number): string {
   const [hRaw, mRaw] = (timeStr || '08:30').split(':');
@@ -205,6 +186,7 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
   onStartRideMode,
   onOpenStageSlicer,
   onJumpToSection,
+  sectorForecast,
 }) => {
   const { lang, t } = useTranslation();
   const isFr = lang === 'fr';
@@ -280,53 +262,12 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
   }>({});
 
   const [activePopover, setActivePopover] = useState<ActiveHeroPopover>(null);
-  const [includeFitFuelCues, setIncludeFitFuelCues] = useState<boolean>(true);
-  const [exportFeedback, setExportFeedback] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
-  const exportToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (exportToastTimerRef.current) {
-        clearTimeout(exportToastTimerRef.current);
-      }
-    };
-  }, []);
-
-  const showExportToast = (kind: 'ok' | 'err', msg: string) => {
-    if (exportToastTimerRef.current) {
-      clearTimeout(exportToastTimerRef.current);
-    }
-    setExportFeedback({ kind, msg });
-    exportToastTimerRef.current = setTimeout(() => {
-      setExportFeedback(null);
-    }, 2400);
-  };
-
-  const runFileExport = (formatLabel: string, exporter: () => void) => {
-    try {
-      exporter();
-      setActivePopover(null);
-      showExportToast(
-        'ok',
-        isFr ? `${formatLabel} téléchargé` : `${formatLabel} downloaded`
-      );
-    } catch (err) {
-      showExportToast(
-        'err',
-        err instanceof Error
-          ? err.message
-          : isFr
-          ? `Export ${formatLabel} indisponible`
-          : `${formatLabel} export unavailable`
-      );
-    }
-  };
+  const includeFitFuelCues = true;
   const [internalShowMapDots, setInternalShowMapDots] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('cadence_show_map_amenity_dots');
-      return saved !== 'false';
+      return localStorage.getItem('cadence_show_all_map_stops') === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   const showMapDots = propShowMapDots ?? internalShowMapDots;
@@ -339,7 +280,7 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
     setInternalShowMapDots((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem('cadence_show_map_amenity_dots', String(next));
+        localStorage.setItem('cadence_show_all_map_stops', String(next));
       } catch {
         // ignore
       }
@@ -1257,21 +1198,24 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
     group.clearLayers();
     amenityMarkersMapRef.current.clear();
 
-    if (!showMapDots) {
-      return;
-    }
-
     const pinnedIds = new Set((trip.pinnedAmenities || []).map((p) => p.id));
 
-    const allAmenities = (amenities || []).filter((a) =>
-      visibleAmenityCategories ? visibleAmenityCategories.has(a.category) || pinnedIds.has(a.id) : true
-    );
+    const allAmenities: StageAmenity[] = showMapDots
+      ? (amenities || []).filter((a) =>
+          visibleAmenityCategories ? visibleAmenityCategories.has(a.category) || pinnedIds.has(a.id) : true
+        )
+      : (amenities || []).filter(
+          (a) => pinnedIds.has(a.id) || (selectedAmenity && a.id === selectedAmenity.id)
+        );
     if (trip.pinnedAmenities) {
       for (const pinned of trip.pinnedAmenities) {
         if (!allAmenities.some((a) => a.id === pinned.id)) {
           allAmenities.push(pinned);
         }
       }
+    }
+    if (selectedAmenity && !allAmenities.some((a) => a.id === selectedAmenity.id)) {
+      allAmenities.push(selectedAmenity);
     }
 
     if (allAmenities.length === 0) return;
@@ -1399,7 +1343,7 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
       group.addLayer(marker);
       amenityMarkersMapRef.current.set(amenity.id, marker);
     });
-  }, [amenities, visibleAmenityCategories, trip.pinnedAmenities, isFr, isDarkMode, showMapDots]);
+  }, [amenities, visibleAmenityCategories, trip.pinnedAmenities, selectedAmenity, isFr, isDarkMode, showMapDots]);
 
   // 5. Center map and open popup when selectedAmenity changes
   useEffect(() => {
@@ -1471,80 +1415,44 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
             : 'h-full flex-1 min-h-[600px] sm:min-h-[500px] lg:min-h-[520px]'
         }`}
       >
-        <div className="relative z-30 flex flex-wrap items-center justify-start gap-2 mb-48 sm:mb-20 pointer-events-none max-w-full">
-          {/* ── UNIFIED MULTI-TOOL RIBBON (6 UNIFORM 1:1 ICON BUTTONS) ── */}
-          <div className="relative inline-flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-full bg-card/95 dark:bg-[#161618]/95 backdrop-blur-md text-ink dark:text-white shadow-sm sm:shadow-md pointer-events-auto select-none transition-colors">
-            {/* 1. Route Direction / Flip Button */}
-            <Button variant="ghost"
+        <div className="relative z-30 flex items-center justify-end gap-2 mb-48 sm:mb-20 pointer-events-none max-w-full">
+          {/* ── COMPACT 3-BUTTON MAP RIBBON (SHOW STOPS · OFFLINE MAP · FULLSCREEN) ── */}
+          <div className="relative inline-flex items-center gap-0.5 sm:gap-1 p-1 sm:p-1.5 rounded-full bg-card/85 dark:bg-[#161618]/80 backdrop-blur-xl ring-1 ring-inset ring-ink/10 dark:ring-white/12 text-ink dark:text-white shadow-sm sm:shadow-md pointer-events-auto select-none transition-colors">
+            {/* 1. Show / Hide All Stops on Map */}
+            <Button
+              variant="ghost"
               type="button"
-              disabled={!isInteractive}
-              onClick={
-                isInteractive
-                  ? isRadiusMode
-                    ? () => setActivePopover((prev) => (prev === 'route' ? null : 'route'))
-                    : handleFlipRouteDirection
-                  : undefined
-              }
+              data-testid="hero-toggle-stops-btn"
+              onClick={handleToggleShowMapDots}
+              aria-pressed={showMapDots}
               aria-label={
-                isRadiusMode
-                  ? t('heroQuickRouteTitle')
-                  : `${t('heroFlipReturnBtn')} — ${trip.route.origin || 'Nord-sur-Erdre'} ⇄ ${trip.route.destination || meta.gateName || 'Redon'}`
+                showMapDots
+                  ? isFr
+                    ? 'Masquer tous les arrêts sur la carte'
+                    : 'Hide all stops on map'
+                  : isFr
+                  ? 'Afficher tous les arrêts sur la carte'
+                  : 'Show all stops on map'
               }
               title={
-                isRadiusMode
-                  ? t('radiusLoopReachSub', {
-                      loop: Math.round((loopRadiusMeters / 1000) * 10) / 10,
-                      oneWay: trip.route.distanceKm,
-                    })
-                  : `${trip.route.origin || 'Nord-sur-Erdre'} ⇄ ${trip.route.destination || meta.gateName || 'Redon'} (${t('heroFlipReturnBtn')})`
+                showMapDots
+                  ? isFr
+                    ? 'Masquer tous les arrêts (les arrêts épinglés restent visibles)'
+                    : 'Hide all stops (pinned stops stay visible)'
+                  : isFr
+                  ? 'Afficher tous les points d’eau et ravitos sur la carte'
+                  : 'Show all water, bakery & shop stops on map'
               }
-              className={`relative w-11 h-11 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 select-none active:scale-95 shrink-0 hover:bg-pod dark:hover:bg-white/10 text-ink-secondary hover:text-ink ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${isInteractive ? 'cursor-pointer' : 'opacity-60 cursor-default'} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
+              className={`relative w-10 h-10 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-95 shrink-0 ${
+                showMapDots
+                  ? 'bg-ink/12 dark:bg-white/16 text-ink'
+                  : 'text-ink-secondary hover:text-ink hover:bg-ink/[0.06] dark:hover:bg-white/10'
+              } ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
             >
-              {isRadiusMode ? (
-                <Path className="w-4 h-4 text-current" />
-              ) : (
-                <ArrowsLeftRight className="w-4 h-4 text-current transition-transform duration-200 active:-rotate-180" />
-              )}
+              <MapPin className="w-4 h-4 shrink-0 text-current" />
             </Button>
 
-            {/* 2. Rider Bike Garage Button */}
-            <Button variant="ghost"
-              type="button"
-              onClick={() => {
-                if (effectiveSpecs && activeBike) {
-                  setActivePopover((prev) => (prev === 'bike' ? null : 'bike'));
-                } else if (onOpenSpecs) {
-                  onOpenSpecs();
-                }
-              }}
-              aria-expanded={activePopover === 'bike'}
-              aria-label={t('heroBikeSwitchAria')}
-              title={
-                activeBike
-                  ? `${activeBike.name} · ${activeBike.weightKg} kg · ${activeBike.isTubeless ? 'TL' : 'Tube'} (${t('heroBikeSwitchAria')})`
-                  : t('heroBikeSwitchAria')
-              }
-              className={`relative w-11 h-11 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-95 shrink-0 hover:bg-pod dark:hover:bg-white/10 text-ink-secondary hover:text-ink ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
-            >
-              <Bicycle className="w-4 h-4 text-current shrink-0" />
-            </Button>
-
-            {/* 4. Ride Mode Button */}
-            {onStartRideMode && (
-              <Button
-                variant="ghost"
-                type="button"
-                data-testid="hero-start-ride-mode-btn"
-                onClick={onStartRideMode}
-                aria-label={isFr ? 'Mode Vélo' : 'Ride Mode'}
-                title={t('startRideModeBtn')}
-                className={`relative w-11 h-11 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-95 shrink-0 hover:bg-pod dark:hover:bg-white/10 text-ink-secondary hover:text-ink ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
-              >
-                <Play className="w-4 h-4 shrink-0 text-current" />
-              </Button>
-            )}
-
-            {/* 5. Save Offline Pack Button */}
+            {/* 2. Save Offline Map Pack */}
             <Button
               variant="ghost"
               type="button"
@@ -1553,14 +1461,19 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
               onClick={() => {
                 void handleSaveOfflinePack();
               }}
+              aria-pressed={Boolean(offlinePack)}
               aria-label={
-                offlinePack
+                isSavingOffline
                   ? isFr
-                    ? 'Hors ligne prêt'
-                    : 'Offline Ready'
+                    ? 'Téléchargement hors ligne…'
+                    : 'Saving offline map…'
+                  : offlinePack
+                  ? isFr
+                    ? 'Carte hors ligne prête'
+                    : 'Offline map ready'
                   : isFr
-                  ? 'Sauver hors ligne'
-                  : 'Save Offline'
+                  ? 'Télécharger la carte hors ligne'
+                  : 'Save map offline'
               }
               title={
                 offlinePack
@@ -1571,7 +1484,11 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
                   ? 'Enregistrer carte, arrêts, surface et météo pour rouler sans réseau'
                   : 'Save map, stops, surface & weather for zero-signal rides'
               }
-              className={`relative w-11 h-11 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-95 shrink-0 hover:bg-pod dark:hover:bg-white/10 text-ink-secondary hover:text-ink ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
+              className={`relative w-10 h-10 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-95 shrink-0 disabled:opacity-70 ${
+                offlinePack && !isSavingOffline
+                  ? 'bg-ink/12 dark:bg-white/16 text-ink'
+                  : 'text-ink-secondary hover:text-ink hover:bg-ink/[0.06] dark:hover:bg-white/10'
+              } ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
             >
               {isSavingOffline ? (
                 <LoaderCircle className="w-4 h-4 shrink-0 animate-spin text-current" />
@@ -1582,26 +1499,11 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
               )}
             </Button>
 
-            {/* 6. Export / Send Route Button */}
+            {/* 3. Fullscreen Map Toggle */}
             <Button
               variant="ghost"
               type="button"
-              data-testid="hero-export-btn"
-              onClick={() => {
-                setActivePopover((prev) => (prev === 'export' ? null : 'export'));
-              }}
-              aria-expanded={activePopover === 'export'}
-              aria-haspopup="menu"
-              aria-label={isFr ? 'Exporter ou envoyer le parcours' : 'Export or send route'}
-              title={isFr ? 'Exporter ou envoyer le parcours' : 'Export or send route'}
-              className={`relative w-11 h-11 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-95 shrink-0 hover:bg-pod dark:hover:bg-white/10 text-ink-secondary hover:text-ink ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
-            >
-              <ShareNetwork className="w-4 h-4 shrink-0 text-current" />
-            </Button>
-
-            {/* 7. Fullscreen Map Toggle Button */}
-            <Button variant="ghost"
-              type="button"
+              data-testid="hero-fullscreen-btn"
               onClick={() => {
                 setActivePopover(null);
                 setIsMapFullscreen((prev) => !prev);
@@ -1624,7 +1526,7 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
                   ? 'Carte en plein écran'
                   : 'Fullscreen map'
               }
-              className={`relative w-11 h-11 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-95 shrink-0 hover:bg-pod dark:hover:bg-white/10 text-ink-secondary hover:text-ink ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
+              className={`relative w-10 h-10 sm:w-9 sm:h-9 aspect-square rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-95 shrink-0 text-ink-secondary hover:text-ink hover:bg-ink/[0.06] dark:hover:bg-white/10 ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
             >
               {isMapFullscreen ? (
                 <Minimize2 className="w-4 h-4 shrink-0 text-current" />
@@ -1632,391 +1534,6 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
                 <Maximize2 className="w-4 h-4 shrink-0 text-current" />
               )}
             </Button>
-
-            {/* ── Bike Garage Popover (anchored to the unified ribbon, above all lower content) ── */}
-            {activePopover === 'bike' && effectiveSpecs && activeBike && (
-              <>
-                {/* Full-screen click-outside dismiss shield */}
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setActivePopover(null)}
-                  aria-hidden="true"
-                />
-                <div className="absolute left-0 top-full mt-2 w-72 sm:w-80 z-50 rounded-pod p-3.5 bg-card dark:bg-[#161618] ring-1 ring-inset ring-ink/10 dark:ring-white/15 shadow-2xl animate-apple-popover">
-                  <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
-                    <span className="text-xs font-bold text-ink-muted">
-                      {t('bikeGarageHeading', { count: effectiveSpecs.bikes.length })}
-                    </span>
-                    <Button variant="ghost"
-                      type="button"
-                      onClick={() => setActivePopover(null)}
-                      aria-label={t('closeModalAria')}
-                      className="w-11 h-11 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-ink-muted hover:text-ink hover:bg-pod cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    {effectiveSpecs.bikes.map((bike) => {
-                      const selected = bike.id === activeBike.id;
-                      return (
-                        <Button variant="ghost"
-                          key={bike.id}
-                          type="button"
-                          onClick={() => {
-                            onSelectBike?.(bike.id);
-                            setActivePopover(null);
-                          }}
-                          className={`w-full min-h-[44px] rounded-full px-4 py-2 text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                            selected
-                              ? `${CHIP_TOKENS['yellow-vest'].surface} ${CHIP_TOKENS['yellow-vest'].primary} ${CHIP_RING_BASE} ${CHIP_TOKENS['yellow-vest'].selectedRing}`
-                              : `bg-pod hover:bg-chip text-ink ${CHIP_RING_BASE} ${CHIP_RING_UNSELECTED}`
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold break-words leading-tight">{bike.name}</div>
-                            <div className="text-[11px] tnum opacity-80 mt-0.5">
-                              {bike.weightKg} kg · {bike.isTubeless ? 'Tubeless' : 'Tube'} · {resolveBikeTireWidthMm(bike)} mm
-                            </div>
-                          </div>
-                          {selected && <Check className="w-3.5 h-3.5 shrink-0 text-current" />}
-                        </Button>
-                      );
-                    })}
-                  </div>
-
-                  {onOpenSpecs && (
-                    <Button variant="ghost"
-                      type="button"
-                      onClick={() => {
-                        setActivePopover(null);
-                        onOpenSpecs();
-                      }}
-                      className={`mt-2.5 w-full min-h-[44px] sm:min-h-[36px] px-3 rounded-full bg-pod hover:bg-chip flex items-center justify-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors cursor-pointer ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-current" />
-                      <span>{t('heroManageGarageBtn')}</span>
-                    </Button>
-                  )}
-                </div>
-              </>
-            )}
-
-            {exportFeedback && exportFeedback.kind === 'ok' && (
-              <span
-                role="status"
-                className={`hidden sm:inline-flex items-center gap-1 px-2.5 h-9 rounded-full text-[11px] font-rounded font-bold shadow-xs ${CHIP_TOKENS.emerald.surface} ${CHIP_TOKENS.emerald.primary} ${CHIP_RING_BASE} ${CHIP_TOKENS.emerald.selectedRing} animate-apple-popover`}
-              >
-                <Check className="w-3.5 h-3.5 shrink-0" />
-                <span>{exportFeedback.msg}</span>
-              </span>
-            )}
-
-            {activePopover === 'export' && (() => {
-              const pinnedStopCount = trip.pinnedAmenities?.length || 0;
-              const stopSuffix =
-                pinnedStopCount > 0
-                  ? isFr
-                    ? ` · ${pinnedStopCount} arrêt${pinnedStopCount > 1 ? 's' : ''}`
-                    : ` · ${pinnedStopCount} stop${pinnedStopCount > 1 ? 's' : ''}`
-                  : '';
-
-              const exportActions: Array<{
-                id: string;
-                theme: ChipTheme;
-                icon: React.ElementType;
-                title: string;
-                sub: string;
-                badge?: string;
-                onSelect: () => void;
-              }> = [
-                {
-                  id: 'fit',
-                  theme: 'amber',
-                  icon: Download,
-                  title: 'Garmin / Wahoo .FIT',
-                  sub: includeFitFuelCues
-                    ? isFr
-                      ? `Parcours + cols & alertes nutrition${stopSuffix}`
-                      : `Course + climb & fueling alerts${stopSuffix}`
-                    : isFr
-                    ? `Parcours binaire + virages${stopSuffix}`
-                    : `Binary course + Up Ahead cues${stopSuffix}`,
-                  badge: '.FIT',
-                  onSelect: () => {
-                    const fitSpecs = riderSpecs ?? loadRiderBikeSpecs();
-                    runFileExport('.FIT', () =>
-                      downloadTripFit(trip, {
-                        includeFuelingCues: includeFitFuelCues,
-                        includeClimbCues: includeFitFuelCues,
-                        lang,
-                        ftpWatts: fitSpecs.ftpWatts,
-                        carbTargetGPerHr: fitSpecs.carbTargetGPerHr,
-                        carbPacingMode: fitSpecs.carbPacingMode,
-                        riderLevel: fitSpecs.riderLevel,
-                        nutritionPreference: fitSpecs.nutritionPreference,
-                      })
-                    );
-                  },
-                },
-                {
-                  id: 'gpx',
-                  theme: 'sky',
-                  icon: MapIcon,
-                  title: isFr ? 'GPS .GPX' : 'GPS .GPX',
-                  sub: isFr
-                    ? `Trace GPS universelle & repères${stopSuffix}`
-                    : `Universal GPS track & waypoints${stopSuffix}`,
-                  badge: '.GPX',
-                  onSelect: () => {
-                    const gpxSpecs = riderSpecs ?? loadRiderBikeSpecs();
-                    runFileExport('.GPX', () =>
-                      downloadTripGpx(trip, {
-                        ftpWatts: gpxSpecs.ftpWatts,
-                        carbTargetGPerHr: gpxSpecs.carbTargetGPerHr,
-                        carbPacingMode: gpxSpecs.carbPacingMode,
-                        riderLevel: gpxSpecs.riderLevel,
-                        nutritionPreference: gpxSpecs.nutritionPreference,
-                      })
-                    );
-                  },
-                },
-                {
-                  id: 'tcx',
-                  theme: 'emerald',
-                  icon: Compass,
-                  title: isFr ? 'Entraînement .TCX' : 'Training .TCX',
-                  sub: isFr
-                    ? 'Parcours avec dénivelé, allure & watts'
-                    : 'Course with elevation, pace & power',
-                  badge: '.TCX',
-                  onSelect: () => {
-                    const tcxSpecs = riderSpecs ?? loadRiderBikeSpecs();
-                    runFileExport('.TCX', () =>
-                      downloadTripTcx(trip, {
-                        ftpWatts: tcxSpecs.ftpWatts,
-                        carbTargetGPerHr: tcxSpecs.carbTargetGPerHr,
-                        carbPacingMode: tcxSpecs.carbPacingMode,
-                        riderLevel: tcxSpecs.riderLevel,
-                        nutritionPreference: tcxSpecs.nutritionPreference,
-                      })
-                    );
-                  },
-                },
-                ...(HEADUNIT_PUSH_ENABLED
-                  ? (
-                      [
-                        { id: 'wahoo', label: 'Wahoo' },
-                        { id: 'hammerhead', label: 'Hammerhead' },
-                        { id: 'garmin', label: 'Garmin' },
-                      ] as Array<{ id: HeadUnitProvider; label: string }>
-                    )
-                  : []
-                ).map((hu) => {
-                  const isConnected = getCachedHeadUnitStatuses()[hu.id];
-                  return {
-                    id: `push-${hu.id}`,
-                    theme: 'amber' as ChipTheme,
-                    icon: ShareNetwork,
-                    title: isFr ? `Envoyer vers ${hu.label}` : `Send to ${hu.label}`,
-                    sub: isConnected
-                      ? isFr
-                        ? `Synchroniser le .FIT sans fil vers ${hu.label}`
-                        : `Wireless .FIT course push to ${hu.label}`
-                      : isFr
-                      ? `Connecter ${hu.label} pour l'envoi en 1 clic`
-                      : `Connect ${hu.label} for 1-tap wireless push`,
-                    badge: isConnected ? (isFr ? 'Prêt' : 'Push') : 'OAuth',
-                    onSelect: () => {
-                      if (!isConnected) {
-                        startHeadUnitOAuthConnect(hu.id);
-                        return;
-                      }
-                      const fitSpecs = riderSpecs ?? loadRiderBikeSpecs();
-                      void pushCourseToHeadUnit(trip, hu.id, {
-                        includeFuelingCues: includeFitFuelCues,
-                        includeClimbCues: includeFitFuelCues,
-                        lang,
-                        ftpWatts: fitSpecs.ftpWatts,
-                        carbTargetGPerHr: fitSpecs.carbTargetGPerHr,
-                        carbPacingMode: fitSpecs.carbPacingMode,
-                        riderLevel: fitSpecs.riderLevel,
-                        nutritionPreference: fitSpecs.nutritionPreference,
-                      }).then((res) => {
-                        setExportFeedback(
-                          res.ok
-                            ? {
-                                kind: 'ok',
-                                msg: isFr ? `Envoyé vers ${hu.label}` : `Sent to ${hu.label}`,
-                              }
-                            : {
-                                kind: 'err',
-                                msg: isFr
-                                  ? `Échec ${hu.label} (${res.reason || 'erreur'})`
-                                  : `${hu.label} push failed (${res.reason || 'error'})`,
-                              }
-                        );
-                      });
-                    },
-                  };
-                }),
-              ];
-
-              if (onPrint) {
-                exportActions.push({
-                  id: 'print',
-                  theme: 'blue',
-                  icon: Printer,
-                  title: isFr ? 'Imprimer feuille de route A4' : 'Print A4 Ride Sheet',
-                  sub: isFr
-                    ? 'Carnet de route et check-list imprimables'
-                    : 'Printable A4 summary & cue sheet',
-                  onSelect: () => {
-                    setActivePopover(null);
-                    requestAnimationFrame(() => onPrint());
-                  },
-                });
-              }
-
-              if (onShareReceipt) {
-                exportActions.push({
-                  id: 'share',
-                  theme: 'purple',
-                  icon: Send,
-                  title: isFr ? 'Partager lien groupe / Carte' : 'Share Group Link / Receipt',
-                  sub: isFr
-                    ? 'Lien du plan groupe + carte story PNG'
-                    : 'Copy group plan URL + PNG ride card',
-                  onSelect: () => {
-                    setActivePopover(null);
-                    onShareReceipt();
-                  },
-                });
-              }
-
-              return (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setActivePopover(null)}
-                    aria-hidden="true"
-                  />
-                  <div
-                    role="menu"
-                    aria-label={isFr ? 'Options d’export et partage' : 'Export and share options'}
-                    data-testid="hero-export-popover"
-                    className="absolute left-0 top-full mt-2 w-[min(21.5rem,calc(100vw-3.5rem))] sm:w-80 z-50 rounded-pod p-3.5 bg-card ring-1 ring-inset ring-ink/10 dark:ring-white/15 shadow-2xl animate-apple-popover text-ink"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
-                      <span className="text-xs font-rounded font-bold text-ink">
-                        {isFr ? 'Exporter & envoyer le parcours' : 'Export & send route'}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        onClick={() => setActivePopover(null)}
-                        aria-label={t('closeModalAria')}
-                        className="w-11 h-11 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-ink-muted hover:text-ink hover:bg-pod cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-
-                    <div className="mb-2.5 px-0.5 space-y-1.5">
-                      <Badge
-                        variant="emerald"
-                        size="xs"
-                        icon={ShieldCheck}
-                        className="font-rounded font-bold"
-                      >
-                        {isFr
-                          ? '100% Gratuit — Sans abonnement Pro'
-                          : '100% Free — No Pro paywall'}
-                      </Badge>
-
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={includeFitFuelCues}
-                        onClick={() => setIncludeFitFuelCues((v) => !v)}
-                        className="w-full rounded-pod px-2.5 py-1.5 bg-pod hover:bg-chip flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-1.5 min-w-0">
-                          <Flame className={`w-3.5 h-3.5 shrink-0 ${CHIP_TOKENS.amber.primary}`} />
-                          <span className="text-[11px] font-semibold text-ink truncate">
-                            {isFr
-                              ? 'Alertes nutrition & cols (.FIT)'
-                              : 'Nutrition & climb cues (.FIT)'}
-                          </span>
-                        </span>
-                        <span
-                          className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold shrink-0 ${
-                            includeFitFuelCues
-                              ? 'bg-volt text-[#4d5200]'
-                              : 'bg-card text-ink-muted ring-1 ring-ink/15'
-                          }`}
-                        >
-                          {includeFitFuelCues ? <Check className="w-2.5 h-2.5" /> : null}
-                        </span>
-                      </button>
-
-                      {!HEADUNIT_PUSH_ENABLED && (
-                        <p
-                          data-testid="hero-export-sideload-note"
-                          className="text-[11px] font-medium text-ink-secondary leading-tight px-0.5"
-                        >
-                          {isFr
-                            ? 'Garmin / Wahoo : téléchargez le .FIT ci-dessous'
-                            : 'Garmin / Wahoo: download .FIT below'}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-1.5">
-                      {exportActions.map((action) => (
-                        <Button
-                          key={action.id}
-                          variant="ghost"
-                          type="button"
-                          role="menuitem"
-                          onClick={action.onSelect}
-                          className="w-full min-h-[46px] rounded-2xl px-2.5 py-2 bg-pod hover:bg-chip text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <IconBadge
-                              theme={action.theme}
-                              icon={action.icon}
-                              size="md"
-                              shape="circle"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-semibold text-ink leading-tight break-words">
-                                {action.title}
-                              </div>
-                              <div className="text-[11px] text-ink-muted leading-snug mt-0.5 break-words">
-                                {action.sub}
-                              </div>
-                            </div>
-                          </div>
-                          {action.badge && (
-                            <span className="text-[10px] font-rounded font-extrabold tnum px-2 py-0.5 rounded-full bg-card text-ink-secondary shrink-0">
-                              {action.badge}
-                            </span>
-                          )}
-                        </Button>
-                      ))}
-                    </div>
-
-                    {exportFeedback && exportFeedback.kind === 'err' && (
-                      <p className="mt-2 px-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
-                        {exportFeedback.msg}
-                      </p>
-                    )}
-                  </div>
-                </>
-              );
-            })()}
           </div>
         </div>
 
@@ -2829,6 +2346,14 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
                     <span>{wattsDidacticNote}</span>
                   </p>
 
+                  {sectorForecast?.conditionsSummary && (
+                    <p className="mt-2 text-[11px] text-ink-secondary leading-snug tnum">
+                      {isFr
+                        ? `Durée et fin estimées automatiquement (~${sectorForecast.conditionsSummary.estimatedAvgSpeedKmH} km/h moy.) selon le relief et le vent prévu en terrain dégagé — estimation indicative.`
+                        : `Duration and finish are estimated automatically (~${sectorForecast.conditionsSummary.estimatedAvgSpeedKmH} km/h avg) from hills and open-air wind forecast — actual pace varies with shelter.`}
+                    </p>
+                  )}
+
                   {onOpenConfigurator && (
                     <Button variant="ghost"
                       type="button"
@@ -2877,7 +2402,13 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
               >
                 <div className="flex items-center justify-between gap-1.5 text-xs font-medium text-ink-muted shrink-0">
                   <span className="break-words">
-                    {isFr ? 'Temps de selle' : 'Saddle time'}
+                    {sectorForecast?.conditionsSummary
+                      ? isFr
+                        ? 'Temps de selle (est.)'
+                        : 'Saddle time (est.)'
+                      : isFr
+                      ? 'Temps de selle'
+                      : 'Saddle time'}
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">
                     {isInteractive && (
@@ -2892,12 +2423,22 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
                 </div>
                 <div className="mt-auto pt-2 flex flex-col items-start justify-between gap-1 min-w-0">
                   <span className="text-xl sm:text-2xl xl:text-[26px] font-bold tracking-tight tnum leading-none text-ink shrink-0">
+                    {sectorForecast?.conditionsSummary ? '~' : ''}
                     {formatTimeHHMM(movingMinutes)}
                   </span>
                   <span
-                    className={`text-[11px] font-medium tnum break-words w-full text-left min-w-0 leading-tight ${CHIP_TOKENS.emerald.primary}`}
+                    className={`text-[11px] font-medium tnum break-words w-full text-left min-w-0 leading-tight ${
+                      (sectorForecast?.conditionsSummary?.netTimeDeltaMin ?? 0) >= 6
+                        ? CHIP_TOKENS.amber.primary
+                        : CHIP_TOKENS.emerald.primary
+                    }`}
                   >
-                    +{bufferMinutes} min → {formatTimeHHMM(totalElapsedMinutes)} {isFr ? 'tot.' : 'total'}
+                    {sectorForecast?.conditionsSummary &&
+                    Math.abs(sectorForecast.conditionsSummary.netTimeDeltaMin) >= 4
+                      ? isFr
+                        ? `${sectorForecast.conditionsSummary.netTimeDeltaMin > 0 ? '+' : ''}${sectorForecast.conditionsSummary.netTimeDeltaMin} min vent & relief · est.`
+                        : `${sectorForecast.conditionsSummary.netTimeDeltaMin > 0 ? '+' : ''}${sectorForecast.conditionsSummary.netTimeDeltaMin} min wind & hills · est.`
+                      : `+${bufferMinutes} min → ${formatTimeHHMM(totalElapsedMinutes)} ${isFr ? 'tot.' : 'total'}`}
                   </span>
                 </div>
               </div>
@@ -3047,7 +2588,7 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
 
         {isMapFullscreen && (
           <div className="mt-auto flex items-end justify-end pointer-events-none">
-            <div className="pointer-events-auto inline-flex flex-col items-center gap-1 p-1 rounded-full bg-card/95 dark:bg-[#161618]/95 backdrop-blur-md text-ink dark:text-white shadow-md select-none">
+            <div className="pointer-events-auto inline-flex flex-col items-center gap-0.5 p-1 rounded-full bg-card/85 dark:bg-[#161618]/80 backdrop-blur-xl ring-1 ring-inset ring-ink/10 dark:ring-white/12 text-ink dark:text-white shadow-md select-none">
               <Button
                 variant="ghost"
                 type="button"

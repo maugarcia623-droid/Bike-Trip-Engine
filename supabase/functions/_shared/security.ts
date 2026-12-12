@@ -203,6 +203,94 @@ export interface SignedStateEnvelope {
   redirectOrigin: string;
   userId?: string;
   provider?: string;
+  pkce?: string;
+}
+
+const PKCE_VERIFIER_REGEX = /^[A-Za-z0-9._~-]{43,128}$/;
+
+async function derivePkceAesKey(explicitSecret?: string): Promise<CryptoKey | null> {
+  const secret =
+    explicitSecret ||
+    getEnv('OAUTH_STATE_SECRET') ||
+    getEnv('SUPABASE_SERVICE_ROLE_KEY');
+  if (!secret) return null;
+
+  const keyMaterial = new TextEncoder().encode(`cadence-oauth-pkce-v1:${secret}`);
+  const digest = await crypto.subtle.digest('SHA-256', keyMaterial);
+  return crypto.subtle.importKey(
+    'raw',
+    digest,
+    { name: 'AES-GCM' },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export interface PkcePair {
+  codeVerifier: string;
+  codeChallenge: string;
+  codeChallengeMethod: 'S256';
+}
+
+export async function generatePkcePair(): Promise<PkcePair> {
+  const randomBytes = new Uint8Array(48);
+  crypto.getRandomValues(randomBytes);
+  const codeVerifier = toBase64Url(randomBytes); // 64 URL-safe chars (43..128 per RFC 7636)
+  const challengeBuf = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(codeVerifier)
+  );
+  const codeChallenge = toBase64Url(new Uint8Array(challengeBuf));
+  return {
+    codeVerifier,
+    codeChallenge,
+    codeChallengeMethod: 'S256',
+  };
+}
+
+export async function encryptPkceVerifier(
+  verifier: string,
+  explicitSecret?: string
+): Promise<string | null> {
+  if (!PKCE_VERIFIER_REGEX.test(verifier)) return null;
+  const key = await derivePkceAesKey(explicitSecret);
+  if (!key) return null;
+
+  const iv = new Uint8Array(12);
+  crypto.getRandomValues(iv);
+  const cipherBuf = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(verifier)
+  );
+  return `${toBase64Url(iv)}.${toBase64Url(new Uint8Array(cipherBuf))}`;
+}
+
+export async function decryptPkceVerifier(
+  sealed: string,
+  explicitSecret?: string
+): Promise<string | null> {
+  if (!sealed || typeof sealed !== 'string') return null;
+  const parts = sealed.split('.');
+  if (parts.length !== 2) return null;
+  const iv = fromBase64Url(parts[0]);
+  const cipherBytes = fromBase64Url(parts[1]);
+  if (!iv || iv.length !== 12 || !cipherBytes || cipherBytes.length < 16) return null;
+
+  const key = await derivePkceAesKey(explicitSecret);
+  if (!key) return null;
+
+  try {
+    const plainBuf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv },
+      key,
+      cipherBytes
+    );
+    const verifier = new TextDecoder().decode(plainBuf);
+    return PKCE_VERIFIER_REGEX.test(verifier) ? verifier : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function signOAuthState(
@@ -279,6 +367,7 @@ export async function verifyOAuthState(
       redirectOrigin: safeOrigin,
       userId: parsed.userId,
       provider: typeof parsed.provider === 'string' ? parsed.provider : undefined,
+      pkce: typeof parsed.pkce === 'string' ? parsed.pkce : undefined,
     };
   } catch {
     return null;
@@ -319,7 +408,7 @@ export async function resolveRequestUser(
 
   const token = match[1].trim();
   const anonKey = getEnv('SUPABASE_ANON_KEY');
-  if (!token || (anonKey && token === anonKey)) {
+  if (!token || (anonKey && token === anonKey) || token.startsWith('sb_publishable_')) {
     return { userId: null, invalidToken: false };
   }
 

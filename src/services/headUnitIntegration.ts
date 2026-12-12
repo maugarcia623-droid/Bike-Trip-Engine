@@ -11,10 +11,12 @@ const isSupabaseConfigured = Boolean(
 export type HeadUnitProvider = 'wahoo' | 'hammerhead' | 'garmin';
 
 /**
- * Shelved until Wahoo / Hammerhead / Garmin developer keys are configured.
- * Flip to `true` once OAuth client secrets are added in Supabase.
+ * Enabled head-unit providers backed by configured Supabase OAuth secrets.
+ * Add `'hammerhead'` here once Hammerhead developer keys are approved and saved.
  */
-export const HEADUNIT_PUSH_ENABLED = false;
+export const ENABLED_HEADUNIT_PROVIDERS: readonly HeadUnitProvider[] = ['garmin', 'wahoo'];
+
+export const HEADUNIT_PUSH_ENABLED = ENABLED_HEADUNIT_PROVIDERS.length > 0;
 
 export interface HeadUnitStatuses {
   wahoo: boolean;
@@ -197,6 +199,20 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+function inferGarminActivityType(trip: TripProfile): 'ROAD_CYCLING' | 'GRAVEL_CYCLING' | 'MOUNTAIN_BIKING' {
+  const breakdown = trip.route.surfaceBreakdown ?? trip.route.terrainSummary?.surfaceBreakdown;
+  const singletrackPct = breakdown?.singletrackPct ?? trip.route.terrainSummary?.singletrackPct ?? 0;
+  const gravelPct = breakdown?.gravelPct ?? trip.route.terrainSummary?.gravelPct ?? 0;
+  if (singletrackPct >= 40) return 'MOUNTAIN_BIKING';
+  if (
+    trip.route.terrainSummary?.surfaceLabel === 'gravel' ||
+    gravelPct + singletrackPct >= 25
+  ) {
+    return 'GRAVEL_CYCLING';
+  }
+  return 'ROAD_CYCLING';
+}
+
 export async function pushCourseToHeadUnit(
   trip: TripProfile,
   provider: HeadUnitProvider,
@@ -214,6 +230,37 @@ export async function pushCourseToHeadUnit(
       .replace(/^-+|-+$/g, '') || 'cadence-route';
   const fileName = `${baseName}-${Math.round(trip.route.distanceKm || 0)}km.fit`;
 
+  const startCoord = trip.route.coordinates?.[0] ?? trip.route.originCoords;
+  const distanceMeters =
+    typeof trip.route.distanceKm === 'number' && trip.route.distanceKm > 0
+      ? Number((trip.route.distanceKm * 1000).toFixed(1))
+      : undefined;
+  const ascentMeters =
+    typeof trip.route.elevationGainM === 'number' && trip.route.elevationGainM >= 0
+      ? Number(trip.route.elevationGainM.toFixed(1))
+      : undefined;
+  const descentMeters =
+    typeof trip.route.elevationLossM === 'number' && trip.route.elevationLossM >= 0
+      ? Number(trip.route.elevationLossM.toFixed(1))
+      : undefined;
+  const speedMetersPerSecond =
+    typeof trip.route.targetSpeedKmH === 'number' && trip.route.targetSpeedKmH > 0
+      ? Number((trip.route.targetSpeedKmH / 3.6).toFixed(2))
+      : undefined;
+
+  const routeMeta = {
+    externalId: trip.id || baseName,
+    description:
+      (trip.description || '').trim().slice(0, 200) ||
+      `Planned in Cadence (${Math.round(trip.route.distanceKm || 0)} km)`,
+    ...(startCoord ? { startLat: startCoord[0], startLng: startCoord[1] } : {}),
+    ...(distanceMeters !== undefined ? { distanceMeters } : {}),
+    ...(ascentMeters !== undefined ? { ascentMeters } : {}),
+    ...(descentMeters !== undefined ? { descentMeters } : {}),
+    ...(speedMetersPerSecond !== undefined ? { speedMetersPerSecond } : {}),
+    activityType: inferGarminActivityType(trip),
+  };
+
   const connectionKey = getOrCreateIntegrationConnectionKey();
   const { supabase } = await import('./supabase');
   const { data, error } = await supabase.functions.invoke<{
@@ -227,6 +274,7 @@ export async function pushCourseToHeadUnit(
       fileName,
       courseName: trip.name || 'Cadence Route',
       contentBase64,
+      routeMeta,
     },
   });
 

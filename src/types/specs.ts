@@ -161,6 +161,16 @@ export function resolveBikeTireWidthMm(bike?: Partial<BikeSpec> | null): number 
   return 38;
 }
 
+export interface CustomChecklistItem {
+  id: string;
+  label: string;
+  category: 'mechanics' | 'gear' | 'nutrition' | 'logistics';
+  checked: boolean;
+  critical: boolean;
+  isCustom?: boolean;
+  isGlobalCustom?: boolean;
+}
+
 export interface RiderBikeSpecs {
   riderName?: string;
   riderWeightKg: number;
@@ -174,6 +184,8 @@ export interface RiderBikeSpecs {
   dietaryFilters?: DietaryFilter[];
   activePantryIds?: string[];
   customPantryItems?: PantryItem[];
+  unownedChecklistIds?: string[];
+  customChecklistItems?: CustomChecklistItem[];
   riderLevel: RiderLevel;
   cockpitViewMode?: CockpitViewMode;
   telemetryMode?: TelemetryMode;
@@ -205,6 +217,8 @@ export const DEFAULT_RIDER_BIKE_SPECS: RiderBikeSpecs = {
     'rec-skyr-grape',
   ],
   customPantryItems: [],
+  unownedChecklistIds: [],
+  customChecklistItems: [],
   riderLevel: 'regular',
   cockpitViewMode: 'essential',
   telemetryMode: 'fuel-first',
@@ -297,6 +311,8 @@ export function getEffectiveRiderSpecs(specs: RiderSpecs): RiderSpecs {
       dietaryFilters: specs.dietaryFilters ?? [],
       activePantryIds: specs.activePantryIds ?? DEFAULT_RIDER_BIKE_SPECS.activePantryIds,
       customPantryItems: specs.customPantryItems ?? [],
+      unownedChecklistIds: specs.unownedChecklistIds ?? [],
+      customChecklistItems: specs.customChecklistItems ?? [],
     };
   }
 
@@ -324,6 +340,8 @@ export function getEffectiveRiderSpecs(specs: RiderSpecs): RiderSpecs {
     dietaryFilters: specs.dietaryFilters ?? [],
     activePantryIds: specs.activePantryIds ?? DEFAULT_RIDER_BIKE_SPECS.activePantryIds,
     customPantryItems: specs.customPantryItems ?? [],
+    unownedChecklistIds: specs.unownedChecklistIds ?? [],
+    customChecklistItems: specs.customChecklistItems ?? [],
   };
 }
 

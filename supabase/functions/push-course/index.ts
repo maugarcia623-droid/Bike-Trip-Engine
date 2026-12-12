@@ -7,6 +7,11 @@ import {
   parseStrictFitBase64,
   resolveRequestUser,
 } from "../_shared/security.ts";
+import {
+  CourseRouteMeta,
+  buildGarminCoursePayload,
+  buildWahooRouteParams,
+} from "../_shared/courseFormat.ts";
 
 type HeadUnitProvider = 'wahoo' | 'hammerhead' | 'garmin';
 
@@ -14,22 +19,26 @@ const PROVIDER_REFRESH_CONFIG: Record<
   HeadUnitProvider,
   {
     tokenUrl: string;
+    tokenAuthMode: 'basic' | 'body' | 'body_with_public_fallback';
     clientIdEnv: string;
     clientSecretEnv: string;
   }
 > = {
   wahoo: {
     tokenUrl: 'https://api.wahooligan.com/oauth/token',
+    tokenAuthMode: 'body_with_public_fallback',
     clientIdEnv: 'WAHOO_CLIENT_ID',
     clientSecretEnv: 'WAHOO_CLIENT_SECRET',
   },
   hammerhead: {
     tokenUrl: 'https://api.hammerhead.io/v1/auth/oauth/token',
+    tokenAuthMode: 'body',
     clientIdEnv: 'HAMMERHEAD_CLIENT_ID',
     clientSecretEnv: 'HAMMERHEAD_CLIENT_SECRET',
   },
   garmin: {
     tokenUrl: 'https://diauth.garmin.com/di-oauth2-service/oauth/token',
+    tokenAuthMode: 'basic',
     clientIdEnv: 'GARMIN_CLIENT_ID',
     clientSecretEnv: 'GARMIN_CLIENT_SECRET',
   },
@@ -75,21 +84,60 @@ async function refreshHeadUnitAccessToken(
   }
 
   try {
-    const bodyParams = new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-    });
-    const res = await fetch(cfg.tokenUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      signal: AbortSignal.timeout(8000),
-      body: bodyParams.toString(),
-    });
+    let res: Response;
+    if (cfg.tokenAuthMode === 'basic') {
+      const bodyParams = new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      });
+      res = await fetch(cfg.tokenUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        signal: AbortSignal.timeout(10000),
+        body: bodyParams.toString(),
+      });
+    } else {
+      const bodyParams = new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      });
+      res = await fetch(cfg.tokenUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(10000),
+        body: bodyParams.toString(),
+      });
+
+      if (
+        !res.ok &&
+        (res.status === 400 || res.status === 401) &&
+        cfg.tokenAuthMode === 'body_with_public_fallback'
+      ) {
+        const publicParams = new URLSearchParams({
+          client_id: clientId,
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken,
+        });
+        res = await fetch(cfg.tokenUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          signal: AbortSignal.timeout(10000),
+          body: publicParams.toString(),
+        });
+      }
+    }
+
     if (!res.ok) {
+      const errSnippet = (await res.text().catch(() => '')).slice(0, 200);
+      console.error(`[push-course] ${provider} refresh failed: HTTP ${res.status} ${errSnippet}`);
       return { reason: `${provider}_token_refresh_failed` };
     }
+
     const refreshed = await res.json();
     const nextAccessToken = String(refreshed?.access_token || '');
     if (!nextAccessToken) {
@@ -109,59 +157,84 @@ async function refreshHeadUnitAccessToken(
       .eq('id', row.id);
 
     return { accessToken: nextAccessToken };
-  } catch {
+  } catch (err) {
+    console.error(`[push-course] ${provider} refresh exception:`, err);
     return { reason: `${provider}_token_refresh_failed` };
   }
 }
 
-async function uploadCourseToProvider(
-  provider: HeadUnitProvider,
-  accessToken: string,
-  fileBytes: Uint8Array,
-  fileName: string,
-  courseName: string
-): Promise<Response> {
+async function uploadCourseToProvider(params: {
+  provider: HeadUnitProvider;
+  accessToken: string;
+  fitBytes: Uint8Array;
+  fitBase64: string;
+  fileName: string;
+  courseName: string;
+  routeMeta?: CourseRouteMeta;
+  garminCourse?: Record<string, unknown> | null;
+}): Promise<{ ok: true; res: Response } | { ok: false; reason: string }> {
+  const { provider, accessToken, fitBytes, fitBase64, fileName, courseName, routeMeta, garminCourse } =
+    params;
+
   if (provider === 'wahoo') {
-    const form = new FormData();
-    form.append('route[name]', courseName);
-    form.append(
-      'route[file]',
-      new Blob([fileBytes], { type: 'application/octet-stream' }),
-      fileName
-    );
-    return fetch('https://api.wahooligan.com/v1/routes', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(10000),
-      body: form,
+    const built = buildWahooRouteParams({
+      courseName,
+      fileName,
+      fitBase64,
+      fitBytes,
+      routeMeta,
     });
+    if (!built.ok) {
+      return { ok: false, reason: built.reason };
+    }
+    const res = await fetch('https://api.wahooligan.com/v1/routes', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      signal: AbortSignal.timeout(15000),
+      body: built.body.toString(),
+    });
+    return { ok: true, res };
   }
 
   if (provider === 'hammerhead') {
     const form = new FormData();
     form.append(
       'file',
-      new Blob([fileBytes], { type: 'application/octet-stream' }),
+      new Blob([fitBytes], { type: 'application/octet-stream' }),
       fileName
     );
-    return fetch('https://api.hammerhead.io/v1/routes', {
+    const res = await fetch('https://api.hammerhead.io/v1/routes', {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(15000),
       body: form,
     });
+    return { ok: true, res };
   }
 
-  // Garmin Courses API
-  return fetch('https://apis.garmin.com/training-api/courses/v1/course', {
+  // Garmin Courses API 2.0 (JSON payload)
+  const built = buildGarminCoursePayload({
+    courseName,
+    fitBytes,
+    routeMeta,
+    clientCourse: garminCourse,
+  });
+  if (!built.ok) {
+    return { ok: false, reason: built.reason };
+  }
+  const res = await fetch('https://apis.garmin.com/training-api/courses/v1/course', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/octet-stream',
+      'Content-Type': 'application/json',
     },
-    signal: AbortSignal.timeout(10000),
-    body: fileBytes,
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify(built.payload),
   });
+  return { ok: true, res };
 }
 
 Deno.serve(async (req: Request) => {
@@ -179,6 +252,8 @@ Deno.serve(async (req: Request) => {
     fileName?: string;
     courseName?: string;
     contentBase64?: string;
+    routeMeta?: CourseRouteMeta;
+    garminCourse?: Record<string, unknown>;
   };
   try {
     body = await req.json();
@@ -199,7 +274,8 @@ Deno.serve(async (req: Request) => {
   if (!parsedPayload.ok) {
     return jsonResponse({ ok: false, reason: parsedPayload.reason }, 400);
   }
-  const fileBytes = parsedPayload.bytes;
+  const fitBytes = parsedPayload.bytes;
+  const fitBase64 = String(body?.contentBase64 || '').replace(/\s+/g, '');
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -233,7 +309,8 @@ Deno.serve(async (req: Request) => {
   let didRefresh = false;
   const expiresAtMs = new Date(row.expires_at).getTime();
 
-  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now() + 300_000) {
+  // Refresh 10 minutes before expiry (per Garmin OAuth2 PKCE spec §2 recommendation: >= 600s)
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now() + 600_000) {
     const refreshed = await refreshHeadUnitAccessToken(admin, row, provider);
     if (!refreshed.accessToken) {
       return jsonResponse({ ok: false, reason: refreshed.reason || `${provider}_token_refresh_failed` });
@@ -243,25 +320,61 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    let res = await uploadCourseToProvider(provider, accessToken, fileBytes, fileName, courseName);
+    let attempt = await uploadCourseToProvider({
+      provider,
+      accessToken,
+      fitBytes,
+      fitBase64,
+      fileName,
+      courseName,
+      routeMeta: body?.routeMeta,
+      garminCourse: body?.garminCourse ?? null,
+    });
 
+    if (!attempt.ok) {
+      return jsonResponse({ ok: false, reason: attempt.reason }, 400);
+    }
+
+    let res = attempt.res;
     if (res.status === 401 && !didRefresh) {
       const refreshed = await refreshHeadUnitAccessToken(admin, row, provider);
       if (refreshed.accessToken) {
         accessToken = refreshed.accessToken;
-        res = await uploadCourseToProvider(provider, accessToken, fileBytes, fileName, courseName);
+        attempt = await uploadCourseToProvider({
+          provider,
+          accessToken,
+          fitBytes,
+          fitBase64,
+          fileName,
+          courseName,
+          routeMeta: body?.routeMeta,
+          garminCourse: body?.garminCourse ?? null,
+        });
+        if (!attempt.ok) {
+          return jsonResponse({ ok: false, reason: attempt.reason }, 400);
+        }
+        res = attempt.res;
       }
     }
 
     if (!res.ok) {
+      const errSnippet = (await res.text().catch(() => '')).slice(0, 300);
+      console.error(`[push-course] ${provider} upload failed: HTTP ${res.status} ${errSnippet}`);
+      if (provider === 'garmin' && res.status === 412) {
+        return jsonResponse({ ok: false, reason: 'garmin_permission_denied' });
+      }
+      if (res.status === 429) {
+        return jsonResponse({ ok: false, reason: `${provider}_rate_limited` });
+      }
       return jsonResponse({ ok: false, reason: `${provider}_upload_failed_${res.status}` });
     }
 
-    const json = await res.json();
+    const json = await res.json().catch(() => ({}));
     const externalId =
-      provider === 'garmin' ? String(json?.courseId || '') : String(json?.id || '');
+      provider === 'garmin' ? String(json?.courseId ?? '') : String(json?.id ?? '');
     return jsonResponse({ ok: true, provider, externalId });
-  } catch {
+  } catch (err) {
+    console.error(`[push-course] ${provider} network error:`, err);
     return jsonResponse({ ok: false, reason: `${provider}_network_error` });
   }
 });

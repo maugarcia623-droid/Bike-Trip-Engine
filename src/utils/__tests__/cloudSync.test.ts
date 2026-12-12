@@ -890,4 +890,310 @@ describe('cloudSync (normalized multi-client v2 sync)', () => {
     assert.equal(result.data, null);
     assert.equal(result.error, null);
   });
+
+  it('syncCloudUserState NEVER soft-deletes trips created on Swift when a stale browser syncs', async () => {
+    const tripA = makeTrip('trip-a', { name: 'Commute v1', updatedAt: '2026-12-04T09:00:00.000Z' });
+    const tripB = makeTrip('trip-b', { name: 'Gravel Loop', updatedAt: '2026-12-04T09:00:00.000Z' });
+    const swiftTripC = makeTrip('trip-swift-c', {
+      name: '1ST BIKEBASTARDING',
+      updatedAt: '2026-12-04T12:30:00.000Z',
+    });
+
+    const { client, db } = createMockSupabaseClient({
+      rider_profiles: [
+        {
+          user_id: 'user-cross',
+          schema_version: 2,
+          rider_name: 'Mau',
+          active_trip_client_id: 'trip-swift-c',
+          active_bike_client_id: 'bike-sword',
+          specs: { ftpWatts: 240, activeBikeId: 'bike-sword' },
+          profile: { name: 'Mau' },
+          client_updated_at: '2026-12-04T12:30:00.000Z',
+          updated_at: '2026-12-04T12:30:01.000Z',
+        },
+      ],
+      rider_bikes: [
+        {
+          user_id: 'user-cross',
+          client_id: 'bike-sword',
+          sort_order: 0,
+          name: 'City / hybrid bike',
+          category: 'gravel',
+          payload: makeBike('bike-sword', { name: 'City / hybrid bike' }),
+          client_updated_at: '2026-12-04T09:00:00.000Z',
+          updated_at: '2026-12-04T09:00:01.000Z',
+          deleted_at: null,
+        },
+      ],
+      user_trips: [
+        {
+          user_id: 'user-cross',
+          client_id: 'trip-a',
+          name: tripA.name,
+          tag: tripA.tag,
+          departure_date: '2026-11-20',
+          payload: tripA,
+          client_updated_at: '2026-12-04T09:00:00.000Z',
+          updated_at: '2026-12-04T09:00:01.000Z',
+          deleted_at: null,
+        },
+        {
+          user_id: 'user-cross',
+          client_id: 'trip-b',
+          name: tripB.name,
+          tag: tripB.tag,
+          departure_date: '2026-11-20',
+          payload: tripB,
+          client_updated_at: '2026-12-04T09:00:00.000Z',
+          updated_at: '2026-12-04T09:00:01.000Z',
+          deleted_at: null,
+        },
+        {
+          user_id: 'user-cross',
+          client_id: 'trip-swift-c',
+          name: swiftTripC.name,
+          tag: swiftTripC.tag,
+          departure_date: '2026-11-20',
+          payload: swiftTripC,
+          client_updated_at: '2026-12-04T12:30:00.000Z',
+          updated_at: '2026-12-04T12:30:01.000Z',
+          deleted_at: null,
+        },
+      ],
+    });
+
+    // Afternoon: stale browser tab only knows about [tripA, tripB], edits tripA, and syncs
+    const editedTripA = makeTrip('trip-a', {
+      name: 'Commute v2 from browser',
+      updatedAt: '2026-12-04T16:20:00.000Z',
+    });
+
+    const sync = createCloudSyncClient(client);
+    const res = await sync.syncCloudUserState('user-cross', {
+      trips: [editedTripA, tripB],
+      riderSpecs: { ...DEFAULT_RIDER_BIKE_SPECS, activeBikeId: 'bike-sword', bikes: [makeBike('bike-sword')] },
+      activeTripId: 'trip-a',
+      hasSavedLocalSpecs: true,
+      hasLocalProfileChanges: false,
+      tombstones: { trips: {}, bikes: {} },
+    });
+
+    assert.equal(res.error, null);
+    assert.ok(res.data);
+    // Swift's trip MUST NOT be deleted in Supabase AND MUST be pulled into browser state
+    const swiftRowInDb = db.user_trips.find((r) => r.client_id === 'trip-swift-c');
+    assert.equal(swiftRowInDb?.deleted_at, null);
+    assert.deepEqual(
+      res.data.app_data.trips.map((t) => t.id).sort(),
+      ['trip-a', 'trip-b', 'trip-swift-c']
+    );
+    assert.equal(res.data.stats.tripsPulled, 1);
+    assert.equal(res.data.stats.tripsPushed, 1);
+    assert.equal(res.data.stats.tripsDeletedRemotely, 0);
+    // Edited tripA pushed cleanly
+    assert.equal(db.user_trips.find((r) => r.client_id === 'trip-a')?.name, 'Commute v2 from browser');
+  });
+
+  it('syncCloudUserState prevents stale or untimestamped browser copies from overwriting newer Swift edits', async () => {
+    const remoteNewerA = makeTrip('trip-a', {
+      name: 'Edited on Swift at 14:00',
+      updatedAt: '2026-12-04T14:00:00.000Z',
+    });
+    const remoteB = makeTrip('trip-b', {
+      name: 'Remote B at 10:00',
+      updatedAt: '2026-12-04T10:00:00.000Z',
+    });
+
+    const { client, db } = createMockSupabaseClient({
+      user_trips: [
+        {
+          user_id: 'user-lww',
+          client_id: 'trip-a',
+          name: remoteNewerA.name,
+          tag: remoteNewerA.tag,
+          payload: remoteNewerA,
+          client_updated_at: '2026-12-04T14:00:00.000Z',
+          updated_at: '2026-12-04T14:00:01.000Z',
+          deleted_at: null,
+        },
+        {
+          user_id: 'user-lww',
+          client_id: 'trip-b',
+          name: remoteB.name,
+          tag: remoteB.tag,
+          payload: remoteB,
+          client_updated_at: '2026-12-04T10:00:00.000Z',
+          updated_at: '2026-12-04T10:00:01.000Z',
+          deleted_at: null,
+        },
+      ],
+    });
+
+    const staleLocalA = makeTrip('trip-a', {
+      name: 'Stale Browser at 09:00',
+      updatedAt: '2026-12-04T09:00:00.000Z',
+    });
+    const untimestampedLocalB = makeTrip('trip-b', {
+      name: 'Untimestamped Legacy Browser Copy',
+      createdAt: undefined,
+      updatedAt: undefined,
+    });
+
+    const sync = createCloudSyncClient(client);
+    const res = await sync.syncCloudUserState('user-lww', {
+      trips: [staleLocalA, untimestampedLocalB],
+      riderSpecs: DEFAULT_RIDER_BIKE_SPECS,
+      activeTripId: 'trip-a',
+      hasSavedLocalSpecs: false,
+      tombstones: { trips: {}, bikes: {} },
+    });
+
+    assert.equal(res.error, null);
+    assert.ok(res.data);
+    assert.equal(res.data.stats.tripsPushed, 0);
+    assert.equal(res.data.stats.tripsPulled, 2);
+    assert.equal(res.data.app_data.trips.find((t) => t.id === 'trip-a')?.name, 'Edited on Swift at 14:00');
+    assert.equal(res.data.app_data.trips.find((t) => t.id === 'trip-b')?.name, 'Remote B at 10:00');
+    assert.equal(db.user_trips.find((r) => r.client_id === 'trip-a')?.name, 'Edited on Swift at 14:00');
+    assert.equal(db.user_trips.find((r) => r.client_id === 'trip-b')?.name, 'Remote B at 10:00');
+  });
+
+  it('syncCloudUserState reconciles explicit local tombstones, remote tombstones, and resurrections accurately', async () => {
+    const t1 = makeTrip('trip-delete-local', { updatedAt: '2026-12-04T10:00:00.000Z' });
+    const t2 = makeTrip('trip-edited-remote', { name: 'Edited on Swift 14:00', updatedAt: '2026-12-04T14:00:00.000Z' });
+    const t3 = makeTrip('trip-deleted-remote', { updatedAt: '2026-12-04T10:00:00.000Z' });
+    const t4 = makeTrip('trip-resurrect-local', { name: 'Resurrected on Web 15:00', updatedAt: '2026-12-04T15:00:00.000Z' });
+
+    const { client, db } = createMockSupabaseClient({
+      user_trips: [
+        {
+          user_id: 'user-tomb',
+          client_id: 'trip-delete-local',
+          name: t1.name,
+          tag: t1.tag,
+          payload: t1,
+          client_updated_at: '2026-12-04T10:00:00.000Z',
+          updated_at: '2026-12-04T10:00:01.000Z',
+          deleted_at: null,
+        },
+        {
+          user_id: 'user-tomb',
+          client_id: 'trip-edited-remote',
+          name: t2.name,
+          tag: t2.tag,
+          payload: t2,
+          client_updated_at: '2026-12-04T14:00:00.000Z',
+          updated_at: '2026-12-04T14:00:01.000Z',
+          deleted_at: null,
+        },
+        {
+          user_id: 'user-tomb',
+          client_id: 'trip-deleted-remote',
+          name: t3.name,
+          tag: t3.tag,
+          payload: t3,
+          client_updated_at: '2026-12-04T13:00:00.000Z',
+          updated_at: '2026-12-04T13:00:01.000Z',
+          deleted_at: '2026-12-04T13:00:00.000Z',
+        },
+        {
+          user_id: 'user-tomb',
+          client_id: 'trip-resurrect-local',
+          name: 'Deleted on Swift 11:00',
+          tag: t4.tag,
+          payload: t4,
+          client_updated_at: '2026-12-04T11:00:00.000Z',
+          updated_at: '2026-12-04T11:00:01.000Z',
+          deleted_at: '2026-12-04T11:00:00.000Z',
+        },
+      ],
+    });
+
+    const sync = createCloudSyncClient(client);
+    const res = await sync.syncCloudUserState('user-tomb', {
+      trips: [t3, t4],
+      riderSpecs: DEFAULT_RIDER_BIKE_SPECS,
+      activeTripId: 'trip-resurrect-local',
+      hasSavedLocalSpecs: false,
+      tombstones: {
+        trips: {
+          'trip-delete-local': '2026-12-04T15:00:00.000Z', // newer than 10:00 -> deletes remotely
+          'trip-edited-remote': '2026-12-04T12:00:00.000Z', // older than 14:00 -> remote wins
+        },
+        bikes: {},
+      },
+    });
+
+    assert.equal(res.error, null);
+    assert.ok(res.data);
+    assert.equal(
+      db.user_trips.find((r) => r.client_id === 'trip-delete-local')?.deleted_at,
+      '2026-12-04T15:00:00.000Z'
+    );
+    assert.equal(db.user_trips.find((r) => r.client_id === 'trip-edited-remote')?.deleted_at, null);
+    assert.equal(db.user_trips.find((r) => r.client_id === 'trip-resurrect-local')?.deleted_at, null);
+    assert.deepEqual(
+      res.data.app_data.trips.map((t) => t.id).sort(),
+      ['trip-edited-remote', 'trip-resurrect-local']
+    );
+    assert.deepEqual(
+      res.data.resolvedTripTombstones.sort(),
+      ['trip-delete-local', 'trip-edited-remote']
+    );
+    assert.equal(res.data.stats.tripsDeletedRemotely, 1);
+    assert.equal(res.data.stats.tripsDeletedLocally, 1);
+    assert.equal(res.data.stats.tripsPulled, 1);
+    assert.equal(res.data.stats.tripsPushed, 1);
+  });
+
+  it('syncCloudUserState on a fresh browser (hasSavedLocalSpecs: false) pulls cloud garage without pushing default bikes', async () => {
+    const cloudBike = makeBike('bike-sword', { name: 'My Real Bike' });
+    const { client, db } = createMockSupabaseClient({
+      rider_profiles: [
+        {
+          user_id: 'user-fresh',
+          schema_version: 2,
+          rider_name: 'Mau',
+          active_bike_client_id: 'bike-sword',
+          specs: { ftpWatts: 250, activeBikeId: 'bike-sword' },
+          profile: { name: 'Mau' },
+          client_updated_at: '2026-12-04T10:00:00.000Z',
+          updated_at: '2026-12-04T10:00:01.000Z',
+        },
+      ],
+      rider_bikes: [
+        {
+          user_id: 'user-fresh',
+          client_id: 'bike-sword',
+          sort_order: 0,
+          name: 'My Real Bike',
+          category: 'gravel',
+          payload: cloudBike,
+          client_updated_at: '2026-12-04T10:00:00.000Z',
+          updated_at: '2026-12-04T10:00:01.000Z',
+          deleted_at: null,
+        },
+      ],
+      user_trips: [],
+    });
+
+    const sync = createCloudSyncClient(client);
+    const res = await sync.syncCloudUserState('user-fresh', {
+      trips: [],
+      riderSpecs: DEFAULT_RIDER_BIKE_SPECS, // fresh browser defaults (3 bikes)
+      activeTripId: '',
+      hasSavedLocalSpecs: false,
+      tombstones: { trips: {}, bikes: {} },
+    });
+
+    assert.equal(res.error, null);
+    assert.ok(res.data);
+    assert.equal(db.rider_bikes.length, 1);
+    assert.deepEqual(
+      res.data.app_data.riderSpecs.bikes.map((b) => b.id),
+      ['bike-sword']
+    );
+    assert.equal(res.data.stats.bikesPushed, 0);
+  });
 });

@@ -110,7 +110,7 @@ export const ResupplyRadarOverlay: React.FC<ResupplyRadarOverlayProps> = ({
   onAmenitiesLoaded,
   activeCategories: controlledActiveCategories,
   onActiveCategoriesChange,
-  showMapDots = true,
+  showMapDots = false,
   onToggleShowMapDots,
   embedded = false,
   embeddedLayout = 'split',

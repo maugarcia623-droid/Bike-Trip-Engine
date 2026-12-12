@@ -27,6 +27,11 @@ import { degreesToCompassCardinal } from '../services/weatherService';
 import { computeRideReadiness, RideReadiness } from './rideReadiness';
 import { buildEffectiveChecklist } from './effectiveChecklist';
 import { calculateTripWindInsight, HumanWindImpactResult } from './windInsights';
+import {
+  buildWindTerrainAlertCopy,
+  RouteConditionsSummary,
+  WindTerrainAlertCopy,
+} from './routeConditions';
 
 export type BriefProblemSeverity = 'critical' | 'warning' | 'info' | 'clear';
 
@@ -101,6 +106,10 @@ export interface RideBriefData {
     text: string;
   };
   windInsight?: HumanWindImpactResult;
+  /** Sector-based realistic duration/speed summary when route wind+terrain analysis is available. */
+  conditionsSummary?: RouteConditionsSummary;
+  /** Plain-English / French heads-up when stacked climbing + headwind or heavy wind hits a stretch. */
+  windTerrainAlert?: WindTerrainAlertCopy;
 }
 
 function formatTotalBriefDuration(totalMinutes: number, stopsMin: number, isFr: boolean): string {
@@ -261,10 +270,29 @@ function buildRideBriefCardMeta(input: {
 
   const loopComp = sectorForecast?.loopComparison;
   const hasRecommendedLoopFlip = Boolean(
-    loopComp?.isLoop && loopComp.recommendedDirection === 'reverse' && loopComp.minutesSaved >= 2
+    loopComp?.isLoop &&
+      loopComp.forwardOrientation !== 'out-and-back' &&
+      loopComp.recommendedDirection === 'reverse' &&
+      loopComp.minutesSaved >= 2
+  );
+  const conditionsSummary = sectorForecast?.conditionsSummary;
+  const windTerrainAlert = buildWindTerrainAlertCopy(
+    conditionsSummary,
+    trip.route?.targetSpeedKmH || physics.effectiveSpeedKmH || 25,
+    lang
+  );
+  const toughestStretch = conditionsSummary?.toughestStretch;
+  const hasStrongWindTerrainAlert = Boolean(
+    windTerrainAlert &&
+      toughestStretch &&
+      (toughestStretch.severity === 'heavy' ||
+        (toughestStretch.severity === 'notable' && toughestStretch.hasStackedClimbAndWind))
   );
   const effectiveHeadwind = Math.round(
-    trip.weather.effectiveHeadwindKmH ?? (trip.weather.isHeadwindActive ? baseWind : 0)
+    Math.max(
+      trip.weather.effectiveHeadwindKmH ?? (trip.weather.isHeadwindActive ? baseWind : 0),
+      toughestStretch?.avgHeadwindKmH ?? 0
+    )
   );
   const isHeadwindHard = effectiveHeadwind >= 18 || (physics.windDelayMinutes ?? 0) >= 6;
   const isLongRide = totalDistanceKm >= 55 || (timeline.pureMovingMinutes || 0) >= 150;
@@ -319,6 +347,9 @@ function buildRideBriefCardMeta(input: {
     narrativeSummary = isFr
       ? `Partir dans le ${orientationLabelFr} met le vent ${windCardinal} dans ton dos pour rentrer plus léger${wattsTail}.`
       : `Riding ${orientationLabelEn} puts the ${windCardinal} wind behind you on the way back for a smoother finish${wattsTail}.`;
+  } else if (hasStrongWindTerrainAlert && windTerrainAlert) {
+    headline = windTerrainAlert.headline;
+    narrativeSummary = `${windTerrainAlert.detail} ${windTerrainAlert.pacingTip}`;
   } else if (archMode === 'COMMUTE' && (vis.nightPercent >= 40 || isLongRide)) {
     headline = isFr ? 'Pars tranquille.' : 'Give yourself an easy start.';
     narrativeSummary = isFr
@@ -362,7 +393,17 @@ function buildRideBriefCardMeta(input: {
   const chillDropC = Math.max(0, tempC - feelsLikeC);
 
   let companionNote: RideBriefData['companionNote'] = undefined;
-  if (windInsight.ghostElevationM >= 150 && !hasRecommendedLoopFlip) {
+  if (windTerrainAlert?.calmerWindowNote && !hasRecommendedLoopFlip) {
+    companionNote = {
+      icon: 'wind',
+      text: windTerrainAlert.calmerWindowNote,
+    };
+  } else if (windTerrainAlert && !hasStrongWindTerrainAlert && !hasRecommendedLoopFlip) {
+    companionNote = {
+      icon: 'wind',
+      text: `${windTerrainAlert.detail} ${windTerrainAlert.pacingTip}`,
+    };
+  } else if (windInsight.ghostElevationM >= 150 && !hasRecommendedLoopFlip) {
     companionNote = {
       icon: 'wind',
       text: isFr
@@ -449,7 +490,7 @@ function buildRideBriefCardMeta(input: {
     };
   }
 
-  // Priority #2: Weather / Gusts / Rain & Clothing
+  // Priority #2: Weather / Wind+Hills / Gusts / Rain & Clothing
   let priority2: RideBriefPriorityItem;
   if (rainRisk >= 35) {
     priority2 = {
@@ -462,6 +503,14 @@ function buildRideBriefCardMeta(input: {
       detail: isFr
         ? `Vent ${windCardinal} · ${kit.tierBadge} + ${kit.upperBody}`
         : `Wind from ${windCardinal} · ${kit.tierBadge} + ${kit.upperBody}`,
+    };
+  } else if (windTerrainAlert && toughestStretch) {
+    priority2 = {
+      id: 'weather-wind-terrain',
+      theme: toughestStretch.severity === 'heavy' ? 'amber' : 'teal',
+      iconKey: 'wind',
+      headline: windTerrainAlert.shortTitle,
+      detail: windTerrainAlert.pacingTip,
     };
   } else if (gusts >= 28 || baseWind >= 18) {
     priority2 = {
@@ -688,7 +737,13 @@ function detectRouteProblems(params: {
     }
   }
 
-  // 3. Sector headwind / aero tax or overall wind tax
+  // 3. Stacked wind + climbing stretch, sector headwind, or overall wind tax
+  const stretchAlert = buildWindTerrainAlertCopy(
+    sectorForecast?.conditionsSummary,
+    trip.route?.targetSpeedKmH || speedKmH,
+    lang
+  );
+  const toughestStretch = sectorForecast?.conditionsSummary?.toughestStretch;
   const worstWindSector =
     sectorForecast?.sectors && sectorForecast.sectors.length > 0
       ? sectorForecast.sectors.reduce(
@@ -696,7 +751,17 @@ function detectRouteProblems(params: {
           sectorForecast.sectors[0]
         )
       : undefined;
-  if (worstWindSector && worstWindSector.effectiveHeadwindKmH >= 18) {
+  if (stretchAlert && toughestStretch && toughestStretch.severity !== 'none') {
+    problems.push({
+      id: 'wind-terrain-stretch',
+      severity:
+        toughestStretch.avgHeadwindKmH >= 28 || toughestStretch.speedDropKmH >= 9
+          ? 'critical'
+          : 'warning',
+      headline: stretchAlert.shortTitle,
+      detail: `${stretchAlert.detail} ${stretchAlert.pacingTip}`,
+    });
+  } else if (worstWindSector && worstWindSector.effectiveHeadwindKmH >= 18) {
     problems.push({
       id: 'sector-headwind',
       severity: worstWindSector.effectiveHeadwindKmH >= 28 ? 'critical' : 'warning',
@@ -951,8 +1016,10 @@ export function buildRideBrief(params: {
         trip.weather?.estuaryGustKmH ?? Math.round(baseWindKmH * 1.4),
         worstWeather?.estuaryGustKmH ?? 0
       ),
-      headwindKmH:
+      headwindKmH: Math.max(
         trip.weather?.effectiveHeadwindKmH ?? (trip.weather?.isHeadwindActive ? baseWindKmH : 0),
+        sectorForecast?.conditionsSummary?.toughestStretch?.avgHeadwindKmH ?? 0
+      ),
       feelsLikeC: kit.feelsLikeC ?? trip.weather?.temperatureC ?? 14,
     },
     bike: {
@@ -1014,6 +1081,14 @@ export function buildRideBrief(params: {
   });
   const totalSweatLiters = Number(((hydration.sweatRateMlPerHr * movingHours) / 1000).toFixed(1));
 
+  const conditionsSummary = sectorForecast?.conditionsSummary;
+  const windTerrainAlert =
+    buildWindTerrainAlertCopy(
+      conditionsSummary,
+      trip.route?.targetSpeedKmH || physics.effectiveSpeedKmH || 25,
+      lang
+    ) ?? undefined;
+
   return {
     verdict: finalVerdict,
     verdictReason: finalReason,
@@ -1043,6 +1118,8 @@ export function buildRideBrief(params: {
     pinnedCount: pinnedAmenities.length,
     scannedCount: cachedScan.length,
     windInsight,
+    conditionsSummary,
+    windTerrainAlert,
     ...buildRideBriefCardMeta({
       trip: params.trip,
       physics,

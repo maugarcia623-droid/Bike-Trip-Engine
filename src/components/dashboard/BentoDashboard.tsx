@@ -42,7 +42,12 @@ import {
   SharedPlanMeta,
 } from '../../utils/planShare';
 import { copyShortPlanShareUrl } from '../../services/planShareService';
-import { getCachedRouteSectorForecast } from '../../services/routeWeatherService';
+import {
+  fetchRouteSectorForecast,
+  getCachedRouteSectorForecast,
+  RouteWeatherAnalysis,
+} from '../../services/routeWeatherService';
+import { applySectorConditionsEstimate } from '../../utils/routeConditions';
 import { getLocalTodayIso } from '../../services/weatherService';
 import {
   calculateWaterGaps,
@@ -152,16 +157,16 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
   );
   const [showMapDots, setShowMapDots] = React.useState<boolean>(() => {
     try {
-      return localStorage.getItem('cadence_show_map_amenity_dots') !== 'false';
+      return localStorage.getItem('cadence_show_all_map_stops') === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   const handleToggleShowMapDots = React.useCallback(() => {
     setShowMapDots((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem('cadence_show_map_amenity_dots', String(next));
+        localStorage.setItem('cadence_show_all_map_stops', String(next));
       } catch {
         // ignore
       }
@@ -509,7 +514,7 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
     ]
   );
 
-  const physicsResult = React.useMemo(
+  const basePhysicsResult = React.useMemo(
     () =>
       calculatePhysics(
         trip.physics,
@@ -520,6 +525,96 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
         physicsEnvContext
       ),
     [trip.physics, trip.route, trip.weather, lang, effectiveSpecs.ftpWatts, physicsEnvContext]
+  );
+
+  const briefDate =
+    activeStage?.departureDate ||
+    trip.departureDate ||
+    getLocalTodayIso();
+
+  // Stable rollout seed derived from base calm physics so sector forecast fetches never loop
+  const sectorSeedRollout = React.useMemo(() => {
+    if (trip.arriveAtMode === false && trip.departureTime) {
+      return trip.departureTime;
+    }
+    const anchorStr =
+      trip.ruleSettings?.anchorTimeHHMM ||
+      trip.office?.targetGateArrivalTime ||
+      trip.departureTime ||
+      '08:30';
+    const [h, m] = anchorStr.split(':').map(Number);
+    const anchorMin = (Number.isFinite(h) ? h : 8) * 60 + (Number.isFinite(m) ? m : 30);
+    const baseMovingMin = Math.round((basePhysicsResult.movingTimeSeconds || 3600) / 60);
+    let rolloutMin = anchorMin - baseMovingMin - extraBufferMinutes;
+    while (rolloutMin < 0) rolloutMin += 1440;
+    rolloutMin = rolloutMin % 1440;
+    return `${String(Math.floor(rolloutMin / 60)).padStart(2, '0')}:${String(
+      rolloutMin % 60
+    ).padStart(2, '0')}`;
+  }, [
+    trip.arriveAtMode,
+    trip.departureTime,
+    trip.ruleSettings?.anchorTimeHHMM,
+    trip.office?.targetGateArrivalTime,
+    basePhysicsResult.movingTimeSeconds,
+    extraBufferMinutes,
+  ]);
+
+  const [sectorForecast, setSectorForecast] = React.useState<RouteWeatherAnalysis | null>(() =>
+    getCachedRouteSectorForecast(trip, briefDate, sectorSeedRollout, lang, effectiveSpecs.ftpWatts)
+  );
+
+  React.useEffect(() => {
+    const coords = trip.route?.coordinates;
+    if (!coords || coords.length < 2) {
+      setSectorForecast(null);
+      return;
+    }
+    const cached = getCachedRouteSectorForecast(
+      trip,
+      briefDate,
+      sectorSeedRollout,
+      lang,
+      effectiveSpecs.ftpWatts
+    );
+    if (cached) {
+      setSectorForecast(cached);
+      return;
+    }
+    let cancelled = false;
+    fetchRouteSectorForecast(
+      trip,
+      briefDate,
+      sectorSeedRollout,
+      lang,
+      effectiveSpecs.ftpWatts
+    ).then((res) => {
+      if (!cancelled) setSectorForecast(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    trip.id,
+    trip.activeStageIndex,
+    trip.route?.coordinates,
+    trip.route?.elevationProfile,
+    trip.route?.distanceKm,
+    trip.route?.targetSpeedKmH,
+    trip.route?.pacingMode,
+    trip.route?.targetEffortWatts,
+    trip.weather?.source,
+    trip.weather?.baseWindSpeedKmH,
+    trip.weather?.windDirectionDegrees,
+    briefDate,
+    sectorSeedRollout,
+    lang,
+    effectiveSpecs.ftpWatts,
+  ]);
+
+  const physicsResult = React.useMemo(
+    () => applySectorConditionsEstimate(basePhysicsResult, sectorForecast?.conditionsSummary),
+    [basePhysicsResult, sectorForecast?.conditionsSummary]
   );
   const timelineResult = React.useMemo(
     () =>
@@ -609,18 +704,6 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
   const hasMultipleStages = Boolean(trip.stages && trip.stages.length > 1);
   const expeditionTotals = React.useMemo(() => getExpeditionTotals(trip), [trip]);
 
-  const briefDate =
-    activeStage?.departureDate ||
-    trip.departureDate ||
-    getLocalTodayIso();
-  const briefRollout = timelineResult.hardDepartureTime || trip.departureTime || '08:00';
-  const briefSectorCache = getCachedRouteSectorForecast(
-    trip,
-    briefDate,
-    briefRollout,
-    lang,
-    effectiveSpecs.ftpWatts
-  );
   const quickBrief = React.useMemo(
     () =>
       buildRideBrief({
@@ -628,11 +711,11 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
         physics: physicsResult,
         timeline: timelineResult,
         riderSpecs: effectiveSpecs,
-        sectorForecast: briefSectorCache,
+        sectorForecast,
         amenities: loadedAmenities,
         lang,
       }),
-    [trip, physicsResult, timelineResult, effectiveSpecs, briefSectorCache, loadedAmenities, lang]
+    [trip, physicsResult, timelineResult, effectiveSpecs, sectorForecast, loadedAmenities, lang]
   );
 
   const resupplyBadge = React.useMemo(() => {
@@ -1081,6 +1164,7 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
             onStartRideMode={() => setIsRideModeOpen(true)}
             onOpenStageSlicer={() => openStageSlicer(undefined)}
             onJumpToSection={handleJumpToSection}
+            sectorForecast={sectorForecast}
           />
         </div>
 
@@ -1107,10 +1191,14 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
             }
             onOpenTools={onOpenTools}
             onUpdateTrip={onUpdateTrip}
+            onUpdateRiderSpecs={onUpdateRiderSpecs}
             onSelectBike={onSelectBike}
             onOpenSpecs={onOpenSpecs}
             onOpenConfigurator={onOpenConfigurator}
             onJumpToSection={handleJumpToSection}
+            onStartRideMode={() => setIsRideModeOpen(true)}
+            onPrint={onPrint}
+            onShareReceipt={handleShareReceipt}
           />
         </div>
       </div>
@@ -1200,6 +1288,7 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
                 trip={trip}
                 onUpdateTrip={onUpdateTrip}
                 riderSpecs={effectiveSpecs}
+                onUpdateRiderSpecs={onUpdateRiderSpecs}
               />
             </div>
           </div>
@@ -1251,6 +1340,7 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
                 viewMode={viewMode}
                 onToggleViewMode={handleSetViewMode}
                 riderSpecs={effectiveSpecs}
+                sectorForecast={sectorForecast}
               />
             </div>
             <div id="bento-weather" className="lg:col-span-2 scroll-mt-36 min-w-0">
@@ -1259,6 +1349,7 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
                 physicsResult={physicsResult}
                 onUpdateTrip={onUpdateTrip}
                 hardRolloutTime={timelineResult.hardDepartureTime}
+                sectorForecast={sectorForecast}
               />
             </div>
           </div>

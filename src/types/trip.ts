@@ -259,6 +259,8 @@ export interface ChecklistItem {
   checked: boolean;
   critical: boolean;
   isShoppingItem?: boolean;
+  isCustom?: boolean;
+  isGlobalCustom?: boolean;
 }
 
 export interface TripStage {
@@ -308,6 +310,7 @@ export interface TripProfile {
   office: OfficeConstraints;
   weather: WeatherCondition;
   checklist: ChecklistItem[];
+  skippedChecklistIds?: string[];
   customChips?: string[];
   ruleSettings?: LogisticsSettings;
   arriveAtMode?: boolean;
@@ -624,7 +627,7 @@ export function generateTripChecklist(
     items.push(
       { id: "bp-pannier", label: isFr ? "Répartition du poids sacoches / sac de selle (équilibre du vélo)" : "Pannier / Saddlebag weight distribution (balanced load)", checked: false, category: "gear", critical: true },
       { id: "bp-sleep", label: isFr ? "Sac de bivouac / tente compacte & matelas isolant" : "Bivouac bag / compact tent & sleeping pad", checked: false, category: "gear", critical: true },
-      { id: "bp-power", label: isFr ? "Recharge du soir & récupération (batterie 20 000 mAh, câbles & repos)" : "Evening charging & recovery (20,000mAh power bank, cables & rest kit)", checked: false, category: "gear", critical: true },
+      { id: "bp-power", label: isFr ? "Recharge du soir & récupération (batterie externe, câbles & repos)" : "Evening charging & recovery (power bank, cables & rest kit)", checked: false, category: "gear", critical: true },
       { id: "bp-water", label: isFr ? "Flasque filtrante + capacité hydrique de 2 L" : "Water filtration flask + 2L hydration capacity", checked: false, category: "nutrition", critical: true },
       { id: "bp-chain", label: isFr ? "Dérive-chaîne, maillons rapides & patte de dérailleur" : "Chain tool, quick-links & spare hanger", checked: false, category: "mechanics", critical: true }
     );
@@ -643,8 +646,8 @@ export function generateTripChecklist(
         {
           id: "bp-charging-autonomy",
           label: isFr
-            ? `Recharge du soir multi-étapes (${totalDays} jours) : chargeur multi-ports USB-C (GPS, radar, phares)`
-            : `Evening charging & autonomy (${totalDays} days): multi-port USB-C splitter for GPS, radar & 800-1000lm lights`,
+            ? `Recharge du soir multi-étapes (${totalDays} jours) : chargeur & câbles (téléphone, GPS, éclairages)`
+            : `Evening charging (${totalDays} days): charger & cables for phone, GPS & lights`,
           checked: false,
           category: "gear",
           critical: true,
@@ -712,8 +715,8 @@ export function generateTripChecklist(
       {
         id: 'chip-night-beam',
         label: isFr
-          ? 'Phare avant 800+ lumens chargé & feu arrière clignotant puissant'
-          : 'High-beam headlight (800+ lumens) fully charged & rear flasher',
+          ? 'Phare avant & feu arrière chargés'
+          : 'Front headlight & rear light charged',
         checked: false,
         category: 'mechanics',
         critical: true,
@@ -782,8 +785,8 @@ export function generateTripChecklist(
     items.push({
       id: 'chip-solar-bank',
       label: isFr
-        ? 'Batterie externe 20 000 mAh renforcée & faisceau de câbles étanches'
-        : 'Rugged 20,000mAh battery pack & weatherproof charging cables',
+        ? 'Batterie externe & câbles de charge'
+        : 'Power bank & charging cables',
       checked: false,
       category: 'gear',
       critical: true,
@@ -794,8 +797,8 @@ export function generateTripChecklist(
     items.push({
       id: 'chip-bad-weather',
       label: isFr
-        ? 'Garde-boue intégraux vérifiés & veste pluie Gore-Tex Shakedry'
-        : 'Full mudguards inspected & Gore-Tex Shakedry rain shell stowed',
+        ? 'Garde-boue vérifiés & veste de pluie imperméable rangée'
+        : 'Mudguards checked & waterproof rain jacket packed',
       checked: false,
       category: 'gear',
       critical: true,
@@ -830,8 +833,8 @@ export function generateTripChecklist(
     items.push({
       id: 'chip-cargo-laptop',
       label: isFr
-        ? 'Ordinateur pro 15" dans housse étanche IPX6 & chargeur USB-C'
-        : '15" Work laptop inside IPX6 waterproof dry sleeve & USB-C charger',
+        ? 'Ordinateur pro dans housse étanche & chargeur'
+        : 'Work laptop in waterproof sleeve & charger',
       checked: false,
       category: 'gear',
       critical: true,
@@ -854,8 +857,8 @@ export function generateTripChecklist(
     items.push({
       id: 'chip-paceline-radar',
       label: isFr
-        ? 'Radar arrière Garmin Varia chargé & signaux de peloton synchronisés'
-        : 'Rear Garmin Varia radar charged & peloton hand signals briefed',
+        ? 'Feu arrière / radar chargé & signaux de groupe synchronisés'
+        : 'Rear light / radar charged & group hand signals briefed',
       checked: false,
       category: 'gear',
       critical: true,
@@ -943,8 +946,8 @@ export function generateTripChecklist(
     items.push({
       id: 'vis-lowlight-beam',
       label: isFr
-        ? 'Éclairage puissant 800–1000 lm & équipement réfléchissant (visibilité réduite météo)'
-        : 'High-output 800–1000 lm headlight & reflective gear (low weather visibility)',
+        ? 'Éclairage avant & équipement réfléchissant (visibilité réduite)'
+        : 'Front headlight & reflective gear (low visibility)',
       checked: false,
       category: 'gear',
       critical: true,

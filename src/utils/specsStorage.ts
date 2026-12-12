@@ -27,7 +27,10 @@ export function hasSavedRiderBikeSpecs(): boolean {
   }
 }
 
-export function normalizeRiderBikeSpecs(parsed: Partial<RiderBikeSpecs> | Record<string, any> | null | undefined): RiderBikeSpecs {
+export function normalizeRiderBikeSpecs(
+  parsed: Partial<RiderBikeSpecs> | Record<string, any> | null | undefined,
+  options?: { skipLegacyGarageSeed?: boolean }
+): RiderBikeSpecs {
   if (!parsed || typeof parsed !== 'object') {
     return DEFAULT_RIDER_BIKE_SPECS;
   }
@@ -35,17 +38,21 @@ export function normalizeRiderBikeSpecs(parsed: Partial<RiderBikeSpecs> | Record
   let bikes: BikeSpec[] =
     parsed.bikes && Array.isArray(parsed.bikes) && parsed.bikes.length > 0
       ? parsed.bikes
-      : DEFAULT_RIDER_BIKE_SPECS.bikes;
+      : options?.skipLegacyGarageSeed && Array.isArray(parsed.bikes)
+        ? []
+        : DEFAULT_RIDER_BIKE_SPECS.bikes;
 
-  try {
-    const alreadySeeded = localStorage.getItem(GARAGE_SEEDED_KEY) === 'true';
-    if (!alreadySeeded && bikes.length === 1 && bikes[0].id === 'bike-sword') {
-      const extraDefaults = DEFAULT_RIDER_BIKE_SPECS.bikes.filter((b) => b.id !== 'bike-sword');
-      bikes = [...bikes, ...extraDefaults];
-      localStorage.setItem(GARAGE_SEEDED_KEY, 'true');
+  if (!options?.skipLegacyGarageSeed) {
+    try {
+      const alreadySeeded = localStorage.getItem(GARAGE_SEEDED_KEY) === 'true';
+      if (!alreadySeeded && bikes.length === 1 && bikes[0].id === 'bike-sword') {
+        const extraDefaults = DEFAULT_RIDER_BIKE_SPECS.bikes.filter((b) => b.id !== 'bike-sword');
+        bikes = [...bikes, ...extraDefaults];
+        localStorage.setItem(GARAGE_SEEDED_KEY, 'true');
+      }
+    } catch {
+      // ignore storage access errors
     }
-  } catch {
-    // ignore storage access errors
   }
 
   bikes = bikes.map((bike) => {
@@ -132,6 +139,16 @@ export function normalizeRiderBikeSpecs(parsed: Partial<RiderBikeSpecs> | Record
       ? parsed.customPantryItems
       : DEFAULT_RIDER_BIKE_SPECS.customPantryItems ?? [];
 
+  const resolvedUnownedChecklistIds: string[] =
+    Array.isArray(parsed.unownedChecklistIds)
+      ? parsed.unownedChecklistIds.filter((id): id is string => typeof id === 'string')
+      : [];
+
+  const resolvedCustomChecklistItems =
+    Array.isArray(parsed.customChecklistItems)
+      ? parsed.customChecklistItems
+      : [];
+
   const resolvedBidonSizeMl: BidonSizeMl =
     parsed.bidonSizeMl === 500 ||
     parsed.bidonSizeMl === 550 ||
@@ -181,6 +198,8 @@ export function normalizeRiderBikeSpecs(parsed: Partial<RiderBikeSpecs> | Record
     dietaryFilters: resolvedDietaryFilters,
     activePantryIds: resolvedActivePantryIds,
     customPantryItems: resolvedCustomPantryItems,
+    unownedChecklistIds: resolvedUnownedChecklistIds,
+    customChecklistItems: resolvedCustomChecklistItems,
     riderLevel: resolvedLevel,
     cockpitViewMode: resolvedViewMode,
     telemetryMode: resolvedTelemetryMode,
@@ -216,7 +235,7 @@ export function loadRiderBikeSpecs(): RiderBikeSpecs {
 }
 
 export function saveRiderBikeSpecs(specs: RiderBikeSpecs): void {
-  cachedSpecs = normalizeRiderBikeSpecs(specs);
+  cachedSpecs = normalizeRiderBikeSpecs(specs, { skipLegacyGarageSeed: true });
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedSpecs));
     localStorage.setItem(GARAGE_SEEDED_KEY, 'true');

@@ -19,6 +19,12 @@ const OSM_PAVED_REFERENCE_CRR = 0.0045;
 
 export type PowerZoneCode = 'Z1' | 'Z2' | 'Z3' | 'Z4' | 'Z5';
 
+export interface SectorWindSlice {
+  startKm: number;
+  endKm: number;
+  effectiveHeadwindKmH: number;
+}
+
 export interface PhysicsEnvironmentContext {
   /** True if active bike runs tubeless; false = butyl inner tubes (higher cold hysteresis). */
   isTubeless?: boolean;
@@ -28,6 +34,8 @@ export interface PhysicsEnvironmentContext {
   surfaceDataSource?: 'osm-overpass' | 'heuristic-fallback';
   /** Optional per-segment surface sectors for sectional breakdown (used only when OSM-backed). */
   surfaceSegments?: SurfaceSegment[];
+  /** Optional per-sector axial headwind/tailwind slices so effort profile reflects real wind changes along the route. */
+  sectorWinds?: SectorWindSlice[];
   /** Percentage of ride spent in night darkness (0–100) from solarVisibility. */
   nightPercent?: number;
   /** Percentage of ride spent in civil/nautical twilight (0–100) from solarVisibility. */
@@ -747,7 +755,20 @@ export function calculateSectionalEnergyBreakdown(
         ? weather.effectiveHeadwindKmH
         : -0.7 * Math.max(0, weather.baseWindSpeedKmH || 0);
   }
-  const windMs = axialWindKmH / 3.6;
+  const defaultWindMs = axialWindKmH / 3.6;
+  const sectorWinds =
+    Array.isArray(envContext?.sectorWinds) && envContext.sectorWinds.length > 0
+      ? envContext.sectorWinds
+      : null;
+
+  const resolveSegmentWindMs = (distKm: number): number => {
+    if (!sectorWinds) return defaultWindMs;
+    const match =
+      sectorWinds.find((s) => distKm >= s.startKm && distKm <= s.endKm) ??
+      sectorWinds[sectorWinds.length - 1];
+    if (!match || !Number.isFinite(match.effectiveHeadwindKmH)) return defaultWindMs;
+    return match.effectiveHeadwindKmH / 3.6;
+  };
 
   const zoneSeconds: Record<PowerZoneCode, number> = { Z1: 0, Z2: 0, Z3: 0, Z4: 0, Z5: 0 };
 
@@ -771,7 +792,9 @@ export function calculateSectionalEnergyBreakdown(
     const gradePct = curr.gradePct;
     const gradeFrac = gradePct / 100;
     const sinTheta = Math.sin(Math.atan(gradeFrac));
-    const segCrr = resolveSegmentCrr((prev.distKm + curr.distKm) * 0.5);
+    const midKm = (prev.distKm + curr.distKm) * 0.5;
+    const segCrr = resolveSegmentCrr(midKm);
+    const windMs = resolveSegmentWindMs(midKm);
 
     let segSpeedMs: number;
     let segLegWatts: number;

@@ -107,6 +107,7 @@ import {
   Minus as DuotoneMinus,
   Monitor2Check as DuotoneMonitor2Check,
   Moon as DuotoneMoon,
+  MoreHorizontal as DuotoneMoreHorizontal,
   MountainSnow as DuotoneMountainSnow,
   Navigation as DuotoneNavigation,
   Newspaper as DuotoneNewspaper,
@@ -287,6 +288,7 @@ export const ArrowRightLeft = /*#__PURE__*/ createKeylineIcon(DuotoneArrowRightL
 export const ArrowsLeftRight = ArrowRightLeft;
 export const Printer = /*#__PURE__*/ createKeylineIcon(DuotonePrinter, 'Printer');
 export const List = /*#__PURE__*/ createKeylineIcon(DuotoneList, 'List');
+export const MoreHorizontal = /*#__PURE__*/ createKeylineIcon(DuotoneMoreHorizontal, 'MoreHorizontal');
 export const Copy = /*#__PURE__*/ createKeylineIcon(DuotoneCopy, 'Copy');
 export const Bin = /*#__PURE__*/ createKeylineIcon(DuotoneBin, 'Bin');
 export const Trash = Bin;

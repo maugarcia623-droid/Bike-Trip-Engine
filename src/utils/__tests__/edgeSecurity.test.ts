@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   assertSafePublicUrl,
   buildOAuthRedirectUrl,
+  decryptPkceVerifier,
+  encryptPkceVerifier,
+  generatePkcePair,
   isAllowedRedirectOrigin,
   isPrivateOrReservedIp,
   parseStrictFitBase64,
@@ -10,6 +13,14 @@ import {
   signOAuthState,
   verifyOAuthState,
 } from '../../../supabase/functions/_shared/security';
+import {
+  buildGarminCoursePayload,
+  buildWahooRouteParams,
+  downsampleGarminTrackPoints,
+  extractCourseFromFitBytes,
+} from '../../../supabase/functions/_shared/courseFormat';
+import { exportTripToFit } from '../fitExporter';
+import type { TripProfile } from '../../types/trip';
 
 describe('supabase/functions/_shared/security.ts', () => {
   it('enforces explicit ALLOWED_REDIRECT_ORIGINS and rejects arbitrary https origins', () => {
@@ -221,5 +232,210 @@ describe('supabase/functions/_shared/security.ts', () => {
     for (const b of fitBytes) binary += String.fromCharCode(b);
     const validFit = parseStrictFitBase64(btoa(binary));
     assert.equal(validFit.ok, true);
+  });
+
+  it('generates RFC 7636 PKCE pairs and seals/unseals code_verifier inside OAuth state', async () => {
+    const secret = 'test-pkce-secret-key';
+    const pair = await generatePkcePair();
+    assert.equal(pair.codeChallengeMethod, 'S256');
+    assert.ok(pair.codeVerifier.length >= 43 && pair.codeVerifier.length <= 128);
+    assert.ok(/^[A-Za-z0-9._~-]+$/.test(pair.codeVerifier));
+    assert.ok(/^[A-Za-z0-9_-]{43}$/.test(pair.codeChallenge));
+
+    const sealed = await encryptPkceVerifier(pair.codeVerifier, secret);
+    assert.ok(sealed && sealed.includes('.'));
+    assert.notEqual(sealed, pair.codeVerifier);
+
+    const decrypted = await decryptPkceVerifier(sealed!, secret);
+    assert.equal(decrypted, pair.codeVerifier);
+
+    // Wrong secret or tampered ciphertext fails cleanly
+    assert.equal(await decryptPkceVerifier(sealed!, 'wrong-secret'), null);
+    assert.equal(await decryptPkceVerifier(`${sealed!.slice(0, -2)}AA`, secret), null);
+
+    // Round-trips cleanly inside HMAC-signed OAuth state
+    const signed = await signOAuthState(
+      {
+        provider: 'garmin',
+        connectionKey: '11111111-1111-4111-8111-111111111111',
+        redirectOrigin: 'https://ridecadence.cc',
+        pkce: sealed!,
+        iat: 1_700_000_000_000,
+      },
+      secret
+    );
+    const verified = await verifyOAuthState(signed!, {
+      explicitSecret: secret,
+      nowMs: 1_700_000_060_000,
+    });
+    assert.equal(verified?.pkce, sealed);
+    assert.equal(await decryptPkceVerifier(verified!.pkce!, secret), pair.codeVerifier);
+  });
+
+  it('decodes Cadence .FIT courses and builds compliant Garmin Courses API 2.0 & Wahoo payloads', () => {
+    const trip: TripProfile = {
+      id: 'trip-nantes',
+      name: 'Nantes Estuary Loop',
+      tag: 'Sport',
+      description: 'Test estuary route',
+      createdAt: '2026-12-12T00:00:00Z',
+      updatedAt: '2026-12-12T00:00:00Z',
+      physics: {
+        riderWeightKg: 70,
+        bikeWeightKg: 9,
+        gearWeightKg: 2,
+        cda: 0.32,
+        crr: 0.0045,
+        rho: 1.225,
+        drivetrainEfficiency: 0.97,
+        grossMechanicalEfficiency: 0.22,
+        gradientPercent: 0,
+      },
+      route: {
+        distanceKm: 62.4,
+        targetSpeedKmH: 26,
+        urbanTrafficDelayMinutes: 0,
+        gateSecurityDelayMinutes: 0,
+        elevationGainM: 480,
+        elevationLossM: 475,
+        coordinates: [
+          [47.2184, -1.5536],
+          [47.235, -1.72],
+          [47.26, -1.95],
+          [47.2734, -2.2139],
+        ],
+        elevationProfile: [
+          { distKm: 0, eleM: 12, gradePct: 0 },
+          { distKm: 20, eleM: 185, gradePct: 3.5 },
+          { distKm: 40, eleM: 90, gradePct: -2.0 },
+          { distKm: 62.4, eleM: 210, gradePct: 1.8 },
+        ],
+        cueSheet: [
+          {
+            lat: 47.235,
+            lng: -1.72,
+            distKm: 20,
+            instruction: 'Turn left onto D17',
+            direction: 'left',
+            streetName: 'D17',
+          },
+        ],
+      },
+      office: {
+        shiftStartTime: '09:00',
+        targetGateArrivalTime: '08:45',
+        gateName: 'Main',
+        lockerRefuelMinutes: 5,
+        showerChangeMinutes: 10,
+        breakRoomBreakfastMinutes: 10,
+        strictNoFoodInOpenSpace: false,
+        badgeRequiredForGate: false,
+        notes: '',
+      },
+      weather: {
+        isHeadwindActive: false,
+        baseWindSpeedKmH: 0,
+        windDirection: 'calm',
+        windDirectionDegrees: 0,
+        temperatureC: 18,
+        precipitationRiskPercent: 0,
+        estuaryGustKmH: 0,
+        visibilityKm: 20,
+      },
+      checklist: [],
+      pinnedAmenities: [
+        {
+          id: 'water-1',
+          name: 'Fountain Indre',
+          category: 'water',
+          subType: 'drinking_water',
+          lat: 47.235,
+          lon: -1.72,
+          detourMeters: 20,
+          routeKm: 20,
+        },
+      ],
+    };
+
+    const fitBytes = exportTripToFit(trip, {
+      includeFuelingCues: true,
+      includeClimbCues: true,
+      lang: 'en',
+      exportTimestampMs: 1_796_000_000_000,
+    });
+
+    let binary = '';
+    for (const b of fitBytes) binary += String.fromCharCode(b);
+    const fitBase64 = btoa(binary);
+    assert.equal(parseStrictFitBase64(fitBase64).ok, true);
+
+    const extracted = extractCourseFromFitBytes(fitBytes);
+    assert.equal(extracted.trackPoints.length, 4);
+    assert.ok(Math.abs((extracted.startLat ?? 0) - 47.2184) < 0.001);
+    assert.ok(Math.abs((extracted.startLng ?? 0) - -1.5536) < 0.001);
+    assert.ok(extracted.distanceMeters > 60000);
+    assert.ok(extracted.elevationGainMeters > 0);
+    // Water stop is mapped to WATER, while left turn cue is omitted (Garmin computes turns natively)
+    assert.ok(extracted.infoPoints.some((p) => p.information?.coursePointType === 'WATER'));
+    assert.ok(!extracted.infoPoints.some((p) => p.information?.name === 'D17'));
+
+    const garminBuilt = buildGarminCoursePayload({
+      courseName: trip.name,
+      fitBytes,
+      routeMeta: {
+        description: 'Planned in Cadence',
+        distanceMeters: 62400,
+        ascentMeters: 480,
+        descentMeters: 475,
+        activityType: 'GRAVEL_CYCLING',
+      },
+    });
+    assert.equal(garminBuilt.ok, true);
+    if (garminBuilt.ok) {
+      assert.equal(garminBuilt.payload.courseName, 'Nantes Estuary Loop');
+      assert.equal(garminBuilt.payload.distance, 62400);
+      assert.equal(garminBuilt.payload.elevationGain, 480);
+      assert.equal(garminBuilt.payload.elevationLoss, 475);
+      assert.equal(garminBuilt.payload.activityType, 'GRAVEL_CYCLING');
+      assert.equal(garminBuilt.payload.coordinateSystem, 'WGS84');
+      assert.equal('courseId' in garminBuilt.payload, false);
+      assert.ok(garminBuilt.payload.geoPoints.length >= 4);
+    }
+
+    const wahooBuilt = buildWahooRouteParams({
+      courseName: trip.name,
+      fileName: 'nantes-estuary-loop-62km.fit',
+      fitBase64,
+      fitBytes,
+      routeMeta: {
+        externalId: 'trip-nantes',
+        distanceMeters: 62400,
+        ascentMeters: 480,
+        descentMeters: 475,
+      },
+      nowIso: '2026-12-12T14:00:00.000Z',
+    });
+    assert.equal(wahooBuilt.ok, true);
+    if (wahooBuilt.ok) {
+      assert.ok(
+        wahooBuilt.body.get('route[file]')?.startsWith('data:application/vnd.fit;base64,')
+      );
+      assert.equal(wahooBuilt.body.get('route[filename]'), 'nantes-estuary-loop-62km.fit');
+      assert.equal(wahooBuilt.body.get('route[workout_type_family_id]'), '0');
+      assert.equal(wahooBuilt.body.get('route[provider_updated_at]'), '2026-12-12T14:00:00.000Z');
+      assert.equal(wahooBuilt.body.get('route[distance]'), '62400.0');
+      assert.equal(wahooBuilt.body.get('route[ascent]'), '480.0');
+      assert.ok(wahooBuilt.body.get('route[external_id]')?.startsWith('cadence-trip-nantes-'));
+    }
+
+    // Downsampling keeps endpoints and caps track length for Garmin's 10,000 geoPoint limit
+    const hugeTrack = Array.from({ length: 12000 }, (_, i) => ({
+      latitude: 47 + i * 0.0001,
+      longitude: -1.5,
+    }));
+    const sampled = downsampleGarminTrackPoints(hugeTrack, 9000);
+    assert.equal(sampled.length, 9000);
+    assert.deepEqual(sampled[0], hugeTrack[0]);
+    assert.deepEqual(sampled[sampled.length - 1], hugeTrack[hugeTrack.length - 1]);
   });
 });
