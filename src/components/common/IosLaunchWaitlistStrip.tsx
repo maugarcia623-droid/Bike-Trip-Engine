@@ -127,8 +127,8 @@ export const IosLaunchWaitlistStrip: React.FC<IosLaunchWaitlistStripProps> = ({
             </p>
             <p className="text-xs font-body text-ink-muted">
               {isFr
-                ? 'On t’enverra ton accès TestFlight et les avantages Founding Rider avant la sortie de mars 2027.'
-                : 'We will send your TestFlight invite and Founding Rider perks ahead of the March 2027 iOS launch.'}
+                ? 'Je t’enverrai ton accès TestFlight et les avantages Founding Rider avant la sortie de mars 2027.'
+                : "I'll send your TestFlight invite and Founding Rider perks ahead of the March 2027 iOS launch."}
             </p>
           </div>
         </div>
@@ -183,8 +183,8 @@ export const IosLaunchWaitlistStrip: React.FC<IosLaunchWaitlistStripProps> = ({
             <div className="pt-1 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-body text-ink-muted mr-1">
                 {isFr
-                  ? 'Tu roules avec Wahoo ou Garmin ? Aide-nous à tester la synchro sans fil :'
-                  : 'Riding with Wahoo or Garmin? Help us test wireless sync early:'}
+                  ? 'Tu roules avec Wahoo ou Garmin ? Aide-moi à tester la synchro sans fil :'
+                  : 'Riding with Wahoo or Garmin? Help me test wireless sync early:'}
               </span>
               {headUnitOptions.map((opt) => {
                 const selected = headUnit === opt.id;

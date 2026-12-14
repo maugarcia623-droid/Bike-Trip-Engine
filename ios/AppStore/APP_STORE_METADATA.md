@@ -90,19 +90,19 @@ Planifie tes sorties simples, consulte la météo départ/arrivée et exporte te
 ## 4. TestFlight "What to Test" Notes (Founding Riders Beta)
 
 ### English (Phase A & B)
-> Welcome to the Cadence Founding Riders beta! Thanks for helping shape Cadence ahead of our March 2027 launch.
+> Welcome to the Cadence Founding Riders beta! Thanks for helping shape Cadence ahead of the March 2027 launch.
 >
 > Please test these 4 things on your next real ride:
-> 1. **Garmin / Wahoo Wireless Push:** Connect your Garmin or Wahoo in Settings, push a planned route from Export & Send, and confirm *Up Ahead* climb & stop cues appear cleanly on your bike computer. (Wahoo Sandbox testers: your feedback directly helps us unlock Wahoo Production!)
+> 1. **Garmin / Wahoo Wireless Push:** Connect your Garmin or Wahoo in Settings, push a planned route from Export & Send, and confirm *Up Ahead* climb & stop cues appear cleanly on your bike computer. (Wahoo Sandbox testers: your feedback directly helps me unlock Wahoo Production!)
 > 2. **Route Wind Ribbon & Water/Bakery Radar:** Import one of your local loop GPX files and check if open bakeries and water taps match reality on the road.
-> 3. **Live Ride Mode & Dynamic Island:** Start a ride on your physical iPhone and let us know how battery life, GPS snapping, and hydration nudges feel.
+> 3. **Live Ride Mode & Dynamic Island:** Start a ride on your physical iPhone and let me know how battery life, GPS snapping, and hydration nudges feel.
 > 4. **Any rough edges:** Reply directly to `mau@ridecadence.cc` (or use TestFlight feedback) with screenshots or thoughts.
 
 ### French (`tu` — Phase A & B)
-> Bienvenue dans la bêta Founding Riders de Cadence ! Merci de nous aider à peaufiner l’app avant la sortie de mars 2027.
+> Bienvenue dans la bêta Founding Riders de Cadence ! Merci de m’aider à peaufiner l’app avant la sortie de mars 2027.
 >
 > À tester lors de ta prochaine vraie sortie :
-> 1. **Envoi sans fil Garmin / Wahoo :** Connecte ton compte dans Réglages, envoie un parcours depuis Exporter & Envoyer, et vérifie que les repères cols et ravitos s’affichent bien sur ton compteur. (Si tu roules sur Wahoo, tes tests nous aident directement à valider l’accès Wahoo Production !)
+> 1. **Envoi sans fil Garmin / Wahoo :** Connecte ton compte dans Réglages, envoie un parcours depuis Exporter & Envoyer, et vérifie que les repères cols et ravitos s’affichent bien sur ton compteur. (Si tu roules sur Wahoo, tes tests m’aident directement à valider l’accès Wahoo Production !)
 > 2. **Ruban de Vent & Radar Eau / Boulangeries :** Importe un de tes GPX locaux et vérifie si les horaires des boulangeries et points d’eau collent au terrain.
 > 3. **Mode Sortie Live & Dynamic Island :** Lance une sortie sur ton iPhone pour tester la batterie, le suivi GPS et les rappels d’hydratation.
 > 4. **Retours directs :** Réponds simplement à `mau@ridecadence.cc` (ou via TestFlight) si quelque chose accroche.
