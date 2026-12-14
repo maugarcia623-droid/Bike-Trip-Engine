@@ -731,7 +731,7 @@ export const PrintFlightSheet: React.FC<PrintFlightSheetProps> = ({ trip, riderS
         <div className="pt-4 border-t border-black flex justify-between items-end text-xs">
           <div>
             <div>{t('printAuthorization')}</div>
-            <div className="text-[9px] text-gray-500 mt-0.5">{t('printAllVerified')}</div>
+            <div className="text-[9px] text-gray-500 mt-0.5">{t('printAllVerified')} · ridecadence.cc</div>
           </div>
           <div className="text-right">
             <div>

@@ -547,6 +547,7 @@ function AppContent() {
       setCurrentView('dashboard');
       markOnboardingSeen();
       setIsOnboardingOpen(false);
+      trackCadenceEvent('shared_plan_opened', { kind: sharedRef.kind });
 
       const params = new URLSearchParams(window.location.search);
       params.delete('plan');
@@ -1249,6 +1250,9 @@ function AppContent() {
     clearTripTombstone(stamped.id);
     setTrips((prev) => {
       const exists = prev.some((tripItem) => tripItem.id === stamped.id);
+      if (!exists) {
+        trackCadenceEvent('trip_created', { source: 'configurator', tag: stamped.tag });
+      }
       const updated = exists
         ? prev.map((tripItem) => (tripItem.id === stamped.id ? stamped : tripItem))
         : [stamped, ...prev];
@@ -1350,6 +1354,7 @@ function AppContent() {
       updatedAt: new Date().toISOString(),
     };
     clearTripTombstone(stampedQuick.id);
+    trackCadenceEvent('trip_created', { source: 'quick_builder', tag: stampedQuick.tag });
     setTrips((prev) => {
       const updated = [stampedQuick, ...prev.filter((t) => t.id !== stampedQuick.id)];
       saveTrips(updated);

@@ -34,6 +34,7 @@ const MobileTripsView = React.lazy(() =>
   import('./MobileTripsView').then((m) => ({ default: m.MobileTripsView }))
 );
 import { Badge } from '../common/Badge';
+import { IosLaunchWaitlistStrip } from '../common/IosLaunchWaitlistStrip';
 import { IconBadge } from '../common/IconBadge';
 import { ModalPortal } from '../common/ModalPortal';
 import { Button } from "@/components/arc/button/button";
@@ -837,6 +838,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           )}
         </div>
       </div>
+
+      <IosLaunchWaitlistStrip sourcePage="home" className="mt-4" />
 
       {/* Subtle Single-Line Sync & Utilities Footer */}
       <footer className="pt-4 mt-2 border-t border-dashed border-ink/20 dark:border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted">

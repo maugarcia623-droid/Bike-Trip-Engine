@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 import { AuthContextType, SyncStatus } from '../types/auth';
+import { trackCadenceEvent } from '../utils/analytics';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -165,6 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (error) {
         return { error, unconfirmed: false };
       }
+      trackCadenceEvent('account_signed_up', { unconfirmed: Boolean(data.user && !data.session) });
       const unconfirmed = Boolean(data.user && !data.session);
       if (data.session) {
         setUser(data.user);

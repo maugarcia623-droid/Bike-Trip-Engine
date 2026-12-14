@@ -16,6 +16,7 @@ import {
   extractTelemetryShareData,
 } from '../utils/renderTelemetryCard';
 import { copyShortPlanShareUrl } from '../services/planShareService';
+import { trackCadenceEvent } from '../utils/analytics';
 import { calculatePhysics, buildPhysicsEnvironmentContext } from '../utils/physics';
 import { calculateReverseTimeline } from '../utils/timeline';
 import { getChipsExtraBufferMinutes } from '../utils/archetypeChips';
@@ -285,6 +286,7 @@ export const ShareTelemetryModal: React.FC<ShareTelemetryModalProps> = ({
             : 'Cadence Ride Card',
           text: `Cadence Ride Card · 1080×1920 PNG (9:16 Story / Strava)`,
         });
+        trackCadenceEvent('share_card_exported', { mode, method: 'web_share' });
         return;
       } catch (err) {
         // If the user dismissed or cancelled the native share sheet, do not force download
@@ -297,6 +299,7 @@ export const ShareTelemetryModal: React.FC<ShareTelemetryModalProps> = ({
 
     // Fall back to standard <a download="cadence-telemetry.png"> file download
     triggerFileDownload(blob, filename);
+    trackCadenceEvent('share_card_exported', { mode, method: 'download' });
   };
 
   const handleCopyImage = async () => {
@@ -305,6 +308,7 @@ export const ShareTelemetryModal: React.FC<ShareTelemetryModalProps> = ({
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         const item = new ClipboardItem({ 'image/png': blob });
         await navigator.clipboard.write([item]);
+        trackCadenceEvent('share_card_exported', { mode, method: 'clipboard' });
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
       } else {
@@ -670,6 +674,7 @@ export const ShareTelemetryModal: React.FC<ShareTelemetryModalProps> = ({
                     );
                     if (copied) {
                       setCopiedPlanLink(true);
+                      trackCadenceEvent('plan_link_shared', { source: 'share_studio' });
                       setTimeout(() => setCopiedPlanLink(false), 2400);
                     }
                   } finally {

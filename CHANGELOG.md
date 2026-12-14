@@ -2,6 +2,14 @@
 
 All notable changes to **Cadence** (`ridecadence.cc`) are documented in this file.
 
+## [2026-12-14] — Growth Telemetry, Viral Export Marks, iOS Waitlist & 52-Creator Pipeline
+
+### Added
+- **Unified Web + iOS Scoreboard & Attribution (`supabase/migrations/20261214120000_create_growth_telemetry_and_waitlist.sql`, `src/utils/attribution.ts`, `src/utils/analytics.ts`, `AnalyticsService.swift`):** Added privacy-friendly `app_events` and `launch_waitlist` tables with write-only `log_app_event` / `join_launch_waitlist` RPCs and admin-only `v_weekly_growth_summary`, 30-day `?ref=` / UTM attribution capture on Web and iOS, and funnel event tracking across trip creation, Garmin/Wahoo pushes, shares, signups, and Live Ride starts.
+- **Calm Bilingual Web-to-iOS Waitlist (`IosLaunchWaitlistStrip.tsx`):** Added an inline March 2027 iPhone TestFlight & Founding Rider early-access strip on `/tools` and `HomeScreen` with optional Garmin/Wahoo tester tagging.
+- **Subtle `ridecadence.cc` Viral Export Marks (Web & iOS):** Added understated `ridecadence.cc` attribution on 9:16 Share Studio cards (`renderTelemetryCard.ts`, `ShareTelemetryCardRenderer.swift`), 1:1 Stem Stickers (`TopTubeStickerSheet.tsx`, `CadencePDFRenderer.swift`), A4 Ride Sheets (`PrintFlightSheet.tsx`, `CadencePDFRenderer.swift`), and Ride Passport postcards (`StampPostcardRenderer.swift`).
+- **Live Financial Workbook Tabs (`Weekly_Actuals` + `Creator_CRM`):** Added live weekly metrics baseline and a 52-creator EN/FR outreach CRM inside `Cadence — Financial Plan & Growth Dashboard`.
+
 ## [2026-12-12] — Wireless Garmin & Wahoo Route Push, Route Wind Ribbon, Personalized Checklists & iOS Live Ride / Passport
 
 ### Added

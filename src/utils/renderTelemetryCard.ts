@@ -1134,6 +1134,12 @@ function drawBottomFooterPod(
     ctx.fillText(col.subLabel, col.x, podY + 148);
   }
 
+  // Subtle organic attribution mark in ticket footer band (y = 1626..1680)
+  ctx.font = `600 17px ${FONT_ROUNDED}`;
+  ctx.fillStyle = '#84848C';
+  ctx.textAlign = 'center';
+  ctx.fillText('CADENCE  ·  ridecadence.cc', CANVAS_WIDTH / 2, 1659);
+
   ctx.restore();
 }
 

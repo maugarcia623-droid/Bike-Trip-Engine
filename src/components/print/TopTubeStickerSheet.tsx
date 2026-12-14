@@ -142,7 +142,7 @@ export const TopTubeStickerStrip: React.FC<TopTubeStickerStripProps> = ({
           {data.fuelCueLine}
         </div>
         <div className="px-2 py-1 flex items-center justify-between text-[7px] font-bold tracking-tight text-[#444444]">
-          <span>cadence</span>
+          <span>ridecadence.cc</span>
           <span>{isFr ? 'Coller + scotch clair' : 'Tape with clear tape'}</span>
         </div>
       </div>

@@ -13,6 +13,7 @@ import {
   Scissors,
 } from '@/components/icons';
 import { useTranslation } from '../../context/LanguageContext';
+import { IosLaunchWaitlistStrip } from '../common/IosLaunchWaitlistStrip';
 import { TripProfile } from '../../types/trip';
 import { RiderBikeSpecs } from '../../types/specs';
 import { FreeWebToolId, FreeWebToolSlug } from '../../utils/toolCatalog';
@@ -335,6 +336,10 @@ export const FreeWebToolsView: React.FC<FreeWebToolsViewProps> = ({
             ? 'Tous les calculs tournent localement sur ton appareil · Météo et cartes en direct gratuites.'
             : 'Every calculation runs locally in your browser · Free live weather & map engines built in.'}
         </p>
+
+        <div className="max-w-4xl mx-auto mt-4">
+          <IosLaunchWaitlistStrip sourcePage="tools-hub" />
+        </div>
       </div>
     );
   }
@@ -490,6 +495,8 @@ export const FreeWebToolsView: React.FC<FreeWebToolsViewProps> = ({
           )}
         </Suspense>
       </div>
+
+      <IosLaunchWaitlistStrip sourcePage={`tool-${normalizedNavId}`} />
     </div>
   );
 };

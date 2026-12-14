@@ -10,6 +10,7 @@ import { StageAmenity } from '../../types/amenities';
 import { RideBriefData, RideBriefPriorityIconKey } from '../../utils/rideBrief';
 import { SenderBaseline } from '../../utils/planShare';
 import { copyShortPlanShareUrl } from '../../services/planShareService';
+import { trackCadenceEvent } from '../../utils/analytics';
 import { downloadTripGpx, downloadTripTcx } from '../../utils/gpxExporter';
 import { downloadTripFit } from '../../utils/fitExporter';
 import {
@@ -265,6 +266,7 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
       );
       if (copied) {
         setCopiedPlanLink(true);
+        trackCadenceEvent('plan_link_shared', { source: 'ride_brief' });
         window.setTimeout(() => setCopiedPlanLink(false), 2400);
       }
     } finally {
@@ -846,6 +848,10 @@ export const RideBriefCard: React.FC<RideBriefCardProps> = ({
                           nutritionPreference: fitSpecs.nutritionPreference,
                         })
                           .then((res) => {
+                            trackCadenceEvent('headunit_course_pushed', {
+                              provider: hu.id,
+                              success: res.ok,
+                            });
                             if (res.ok) {
                               setShowExportMenu(false);
                               showExportToast(
