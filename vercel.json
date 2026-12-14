@@ -29,6 +29,14 @@
       "destination": "/api/tools?slug=:slug"
     },
     {
+      "source": "/fr/outils",
+      "destination": "/api/tools?lang=fr"
+    },
+    {
+      "source": "/fr/outils/:slug",
+      "destination": "/api/tools?lang=fr&slug=:slug"
+    },
+    {
       "source": "/((?!api/|assets/|images/|onboarding/|\\.well-known/|.*\\..*).*)",
       "destination": "/index.html"
     }

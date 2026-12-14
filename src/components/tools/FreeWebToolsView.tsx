@@ -14,6 +14,7 @@ import {
 } from '@/components/icons';
 import { useTranslation } from '../../context/LanguageContext';
 import { IosLaunchWaitlistStrip } from '../common/IosLaunchWaitlistStrip';
+import { ToolFaqSection } from './ToolFaqSection';
 import { TripProfile } from '../../types/trip';
 import { RiderBikeSpecs } from '../../types/specs';
 import { FreeWebToolId, FreeWebToolSlug } from '../../utils/toolCatalog';
@@ -337,7 +338,8 @@ export const FreeWebToolsView: React.FC<FreeWebToolsViewProps> = ({
             : 'Every calculation runs locally in your browser · Free live weather & map engines built in.'}
         </p>
 
-        <div className="max-w-4xl mx-auto mt-4">
+        <div className="max-w-4xl mx-auto mt-5 space-y-4">
+          <ToolFaqSection toolId="hub" lang={lang} />
           <IosLaunchWaitlistStrip sourcePage="tools-hub" />
         </div>
       </div>
@@ -496,6 +498,7 @@ export const FreeWebToolsView: React.FC<FreeWebToolsViewProps> = ({
         </Suspense>
       </div>
 
+      <ToolFaqSection toolId={normalizedNavId} lang={lang} />
       <IosLaunchWaitlistStrip sourcePage={`tool-${normalizedNavId}`} />
     </div>
   );

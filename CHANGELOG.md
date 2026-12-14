@@ -2,9 +2,12 @@
 
 All notable changes to **Cadence** (`ridecadence.cc`) are documented in this file.
 
-## [2026-12-14] — Growth Telemetry, Viral Export Marks, iOS Waitlist & 52-Creator Pipeline
+## [2026-12-14] — Growth Telemetry, Viral Export Marks, iOS Waitlist, Bilingual `/tools` SEO & Wave 1 Outreach
 
 ### Added
+- **Bilingual EN/FR `/tools` & `/fr/outils` SEO Engine (`api/tools.ts`, `src/utils/toolCatalog.ts`, `src/data/toolFaqs.ts`, `ToolFaqSection.tsx`, `public/sitemap.xml`, `vercel.json`):** Added full French `/fr/outils/...` routes alongside `/tools/...` with reciprocal `hreflang` tags, `FAQPage` + `WebApplication` JSON-LD, calm below-fold Q&As, and `/tools/wind-cost` in `sitemap.xml`.
+- **App Store Optimization (ASO) & TestFlight Kit (`ios/AppStore/APP_STORE_METADATA.md`):** Created verified EN + FR App Store metadata, 6-screenshot storyboard, TestFlight beta notes, and App Review privacy checklist.
+- **Wave 1 Founding Rider Gmail Drafts & Weekly Growth Pulse:** Created 15 personalized EN/FR outreach drafts in `mau@ridecadence.cc` (3 early tech/GPS testers + 12 Jan 5–12 sends), updated `Creator_CRM`, and configured the Monday 09:00 AM Paris `Cadence Weekly Growth Pulse` automation.
 - **Unified Web + iOS Scoreboard & Attribution (`supabase/migrations/20261214120000_create_growth_telemetry_and_waitlist.sql`, `src/utils/attribution.ts`, `src/utils/analytics.ts`, `AnalyticsService.swift`):** Added privacy-friendly `app_events` and `launch_waitlist` tables with write-only `log_app_event` / `join_launch_waitlist` RPCs and admin-only `v_weekly_growth_summary`, 30-day `?ref=` / UTM attribution capture on Web and iOS, and funnel event tracking across trip creation, Garmin/Wahoo pushes, shares, signups, and Live Ride starts.
 - **Calm Bilingual Web-to-iOS Waitlist (`IosLaunchWaitlistStrip.tsx`):** Added an inline March 2027 iPhone TestFlight & Founding Rider early-access strip on `/tools` and `HomeScreen` with optional Garmin/Wahoo tester tagging.
 - **Subtle `ridecadence.cc` Viral Export Marks (Web & iOS):** Added understated `ridecadence.cc` attribution on 9:16 Share Studio cards (`renderTelemetryCard.ts`, `ShareTelemetryCardRenderer.swift`), 1:1 Stem Stickers (`TopTubeStickerSheet.tsx`, `CadencePDFRenderer.swift`), A4 Ride Sheets (`PrintFlightSheet.tsx`, `CadencePDFRenderer.swift`), and Ride Passport postcards (`StampPostcardRenderer.swift`).

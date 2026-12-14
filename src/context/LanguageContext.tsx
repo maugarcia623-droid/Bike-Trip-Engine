@@ -12,6 +12,9 @@ export const STORAGE_KEY_LANG = 'velotaf_lang';
 
 export function loadInitialLanguage(): Language {
   try {
+    if (typeof window !== 'undefined' && /^\/fr(\/|$)/i.test(window.location.pathname || '')) {
+      return 'fr';
+    }
     const saved = localStorage.getItem(STORAGE_KEY_LANG);
     if (saved === 'fr' || saved === 'en') {
       return saved;
@@ -34,6 +37,9 @@ export function loadInitialLanguage(): Language {
 
 export function getCurrentLanguage(): Language {
   try {
+    if (typeof window !== 'undefined' && /^\/fr(\/|$)/i.test(window.location.pathname || '')) {
+      return 'fr';
+    }
     const saved = localStorage.getItem(STORAGE_KEY_LANG);
     if (saved === 'fr' || saved === 'en') {
       return saved;

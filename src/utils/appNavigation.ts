@@ -132,10 +132,11 @@ export function getAppPath(
   options?: {
     homeMobileView?: HomeMobileView;
     toolId?: FreeWebToolId;
+    lang?: 'en' | 'fr';
   }
 ): string {
   if (view === 'tools') {
-    return getToolPath(options?.toolId ?? 'hub');
+    return getToolPath(options?.toolId ?? 'hub', options?.lang);
   }
   if (view === 'configurator') {
     return '/setup';

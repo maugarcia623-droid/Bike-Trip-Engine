@@ -78,7 +78,8 @@
             root.setAttribute('data-theme', 'light');
           }
 
-          var savedLang = localStorage.getItem('velotaf_lang');
+          var isFrPath = /^\/fr(\/|$)/i.test(window.location.pathname || '');
+          var savedLang = isFrPath ? 'fr' : localStorage.getItem('velotaf_lang');
           if (!savedLang && typeof navigator !== 'undefined') {
             var navLang = (navigator.language || (navigator.languages && navigator.languages[0]) || '').toLowerCase();
             if (navLang.indexOf('fr') === 0) {

@@ -1,47 +1,170 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://ridecadence.cc/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
+
+  <!-- Tools Hub (EN + FR) -->
   <url>
     <loc>https://ridecadence.cc/tools</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools" />
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://ridecadence.cc/fr/outils</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools" />
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <!-- Tyre Pressure -->
+  <url>
     <loc>https://ridecadence.cc/tools/tyre-pressure</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/tyre-pressure" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/pression-pneus" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/tyre-pressure" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://ridecadence.cc/fr/outils/pression-pneus</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/tyre-pressure" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/pression-pneus" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/tyre-pressure" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Loop Wind Flipper -->
   <url>
     <loc>https://ridecadence.cc/tools/flip-my-loop</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/flip-my-loop" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/sens-boucle-vent" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/flip-my-loop" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://ridecadence.cc/fr/outils/sens-boucle-vent</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/flip-my-loop" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/sens-boucle-vent" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/flip-my-loop" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Fuel Plan -->
   <url>
     <loc>https://ridecadence.cc/tools/fuel-plan</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/fuel-plan" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/nutrition-velo" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/fuel-plan" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://ridecadence.cc/fr/outils/nutrition-velo</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/fuel-plan" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/nutrition-velo" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/fuel-plan" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Water & Bakery Radar -->
   <url>
     <loc>https://ridecadence.cc/tools/water-bakery</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/water-bakery" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/eau-boulangeries-gpx" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/water-bakery" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://ridecadence.cc/fr/outils/eau-boulangeries-gpx</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/water-bakery" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/eau-boulangeries-gpx" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/water-bakery" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- What to Wear -->
   <url>
     <loc>https://ridecadence.cc/tools/what-to-wear</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/what-to-wear" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/tenue-velo" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/what-to-wear" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url>
+    <loc>https://ridecadence.cc/fr/outils/tenue-velo</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/what-to-wear" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/tenue-velo" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/what-to-wear" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Leave-By Clock -->
   <url>
     <loc>https://ridecadence.cc/tools/leave-by</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/leave-by" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/heure-depart-velo" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/leave-by" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://ridecadence.cc/fr/outils/heure-depart-velo</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/leave-by" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/heure-depart-velo" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/leave-by" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Stem Sticker -->
+  <url>
     <loc>https://ridecadence.cc/tools/stem-sticker</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/stem-sticker" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/sticker-potence" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/stem-sticker" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ridecadence.cc/fr/outils/sticker-potence</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/stem-sticker" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/sticker-potence" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/stem-sticker" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Wind Cost -->
+  <url>
+    <loc>https://ridecadence.cc/tools/wind-cost</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/wind-cost" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/cout-du-vent" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/wind-cost" />
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ridecadence.cc/fr/outils/cout-du-vent</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://ridecadence.cc/tools/wind-cost" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://ridecadence.cc/fr/outils/cout-du-vent" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://ridecadence.cc/tools/wind-cost" />
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

@@ -18,6 +18,7 @@ export type FreeWebToolSlug = Exclude<FreeWebToolId, 'hub'>;
 export interface ToolCatalogEntry {
   id: FreeWebToolSlug;
   slug: string;
+  frSlug: string;
   legacyQueryAliases?: string[];
   theme: ToolChipTheme;
   featured: boolean;
@@ -40,6 +41,7 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'fuel-plan',
     slug: 'fuel-plan',
+    frSlug: 'nutrition-velo',
     legacyQueryAliases: ['fuel', 'nutrition'],
     theme: 'emerald',
     featured: true,
@@ -62,6 +64,7 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'flip-my-loop',
     slug: 'flip-my-loop',
+    frSlug: 'sens-boucle-vent',
     legacyQueryAliases: ['flip', 'loop-wind'],
     theme: 'sky',
     featured: true,
@@ -84,6 +87,7 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'water-bakery',
     slug: 'water-bakery',
+    frSlug: 'eau-boulangeries-gpx',
     legacyQueryAliases: ['water', 'bakery', 'resupply'],
     theme: 'teal',
     featured: true,
@@ -106,6 +110,7 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'stem-sticker',
     slug: 'stem-sticker',
+    frSlug: 'sticker-potence',
     legacyQueryAliases: ['sticker', 'top-tube', 'cue-sticker'],
     theme: 'yellow-vest',
     featured: true,
@@ -128,6 +133,7 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'tyre-pressure',
     slug: 'tyre-pressure',
+    frSlug: 'pression-pneus',
     legacyQueryAliases: ['pressure'],
     theme: 'blue',
     featured: false,
@@ -150,6 +156,7 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'what-to-wear',
     slug: 'what-to-wear',
+    frSlug: 'tenue-velo',
     legacyQueryAliases: ['wear', 'kit'],
     theme: 'purple',
     featured: false,
@@ -172,6 +179,7 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'leave-by',
     slug: 'leave-by',
+    frSlug: 'heure-depart-velo',
     legacyQueryAliases: ['commute-clock'],
     theme: 'amber',
     featured: false,
@@ -194,6 +202,7 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'wind',
     slug: 'wind-cost',
+    frSlug: 'cout-du-vent',
     legacyQueryAliases: ['wind', 'wind-cost'],
     theme: 'orange',
     featured: false,
@@ -232,15 +241,22 @@ export function findToolEntryById(id: string | null | undefined): ToolCatalogEnt
       (entry) =>
         entry.id === clean ||
         entry.slug === clean ||
+        entry.frSlug === clean ||
         (entry.legacyQueryAliases && entry.legacyQueryAliases.includes(clean))
     ) || null
   );
 }
 
-export function getToolPath(toolId: FreeWebToolId): string {
-  if (toolId === 'hub') return '/tools';
+export function detectRouteLocaleFromPathname(pathname: string): 'fr' | null {
+  return /^\/fr(\/|$)/i.test(pathname || '') ? 'fr' : null;
+}
+
+export function getToolPath(toolId: FreeWebToolId, lang: 'en' | 'fr' = 'en'): string {
+  const isFr = lang === 'fr';
+  if (toolId === 'hub') return isFr ? '/fr/outils' : '/tools';
   const entry = findToolEntryById(toolId);
-  return entry ? `/tools/${entry.slug}` : '/tools';
+  if (!entry) return isFr ? '/fr/outils' : '/tools';
+  return isFr ? `/fr/outils/${entry.frSlug}` : `/tools/${entry.slug}`;
 }
 
 export function parseToolFromLocation(
@@ -250,14 +266,14 @@ export function parseToolFromLocation(
   const searchParams = new URLSearchParams(loc.search || '');
   const hash = (loc.hash || '').toLowerCase();
 
-  // Clean URL paths: /tools or /tools/<slug>
-  if (pathname === '/tools') {
+  // Clean URL paths: /tools, /tools/<slug>, /fr/outils, /fr/outils/<slug>
+  if (pathname === '/tools' || pathname === '/fr/outils') {
     const queryTool = searchParams.get('tool');
     const matched = findToolEntryById(queryTool);
     return { isToolsRoute: true, toolId: matched ? matched.id : 'hub' };
   }
 
-  const pathMatch = pathname.match(/^\/tools\/([a-z0-9-]+)$/i);
+  const pathMatch = pathname.match(/^\/(?:tools|fr\/outils)\/([a-z0-9-]+)$/i);
   if (pathMatch?.[1]) {
     const matched = findToolEntryById(pathMatch[1]);
     return { isToolsRoute: true, toolId: matched ? matched.id : 'hub' };
@@ -318,4 +334,9 @@ export function applyToolDocumentMeta(toolId: FreeWebToolId | null, lang: 'en' |
   if (ogTitle) ogTitle.setAttribute('content', title);
   const ogDesc = document.querySelector('meta[property="og:description"]');
   if (ogDesc) ogDesc.setAttribute('content', description);
+  if (toolId !== null) {
+    const canonicalUrl = `https://ridecadence.cc${getToolPath(toolId, lang)}`;
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) canonicalEl.setAttribute('href', canonicalUrl);
+  }
 }

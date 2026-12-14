@@ -390,6 +390,7 @@ function AppContent() {
       const targetPath = getAppPath(nextView, {
         homeMobileView: targetMobileView,
         toolId: targetToolId,
+        lang,
       });
       const state = buildNavigationHistoryState(nextView, targetMobileView, targetToolId);
       const currentFull = window.location.pathname + window.location.search + window.location.hash;
@@ -412,6 +413,7 @@ function AppContent() {
     const targetPath = getAppPath(currentView, {
       homeMobileView,
       toolId: toolsInitialTab,
+      lang,
     });
     const state = buildNavigationHistoryState(currentView, homeMobileView, toolsInitialTab);
     window.history.replaceState(state, '', targetPath);

@@ -25,11 +25,15 @@
 - *(Add upcoming feature batches, small UI fixes, or rider-experience ideas here in plain English—any new chat can pick one up cleanly without needing a long "Master chat.")*
 
 ### Growth, Analytics & March 2027 Launch Sprints
-- [ ] **Sprint 2 (Jan 2027) — Founding Riders Outreach, Bilingual `/tools` SEO & ASO Kit:**
-  - Connect the official Gmail plugin and generate Wave 1 personalized EN/FR Founding Rider drafts (20–30 micro-creators + early Wahoo/Garmin testers to unlock Wahoo Production).
-  - Expand `/tools` SEO & AI-search to bilingual EN + FR (`hreflang`, add missing `wind-cost` to `sitemap.xml`, calm below-fold how-to FAQs).
-  - Build EN + FR App Store Optimization (ASO) kit and screenshot layouts.
-  - Activate the Monday 09:00 AM Paris automated Weekly Growth Pulse (`/automation`).
+- [x] **Sprint 2A (Dec 2026) — Bilingual `/tools` SEO, App Store ASO Kit, 15 Wave 1 Gmail Drafts & Weekly Pulse:**
+  - Shipped bilingual EN + FR (`/tools/...` & `/fr/outils/...`) SEO pages with reciprocal `hreflang`, `FAQPage` JSON-LD schema, `wind-cost` in `sitemap.xml`, and calm below-fold Q&As.
+  - Created EN + FR App Store Optimization (ASO) & TestFlight kit (`ios/AppStore/APP_STORE_METADATA.md`).
+  - Created first 15 personalized Wave 1 Founding Rider drafts in `mau@ridecadence.cc` Gmail Drafts (3 early tech/GPS testers + 12 Jan 5–12 sends) and updated `Creator_CRM`.
+  - Created `Cadence Weekly Growth Pulse` scheduled automation (Monday 09:00 AM Paris).
+- [ ] **Sprint 2B (Dec 2026 – Feb 2027) — 3-Phase TestFlight Founding Riders Campaign (Cap: 50–150 Riders):**
+  - **Phase A (Late Dec – Mid Jan, 15–30 riders):** Invite inner circle + first Wahoo/Garmin waitlist signups + 3–5 tech/GPS creators (`Benjamin MT`, `Thierry Crouzet`, `Dave Noakes`, `nakan.ch`, `Outdoor Tech Instructor`) -> stabilize physical iPhone build & apply for Wahoo Production.
+  - **Phase B (Jan 6 – Feb 15, 25–75 riders):** Send Wave 1 EN/FR Founding Rider pitches (12 queued in Gmail Drafts + remaining Wave 1 creators) -> collect polish feedback & line up March launch coverage.
+  - **Phase C (March 1, 2027 — Graduation Day):** Email all TestFlight Founding Riders from `mau@ridecadence.cc` with the live App Store link, personal Lifetime promo code, and a gentle ask for an honest Launch-Day review.
 - [ ] **Sprint 3 (Feb–Mar 2027) — Commercial Launch & Peak Sponsorships:**
   - Execute Financial Plan commercial blockers: wire StoreKit (iOS) + Stripe (Web) paywall for Tier B (€2.99/mo · €24.99/yr · €59.99 Lifetime), upgrade Open-Meteo to Standard and Vercel to Pro, swap Web ArcGIS tiles to OpenFreeMap, remove the `"100% Free — No Pro paywall"` badge in `RideBriefCard.tsx`, and promote the Wahoo Production app.
   - Once March conversion (~3.6–3.9%) is proven in `Weekly_Actuals`, shortlist €150–€250 EN/FR cycling newsletter/creator sponsorships for the April–June peak.
@@ -61,6 +65,7 @@
   - **Wave 1 Niche:** Gravel, bikepacking, and long-day road riders in both English and French (`tu`) from day one, in a warm solo-founder voice.
   - **€0-Extra Analytics & Single Workbook:** Unified Web + iOS scoreboard in Supabase (`app_events` + `launch_waitlist`) paired with Vercel Analytics, synced weekly into `Weekly_Actuals` and `Creator_CRM` inside the Financial Plan workbook (leaving all 4 financial model tabs untouched).
   - **Organic Flywheel & Budget Guardrail:** Build durable zero-maintenance loops (viral `ridecadence.cc` export marks, Web-to-iOS waitlist, bilingual `/tools` SEO, ASO). Keep €0 cash spend until March conversion (~3.6–3.9%) is proven; **don't run cold paid Meta or broad Apple Search Ads** (break-even CPI is €0.72 vs. €2–€6 ad auctions).
+  - **TestFlight Cap Guardrail (50–150 Founding Riders):** Never blast public TestFlight links to thousands before the App Store launch (TestFlight installs don't count toward App Store rankings, can't leave App Store reviews, and force free sandbox purchases). Save the broad public push for the live March 2027 App Store link.
 
 ---
 

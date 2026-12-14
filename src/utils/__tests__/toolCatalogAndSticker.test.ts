@@ -1,10 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  detectRouteLocaleFromPathname,
   findToolEntryById,
   getToolPath,
   parseToolFromLocation,
+  TOOL_CATALOG,
 } from '../toolCatalog';
+import { TOOL_FAQS } from '../../data/toolFaqs';
 import {
   buildStemStickerData,
   STEM_STICKER_PRESETS,
@@ -220,5 +223,35 @@ describe('toolCatalog URL routing, windInsights, and stemSticker generator', () 
     assert.match(formatElevationRealWorldScale(310, 'en')!, /Eiffel Tower/);
     assert.match(formatElevationRealWorldScale(1071, 'en')!, /Alpe d’Huez/);
     assert.match(formatElevationRealWorldScale(1610, 'fr')!, /Mont Ventoux/);
+  });
+
+  it('supports bilingual French /fr/outils routes, locale detection, and EN/FR FAQs', () => {
+    assert.equal(getToolPath('hub', 'fr'), '/fr/outils');
+    assert.equal(getToolPath('fuel-plan', 'fr'), '/fr/outils/nutrition-velo');
+    assert.equal(getToolPath('flip-my-loop', 'fr'), '/fr/outils/sens-boucle-vent');
+    assert.equal(getToolPath('water-bakery', 'fr'), '/fr/outils/eau-boulangeries-gpx');
+    assert.equal(getToolPath('stem-sticker', 'fr'), '/fr/outils/sticker-potence');
+    assert.equal(getToolPath('tyre-pressure', 'fr'), '/fr/outils/pression-pneus');
+    assert.equal(getToolPath('what-to-wear', 'fr'), '/fr/outils/tenue-velo');
+    assert.equal(getToolPath('leave-by', 'fr'), '/fr/outils/heure-depart-velo');
+    assert.equal(getToolPath('wind', 'fr'), '/fr/outils/cout-du-vent');
+
+    assert.equal(detectRouteLocaleFromPathname('/fr/outils/pression-pneus'), 'fr');
+    assert.equal(detectRouteLocaleFromPathname('/tools/tyre-pressure'), null);
+
+    assert.deepEqual(
+      parseToolFromLocation({ pathname: '/fr/outils', search: '', hash: '' }),
+      { isToolsRoute: true, toolId: 'hub' }
+    );
+    for (const entry of TOOL_CATALOG) {
+      assert.deepEqual(
+        parseToolFromLocation({ pathname: `/fr/outils/${entry.frSlug}`, search: '', hash: '' }),
+        { isToolsRoute: true, toolId: entry.id }
+      );
+      assert.ok(TOOL_FAQS[entry.id].en.length >= 3);
+      assert.ok(TOOL_FAQS[entry.id].fr.length >= 3);
+    }
+    assert.ok(TOOL_FAQS.hub.en.length >= 3);
+    assert.ok(TOOL_FAQS.hub.fr.length >= 3);
   });
 });
