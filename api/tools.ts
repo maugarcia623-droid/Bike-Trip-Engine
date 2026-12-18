@@ -1,10 +1,10 @@
-import { TOOL_FAQS, type ToolFaqItem } from '../src/data/toolFaqs';
+import { TOOL_FAQS, type ToolFaqItem } from '../src/data/toolFaqs.js';
 import {
   TOOL_CATALOG,
   TOOL_HUB_META,
   findToolEntryById,
   type FreeWebToolId,
-} from '../src/utils/toolCatalog';
+} from '../src/utils/toolCatalog.js';
 
 const CANONICAL_ORIGIN = 'https://ridecadence.cc';
 

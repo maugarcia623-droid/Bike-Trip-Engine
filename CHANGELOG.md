@@ -10,6 +10,7 @@ All notable changes to **Cadence** (`ridecadence.cc`) are documented in this fil
 ### Changed & Verified
 - **Dec 13–15 Refresh Shipped & Verified:** Verified and committed the iOS Live Ride timeline & checkpoint engines (`LiveActivityPlanEngine`, `LiveRideCheckpointStore`, `LiveTimelineCoordinator`), Ride Passport vintage stamp artwork refinements (`RidePassportEngine`, `VintageStampArtworkView`), and iOS growth telemetry (`AnalyticsService`), alongside publishing the Dec 15 Precision Hairline visual harmonization live to `ridecadence.cc`.
 - **Golden Parity Test Fixes (`GpxSlicerTests`, `StationaryRecoveryTests`, `TimelineTests`, `planShare.golden.json`):** Fixed `ISO8601DateFormatter` fractional-second parsing in 3 Swift tests so `frozenNow` never silently falls back to wall-clock `Date()`, and synced the `bp-power` checklist label in `planShare.golden.json` (`CadenceCore` 75/75 passing, `CadenceServices` 109/109 passing).
+- **SEO `/tools` & `/fr/outils` Runtime Fix (`api/tools.ts`):** Added `.js` ESM import extensions for `toolFaqs` and `toolCatalog` so Vercel's Node.js ESM runtime serves `/tools` and `/fr/outils` cleanly with HTTP 200.
 
 ## [2026-12-15] — Full-App Visual Harmonization (Web & Native iOS)
 
