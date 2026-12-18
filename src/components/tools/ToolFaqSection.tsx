@@ -22,7 +22,7 @@ export const ToolFaqSection: React.FC<ToolFaqSectionProps> = ({
   return (
     <section
       aria-label={isFr ? 'Questions fréquentes' : 'Frequently asked questions'}
-      className={`rounded-card bg-card dark:bg-pod p-4 sm:p-5 ring-1 ring-inset ring-black/8 dark:ring-white/10 shadow-xs space-y-2.5 ${className}`}
+      className={`rounded-card bg-card dark:bg-pod p-4 sm:p-5 ring-1 ring-inset ring-hairline shadow-xs space-y-2.5 ${className}`}
     >
       <h2 className="text-sm sm:text-base font-extrabold font-rounded text-ink tracking-tight px-1">
         {isFr ? 'Questions fréquentes' : 'Quick answers'}

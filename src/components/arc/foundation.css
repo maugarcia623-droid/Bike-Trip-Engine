@@ -22,8 +22,8 @@
   --text-inverse: rgb(var(--ds-ink-inverse, 255 255 255)); /* #FFFFFF */
 
   /* ── Hairline Borders & Concentric Rings ── */
-  --border: rgba(17, 17, 17, 0.11);
-  --border-subtle: rgba(17, 17, 17, 0.06);
+  --border: var(--ds-hairline-strong, rgba(17, 17, 17, 0.11));
+  --border-subtle: var(--ds-hairline, rgba(17, 17, 17, 0.06));
   --border-strong: rgba(17, 17, 17, 0.22);
 
   /* ── Brand Accent: Cadence Volt & High-Visibility Yellow-Vest ── */
@@ -180,8 +180,8 @@
   --text-inverse: rgb(var(--ds-ink-inverse, 12 12 14));    /* #0C0C0E */
 
   /* ── Night Hairline Borders ── */
-  --border: rgba(255, 255, 255, 0.11);
-  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border: var(--ds-hairline-strong, rgba(255, 255, 255, 0.13));
+  --border-subtle: var(--ds-hairline, rgba(255, 255, 255, 0.085));
   --border-strong: rgba(255, 255, 255, 0.22);
 
   /* ── Night Brand Accent: Volt & Yellow-Vest Dark Matrix ── */

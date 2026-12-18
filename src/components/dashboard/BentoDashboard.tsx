@@ -1212,7 +1212,7 @@ export const BentoDashboard: React.FC<BentoDashboardProps> = ({
               role="tablist"
               aria-label={isFr ? 'Sections détaillées du plan' : 'Ride plan sections'}
               data-testid="layer2-tab-bar"
-              className="flex sm:inline-flex items-center gap-1 p-1.5 h-[44px] rounded-full bg-card shadow-xs overflow-x-auto no-scrollbar w-full sm:w-auto max-w-full scroll-smooth"
+              className="flex sm:inline-flex items-center gap-1 p-1.5 h-[44px] rounded-full bg-card ring-1 ring-inset ring-hairline shadow-xs overflow-x-auto no-scrollbar w-full sm:w-auto max-w-full scroll-smooth"
             >
               {(
                 [

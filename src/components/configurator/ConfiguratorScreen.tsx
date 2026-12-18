@@ -1578,7 +1578,7 @@ export const ConfiguratorScreen: React.FC<ConfiguratorScreenProps> = ({
               ref={stepTabsRef}
               role="tablist"
               aria-label={isFr ? 'Étapes de configuration' : 'Configuration steps'}
-              className="flex sm:inline-flex items-center p-1 sm:p-1.5 gap-1.5 rounded-full bg-card dark:bg-pod shadow-xs w-full sm:w-auto max-w-full overflow-x-auto no-scrollbar snap-x scroll-smooth"
+              className="flex sm:inline-flex items-center p-1 sm:p-1.5 gap-1.5 rounded-full bg-card dark:bg-pod ring-1 ring-inset ring-hairline shadow-xs w-full sm:w-auto max-w-full overflow-x-auto no-scrollbar snap-x scroll-smooth"
             >
               {stepOptions.map((step) => {
                 const StepIcon = step.icon;
@@ -1661,7 +1661,7 @@ export const ConfiguratorScreen: React.FC<ConfiguratorScreenProps> = ({
                         </span>
                       </Button>
                     ) : (
-                      <div className="grid grid-cols-3 sm:inline-flex items-center p-1 gap-1 rounded-full bg-pod w-full sm:w-auto">
+                      <div className="grid grid-cols-3 sm:inline-flex items-center p-1 gap-1 rounded-full bg-pod ring-1 ring-inset ring-hairline w-full sm:w-auto">
                         {(
                           [
                             { id: 'corridor', label: t('routeModeCorridor') },

@@ -707,7 +707,7 @@ export const RideModeOverlay: React.FC<RideModeOverlayProps> = ({
           return (
             <div
               data-testid="ride-mode-conditions-strip"
-              className="flex flex-wrap items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-pod bg-card border border-ink/15 dark:border-white/15 shadow-xs shrink-0 text-xs font-rounded font-bold text-ink"
+              className="flex flex-wrap items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-pod bg-card ring-1 ring-inset ring-hairline shadow-xs shrink-0 text-xs font-rounded font-bold text-ink"
             >
               {!hasAnyHazard ? (
                 <span className="text-xs font-rounded font-semibold text-ink-secondary">
@@ -768,7 +768,7 @@ export const RideModeOverlay: React.FC<RideModeOverlayProps> = ({
           {/* 1. Primary Telemetry: Live Speed & Distance Remaining (Full-width stacked on mobile, 2-col on sm+) */}
           <section className="flex-[2.2] sm:flex-[1.3] flex flex-col sm:grid sm:grid-cols-2 gap-2 sm:gap-3.5">
             {/* Live Speed */}
-            <div className="flex-1 min-w-0 bg-card rounded-card px-4 py-2.5 sm:p-5 border border-ink/10 dark:border-white/10 shadow-sm flex flex-col justify-between">
+            <div className="flex-1 min-w-0 bg-card rounded-card px-4 py-2.5 sm:p-5 ring-1 ring-inset ring-hairline shadow-sm flex flex-col justify-between">
               <div className="flex items-center justify-between text-xs font-rounded font-bold uppercase tracking-wider text-ink-secondary">
                 <span className="inline-flex items-center gap-1.5">
                   <Gauge className="w-4 h-4 text-ink" />
@@ -793,7 +793,7 @@ export const RideModeOverlay: React.FC<RideModeOverlayProps> = ({
             </div>
 
             {/* Distance Remaining / Covered */}
-            <div className="flex-1 min-w-0 bg-card rounded-card px-4 py-2.5 sm:p-5 border border-ink/10 dark:border-white/10 shadow-sm flex flex-col justify-between">
+            <div className="flex-1 min-w-0 bg-card rounded-card px-4 py-2.5 sm:p-5 ring-1 ring-inset ring-hairline shadow-sm flex flex-col justify-between">
               <div className="flex items-center justify-between text-xs font-rounded font-bold uppercase tracking-wider text-ink-secondary">
                 <span>{t('rideModeRemainingLabel')}</span>
                 <span className="tnum">
@@ -823,7 +823,7 @@ export const RideModeOverlay: React.FC<RideModeOverlayProps> = ({
           {/* 2. Next Turn & Next Pinned / Fallback Resupply Stop */}
           <section className="flex-[1.7] sm:flex-1 flex flex-col sm:grid sm:grid-cols-2 gap-2 sm:gap-3.5">
             {/* Next Turn */}
-            <div className="flex-1 min-w-0 bg-card rounded-card px-4 py-2.5 sm:p-4 border border-ink/10 dark:border-white/10 flex items-center gap-3.5">
+            <div className="flex-1 min-w-0 bg-card rounded-card px-4 py-2.5 sm:p-4 ring-1 ring-inset ring-hairline flex items-center gap-3.5">
               <div
                 className={`w-11 h-11 sm:w-12 sm:h-12 rounded-pod flex items-center justify-center shrink-0 ${CHIP_TOKENS['yellow-vest'].surface} ${CHIP_TOKENS['yellow-vest'].primary} ${CHIP_RING_BASE} ${CHIP_TOKENS['yellow-vest'].selectedRing} ${CHIP_DUOTONE_ISOLATION_CLASSES}`}
               >
@@ -843,7 +843,7 @@ export const RideModeOverlay: React.FC<RideModeOverlayProps> = ({
             </div>
 
             {/* Next Pinned / Fallback Resupply Stop */}
-            <div className="flex-1 min-w-0 bg-card rounded-card px-4 py-2.5 sm:p-4 border border-ink/10 dark:border-white/10 flex items-center gap-3.5">
+            <div className="flex-1 min-w-0 bg-card rounded-card px-4 py-2.5 sm:p-4 ring-1 ring-inset ring-hairline flex items-center gap-3.5">
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-pod bg-pod flex items-center justify-center shrink-0">
                 <StopCategoryIcon amenity={nextStop?.amenity} />
               </div>
@@ -886,7 +886,7 @@ export const RideModeOverlay: React.FC<RideModeOverlayProps> = ({
           </section>
 
           {/* 3. Fueling & Hydration Timer Countdown */}
-          <section className="flex-[1.35] sm:flex-1 bg-card rounded-card px-4 py-3 sm:p-5 border border-ink/10 dark:border-white/10 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+          <section className="flex-[1.35] sm:flex-1 bg-card rounded-card px-4 py-3 sm:p-5 ring-1 ring-inset ring-hairline shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-pod bg-pod flex items-center justify-center shrink-0">
                 <Timer className="w-5 h-5 sm:w-6 sm:h-6 text-ink" />
@@ -930,7 +930,7 @@ export const RideModeOverlay: React.FC<RideModeOverlayProps> = ({
                   hasUserPrimedAudioRef.current = true;
                   setFuelSecondsLeft(intervalSeconds);
                 }}
-                className="min-h-[44px] sm:min-h-[48px] px-5 rounded-full bg-pod hover:bg-chip border border-ink/10 dark:border-white/10 text-xs sm:text-sm font-rounded font-extrabold text-ink inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] sm:min-h-[48px] px-5 rounded-full bg-pod hover:bg-chip ring-1 ring-inset ring-hairline text-xs sm:text-sm font-rounded font-extrabold text-ink inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <TimerReset className="w-4 h-4 shrink-0" />
                 <span>{t('rideModeResetTimer')}</span>

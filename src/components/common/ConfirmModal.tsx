@@ -51,7 +51,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       onClose={onClose}
       labelledBy={titleId}
       zIndexClass="z-[1200]"
-      panelClassName="w-full max-w-md bg-card text-ink rounded-card p-5 sm:p-6 shadow-2xl border border-black/10 dark:border-white/10 animate-apple-modal"
+      panelClassName="w-full max-w-md bg-card text-ink rounded-card p-5 sm:p-6 shadow-2xl ring-1 ring-inset ring-hairline-strong animate-apple-modal"
     >
       <div className="flex items-start justify-between gap-3">
         <h2

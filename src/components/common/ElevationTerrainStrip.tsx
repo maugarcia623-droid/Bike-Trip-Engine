@@ -181,7 +181,7 @@ export const ElevationTerrainStrip: React.FC<ElevationTerrainStripProps> = ({
   }, [hoverIdx, surfaceBreakdown]);
 
   return (
-    <div className="rounded-card bg-card text-ink border border-ink/5 dark:border-white/5 overflow-hidden transition-colors">
+    <div className="rounded-card bg-card text-ink ring-1 ring-inset ring-hairline overflow-hidden transition-colors">
       {/* Collapsible Header Toggle */}
       <button
         type="button"

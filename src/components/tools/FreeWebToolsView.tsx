@@ -266,7 +266,7 @@ export const FreeWebToolsView: React.FC<FreeWebToolsViewProps> = ({
                 key={card.id}
                 type="button"
                 onClick={() => navigateTool(card.id)}
-                className={`group rounded-[26px] sm:rounded-card bg-card hover:bg-card/95 dark:hover:bg-pod p-4 sm:p-6 min-h-[220px] sm:min-h-[258px] flex flex-col justify-between text-left shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 dark:focus-visible:ring-white/30 animate-apple-in stagger-${Math.min(6, idx + 1)}`}
+                className={`group rounded-[26px] sm:rounded-card bg-card hover:bg-card/95 dark:hover:bg-pod p-4 sm:p-6 min-h-[220px] sm:min-h-[258px] flex flex-col justify-between text-left ring-1 ring-inset ring-hairline shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30 dark:focus-visible:ring-white/30 animate-apple-in stagger-${Math.min(6, idx + 1)}`}
               >
                 {/* Top-left circular icon badge */}
                 <div
@@ -299,7 +299,7 @@ export const FreeWebToolsView: React.FC<FreeWebToolsViewProps> = ({
           <button
             type="button"
             onClick={() => navigateTool('stem-sticker')}
-            className="group w-full rounded-[26px] sm:rounded-card bg-card hover:bg-card/95 dark:hover:bg-pod p-4 sm:p-5 flex items-center justify-between gap-4 text-left shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30"
+            className="group w-full rounded-[26px] sm:rounded-card bg-card hover:bg-card/95 dark:hover:bg-pod p-4 sm:p-5 flex items-center justify-between gap-4 text-left ring-1 ring-inset ring-hairline shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30"
           >
             <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
               <div

@@ -423,7 +423,7 @@ export const RiderBikeSpecsModal: React.FC<RiderBikeSpecsModalProps> = ({
       <div
         role="tablist"
         aria-label={isFr ? 'Sections des réglages' : 'Settings sections'}
-        className="grid grid-cols-3 gap-1.5 p-1.5 rounded-full bg-pod mb-4 shrink-0"
+        className="grid grid-cols-3 gap-1.5 p-1.5 rounded-full bg-pod ring-1 ring-inset ring-hairline mb-4 shrink-0"
       >
         <Button variant="ghost"
           type="button"
@@ -432,7 +432,7 @@ export const RiderBikeSpecsModal: React.FC<RiderBikeSpecsModalProps> = ({
           onClick={() => setActiveTab('rider')}
           className={`flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-2.5 sm:px-4 rounded-full text-xs sm:text-[13px] font-rounded transition-all cursor-pointer ${CHIP_DUOTONE_ISOLATION_CLASSES} ${
             activeTab === 'rider'
-              ? 'bg-card text-ink font-bold shadow-xs ring-1 ring-inset ring-ink/10 dark:ring-white/10'
+              ? 'bg-card text-ink font-bold shadow-xs ring-1 ring-inset ring-hairline-strong'
               : 'text-ink-muted hover:text-ink font-semibold'
           }`}
         >
@@ -446,7 +446,7 @@ export const RiderBikeSpecsModal: React.FC<RiderBikeSpecsModalProps> = ({
           onClick={() => setActiveTab('bike')}
           className={`flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-2.5 sm:px-4 rounded-full text-xs sm:text-[13px] font-rounded transition-all cursor-pointer ${CHIP_DUOTONE_ISOLATION_CLASSES} ${
             activeTab === 'bike'
-              ? 'bg-card text-ink font-bold shadow-xs ring-1 ring-inset ring-ink/10 dark:ring-white/10'
+              ? 'bg-card text-ink font-bold shadow-xs ring-1 ring-inset ring-hairline-strong'
               : 'text-ink-muted hover:text-ink font-semibold'
           }`}
         >
@@ -460,7 +460,7 @@ export const RiderBikeSpecsModal: React.FC<RiderBikeSpecsModalProps> = ({
           onClick={() => setActiveTab('pantry')}
           className={`flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-2.5 sm:px-4 rounded-full text-xs sm:text-[13px] font-rounded transition-all cursor-pointer ${CHIP_DUOTONE_ISOLATION_CLASSES} ${
             activeTab === 'pantry'
-              ? 'bg-card text-ink font-bold shadow-xs ring-1 ring-inset ring-ink/10 dark:ring-white/10'
+              ? 'bg-card text-ink font-bold shadow-xs ring-1 ring-inset ring-hairline-strong'
               : 'text-ink-muted hover:text-ink font-semibold'
           }`}
         >

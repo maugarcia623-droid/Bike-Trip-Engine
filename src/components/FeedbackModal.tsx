@@ -169,7 +169,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
       labelledBy={titleId}
       zIndexClass="z-[1000]"
       backdropClassName="bg-black/75 dark:bg-black/85 backdrop-blur-sm"
-      panelClassName="relative w-full max-w-lg bg-card text-ink rounded-card p-5 sm:p-6 shadow-2xl border border-black/10 dark:border-white/10 transition-colors my-auto overflow-y-auto animate-apple-modal"
+      panelClassName="relative w-full max-w-lg bg-card text-ink rounded-card p-5 sm:p-6 shadow-2xl ring-1 ring-inset ring-hairline-strong transition-colors my-auto overflow-y-auto animate-apple-modal"
     >
         {/* ── Modal Header ── */}
         <div className="flex items-start justify-between gap-3 pb-3 mb-4 border-b border-ink/5 dark:border-white/10 shrink-0 animate-apple-in stagger-1">

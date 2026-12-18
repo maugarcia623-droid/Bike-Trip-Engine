@@ -51,6 +51,11 @@ export default {
           line: 'rgb(var(--ds-ink) / 0.1)',
         },
         dropdown: 'rgb(var(--ds-card) / <alpha-value>)',
+        hairline: {
+          DEFAULT: 'var(--ds-hairline)',
+          subtle: 'var(--ds-hairline-subtle)',
+          strong: 'var(--ds-hairline-strong)',
+        },
       },
       zIndex: {
         '-1': '-1',

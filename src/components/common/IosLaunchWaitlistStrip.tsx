@@ -113,7 +113,7 @@ export const IosLaunchWaitlistStrip: React.FC<IosLaunchWaitlistStripProps> = ({
     return (
       <section
         aria-label={isFr ? 'Liste d’attente iPhone' : 'iPhone early access'}
-        className={`rounded-card bg-card dark:bg-pod p-4 sm:p-5 ring-1 ring-inset ring-black/8 dark:ring-white/10 shadow-xs flex items-center justify-between gap-3 ${className}`}
+        className={`rounded-card bg-card dark:bg-pod p-4 sm:p-5 ring-1 ring-inset ring-hairline shadow-xs flex items-center justify-between gap-3 ${className}`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <span
@@ -153,7 +153,7 @@ export const IosLaunchWaitlistStrip: React.FC<IosLaunchWaitlistStripProps> = ({
   return (
     <section
       aria-label={isFr ? 'Cadence sur iPhone' : 'Cadence for iPhone'}
-      className={`relative rounded-card bg-card dark:bg-pod p-4 sm:p-5 ring-1 ring-inset ring-black/8 dark:ring-white/10 shadow-xs ${className}`}
+      className={`relative rounded-card bg-card dark:bg-pod p-4 sm:p-5 ring-1 ring-inset ring-hairline shadow-xs ${className}`}
     >
       <button
         type="button"

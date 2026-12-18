@@ -1408,6 +1408,13 @@ export const HeroRouteCard: React.FC<HeroRouteCardProps> = ({
         )}
       </div>
 
+      {!isMapFullscreen && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-30 rounded-card ring-1 ring-inset ring-hairline"
+        />
+      )}
+
       <div
         className={`relative z-20 p-4 flex flex-col justify-between pointer-events-none ${
           isMapFullscreen

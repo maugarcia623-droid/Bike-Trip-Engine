@@ -69,11 +69,25 @@ Dark Mode Hierarchy:
 | :--- | :--- | :--- | :--- | :--- |
 | `--ds-canvas` | `bg-canvas` | `#E5E3DD` (Warm Grey) | `#000000` (Pitch Black) | Viewport background |
 | `--ds-well` | `bg-well` | `#DBD8D1` (Recessed) | `#0D0D0F` (Dark Well) | Outer track wells, scroll trays |
-| `--ds-card` | `bg-card` | `#FFFFFF` (Crisp White) | `#161618` (Carbon Grey) | Primary bento cards (borderless) |
+| `--ds-card` | `bg-card` | `#FFFFFF` (Crisp White) | `#161618` (Carbon Grey) | Primary bento cards (subtle machined hairline rim, zero layout shift) |
 | `--ds-pod` | `bg-pod` | `#F4F3EF` (Warm White) | `#202023` (Recessed Pod) | Sub-cards, metric containers |
 | `--ds-chip` | `bg-chip` | `#EBE9E3` (Muted Warm) | `#2C2C30` (Input Pill) | Interactive pill background |
 | `--ds-chip-hover` | `hover:bg-chip-hover` | `#E0DDD5` | `#38383D` | Hover state for pills |
 | `--ds-elevated` | `bg-elevated` | `#111111` (Dark Accent) | `#303034` (Elevated Pod) | Active tab or elevated capsule |
+
+### Precision Hairline Surface System (Zero Layout Shift)
+
+Cards, nested pods, and segmented control tracks carry a whisper-thin `1px` / `1pt` machined hairline rim inspired by the Live Ride cockpit:
+
+| Token (Web / iOS) | Light Mode | Dark Mode | Role |
+| :--- | :--- | :--- | :--- |
+| `--ds-hairline` / `CadenceColors.hairline` | `rgba(17, 17, 17, 0.06)` | `rgba(255, 255, 255, 0.085)` | Primary cards, segmented tracks, secondary action pills |
+| `--ds-hairline-subtle` / `CadenceColors.hairlineSubtle` | `rgba(17, 17, 17, 0.045)` | `rgba(255, 255, 255, 0.06)` | Nested pods, sub-pods, circular icon wrappers |
+| `--ds-hairline-strong` / `CadenceColors.hairlineStrong` | `rgba(17, 17, 17, 0.11)` | `rgba(255, 255, 255, 0.13)` | Active segmented pills, floating modals, toasts |
+| `--ds-divider` / `CadenceColors.dividerHairline` | `rgba(17, 17, 17, 0.07)` | `rgba(255, 255, 255, 0.08)` | Horizontal row dividers inside cards |
+
+- **Card Headers (iOS & Web):** Prefer tinted **rounded-square Keyline icon badges** (`CadenceIconBadge(..., shape: .rounded)` / `IconBadge shape="rounded"`) over monochrome SF Symbols or raw circles so secondary screens (*Settings*, *Export*, *Garage*, *Multi-Tool*, *Onboarding*) match *Ride Plan* and *Live Ride*.
+- **Native iOS Controls:** Never use raw `.pickerStyle(.segmented)`, `.buttonStyle(.bordered)`, or `.textFieldStyle(.roundedBorder)` — always use `CadenceSegmentedControl`, `CadenceSecondaryButton` / `CadenceDestructiveButton` / `YellowVestButton`, and `ConcentricPod`-wrapped inputs.
 
 ### Ink & Typography Hierarchy (WCAG AAA/AA Compliant)
 
@@ -324,7 +338,7 @@ export const Card: React.FC<CardProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div className="flex items-start gap-3 min-w-0">
             {icon && (
-              <div className="w-9 h-9 rounded-full bg-pod flex items-center justify-center text-ink shrink-0 mt-0.5">
+              <div className="w-9 h-9 rounded-full bg-pod ring-1 ring-inset ring-hairline-subtle flex items-center justify-center text-ink shrink-0 mt-0.5">
                 {icon}
               </div>
             )}

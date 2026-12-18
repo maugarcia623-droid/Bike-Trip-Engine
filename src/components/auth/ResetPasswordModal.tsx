@@ -75,7 +75,7 @@ export const ResetPasswordModal: React.FC = () => {
       closeOnBackdrop={!isLoading}
       labelledBy={titleId}
       zIndexClass="z-[1000]"
-      panelClassName="bg-card text-ink border border-black/10 dark:border-white/10 rounded-card p-6 sm:p-8 max-w-md w-full shadow-2xl relative my-auto overflow-y-auto animate-apple-modal"
+      panelClassName="bg-card text-ink ring-1 ring-inset ring-hairline-strong rounded-card p-6 sm:p-8 max-w-md w-full shadow-2xl relative my-auto overflow-y-auto animate-apple-modal"
     >
       {/* Dismiss Button */}
       <Button

@@ -29,7 +29,7 @@ export const ModalPortal: React.FC<ModalPortalProps> = ({
   closeOnBackdrop = true,
   closeOnEscape = true,
   backdropClassName = 'bg-black/65 dark:bg-black/80 backdrop-blur-sm',
-  panelClassName = 'w-full max-w-md bg-card text-ink rounded-card p-5 sm:p-6 shadow-2xl border border-black/10 dark:border-white/10 animate-apple-modal',
+  panelClassName = 'w-full max-w-md bg-card text-ink rounded-card p-5 sm:p-6 shadow-2xl ring-1 ring-inset ring-hairline-strong animate-apple-modal',
   children,
 }) => {
   useEffect(() => {

@@ -144,7 +144,7 @@ export const CompactTripCard: React.FC<CompactTripCardProps> = ({
             onClick();
           }
         }}
-        className="w-[268px] shrink-0 snap-start rounded-card p-3.5 bg-card text-ink border border-ink/5 dark:border-white/5 shadow-xs flex flex-col justify-between gap-3 cursor-pointer transition-all active:scale-[0.98]"
+        className="w-[268px] shrink-0 snap-start rounded-card p-3.5 bg-card text-ink ring-1 ring-inset ring-hairline shadow-xs flex flex-col justify-between gap-3 cursor-pointer transition-all active:scale-[0.98]"
       >
         <div className="flex items-center gap-2 flex-wrap">
           <Badge variant={dateInfo.countdownVariant} size="md" icon={Calendar} className="h-9 tnum">

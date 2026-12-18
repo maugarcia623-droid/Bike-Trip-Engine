@@ -150,7 +150,7 @@ export const AuthModal: React.FC = () => {
       onClose={closeAuthModal}
       labelledBy={titleId}
       zIndexClass="z-[1000]"
-      panelClassName="bg-card text-ink border border-black/10 dark:border-white/10 rounded-card p-6 sm:p-8 max-w-md w-full shadow-2xl relative my-auto overflow-y-auto animate-apple-modal"
+      panelClassName="bg-card text-ink ring-1 ring-inset ring-hairline-strong rounded-card p-6 sm:p-8 max-w-md w-full shadow-2xl relative my-auto overflow-y-auto animate-apple-modal"
     >
       {/* Dismiss Button */}
       <Button
@@ -185,7 +185,7 @@ export const AuthModal: React.FC = () => {
         </p>
 
         {/* Tab Switcher: Log In vs Sign Up */}
-        <div className="flex rounded-full bg-pod p-1 mb-6 border border-ink/5">
+        <div className="flex rounded-full bg-pod p-1 mb-6 ring-1 ring-inset ring-hairline">
           <Button
             variant="ghost"
             size="sm"

@@ -43,7 +43,7 @@ export const LongRouteChoiceModal: React.FC<LongRouteChoiceModalProps> = ({
       closeOnEscape={false}
       labelledBy="long-route-choice-title"
       zIndexClass="z-[1150]"
-      panelClassName="w-full max-w-[440px] bg-pod text-ink rounded-card p-5 sm:p-6 shadow-2xl border border-black/10 dark:border-white/10 animate-apple-modal"
+      panelClassName="w-full max-w-[440px] bg-pod text-ink rounded-card p-5 sm:p-6 shadow-2xl ring-1 ring-inset ring-hairline-strong animate-apple-modal"
     >
       {/* Header (no close button — user chooses an explicit action below) */}
       <div className="flex items-center gap-3 min-w-0">

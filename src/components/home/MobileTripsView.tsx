@@ -230,7 +230,7 @@ export const MobileTripsView: React.FC<MobileTripsViewProps> = ({
                     className={`min-h-[40px] py-2 px-3 rounded-full text-xs font-semibold flex items-center gap-2 transition-all duration-150 active:scale-[0.98] cursor-pointer shrink-0 ${
                       isSelected
                         ? tab.selectedClasses
-                        : 'bg-card hover:bg-pod text-ink-secondary hover:text-ink border border-ink/5 dark:border-white/5'
+                        : 'bg-card hover:bg-pod text-ink-secondary hover:text-ink ring-1 ring-inset ring-hairline'
                     }`}
                   >
                     <IconComponent
@@ -259,7 +259,7 @@ export const MobileTripsView: React.FC<MobileTripsViewProps> = ({
             {plannedTrips.map(renderTripItem)}
           </div>
         ) : trips.length > 0 && completedTrips.length === 0 ? (
-          <div className="rounded-card bg-card border border-ink/10 dark:border-white/10 p-8 text-center shadow-xs space-y-3">
+          <div className="rounded-card bg-card ring-1 ring-inset ring-hairline p-8 text-center shadow-xs space-y-3">
             <h3 className="text-base font-semibold text-ink">{t('noFilteredProfilesTitle')}</h3>
             <p className="text-xs text-ink-muted max-w-sm mx-auto">{t('noFilteredProfilesDesc')}</p>
             <Button
@@ -272,7 +272,7 @@ export const MobileTripsView: React.FC<MobileTripsViewProps> = ({
             </Button>
           </div>
         ) : trips.length === 0 ? (
-          <div className="rounded-card bg-card border border-ink/10 dark:border-white/10 p-8 text-center shadow-xs space-y-4">
+          <div className="rounded-card bg-card ring-1 ring-inset ring-hairline p-8 text-center shadow-xs space-y-4">
             <div className="w-12 h-12 rounded-full bg-pod flex items-center justify-center mx-auto text-ink-muted">
               <Sparkle className="w-6 h-6 text-volt-dim dark:text-volt" />
             </div>

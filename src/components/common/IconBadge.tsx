@@ -79,7 +79,7 @@ export const IconBadge: React.FC<IconBadgeProps> = ({
           tokens.primary,
           CHIP_DUOTONE_ISOLATION_CLASSES,
           CHIP_RING_BASE,
-          isSelected ? tokens.selectedRing : CHIP_RING_UNSELECTED,
+          isSelected ? tokens.selectedRing : 'ring-1 ring-inset ring-current/[0.15]',
           !solidBacker && className
         )
       )}
