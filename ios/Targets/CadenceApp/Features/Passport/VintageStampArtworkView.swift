@@ -2,15 +2,35 @@ import SwiftUI
 import CadenceCore
 import CadenceDesignSystem
 
-// MARK: - Adaptive Vintage Ink Palette Helpers
+// MARK: - 4-Tone Cadence Brand Palette Helpers
 
 public extension PassportInkColor {
-    /// Adaptive ink color tuned for warm parchment in Light Mode and rich matte cards in OLED Dark Mode.
+    /// Foreground accent color used for chips, badges, and progress rings.
     var color: Color {
         CadenceColors.adaptive(lightHex: lightHex, darkHex: darkHex)
     }
 
-    /// Subtle tinted paper wash used behind active swatches and badges.
+    /// Vibrant primary outer stamp body color (adapts smoothly between Light & OLED Dark Mode).
+    var surfaceDefault: Color {
+        CadenceColors.adaptive(lightHex: surfaceDefaultHex, darkHex: surfaceDarkModeHex)
+    }
+
+    /// Outer rim / highlight / snow-peak accent color (adapts smoothly between Light & OLED Dark Mode).
+    var surfaceLighter: Color {
+        CadenceColors.adaptive(lightHex: surfaceLighterHex, darkHex: surfaceDarkModeLighterHex)
+    }
+
+    /// Inner medallion / pill fill (warm cream tint in Light Mode, deep tonal jewel in Dark Mode).
+    var surfaceSubtle: Color {
+        CadenceColors.adaptive(lightHex: surfaceSubtleHex, darkHex: surfaceDarkModeSubtleHex)
+    }
+
+    /// High-contrast typography, spoke, and icon ink (deep dark ink in Light Mode, luminous tint in Dark Mode).
+    var surfaceDarker: Color {
+        CadenceColors.adaptive(lightHex: surfaceDarkerHex, darkHex: surfaceDarkModeDarkerHex)
+    }
+
+    /// Subtle tinted wash behind active swatches, mood pills, and badges.
     var softWash: Color {
         CadenceColors.adaptive(
             lightHex: tintLightHex,
@@ -19,14 +39,6 @@ public extension PassportInkColor {
             darkAlpha: 0.16
         )
     }
-
-    #if canImport(UIKit)
-    /// Fixed deep rubber-stamp ink color for warm cream paper postcard exports.
-    var paperUIColor: UIColor {
-        let rgb = CadenceColorContrast.rgbComponents(from: lightHex) ?? (0.15, 0.15, 0.15)
-        return UIColor(red: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1.0)
-    }
-    #endif
 }
 
 public extension PassportRideMood {
@@ -46,10 +58,10 @@ public extension PassportRideMood {
 public extension PassportStampStyle {
     var keylineIcon: CadenceIconName {
         switch self {
-        case .brevetSeal: return .sparkles
-        case .alpineCol: return .mountain
-        case .cafeTicket: return .coffee
-        case .compassVisa: return .compass
+        case .distance: return .route
+        case .elapsedTime: return .timer
+        case .speed: return .gauge
+        case .elevation: return .mountain
         }
     }
 }
@@ -62,7 +74,7 @@ public enum PassportPaperPalette {
         lightHex: "#FAF8F2",
         darkHex: "#18181B"
     )
-    /// Slightly recessed cover/binding linen tone.
+    /// V1 warm charcoal-linen cover tone.
     public static let coverBackground = CadenceColors.adaptive(
         lightHex: "#1F2421",
         darkHex: "#131614"
@@ -83,11 +95,158 @@ public enum PassportPaperPalette {
     )
 }
 
-// MARK: - VintageStampArtworkView
+// MARK: - Native SwiftUI Figma Stamp Silhouettes
 
-/// Custom vector + Canvas rubber-stamp renderer for Cadence's Ride Passport.
-/// Renders four bespoke vintage stamp styles at any scale, either freshly inked
-/// or as a dashed pencil ghost outline awaiting the rider's stamp press.
+/// Plump symmetrical rounded diamond-lozenge matching Figma's Distance stamp (`291:819`, `1.59 : 1`).
+public struct DistanceDiamondLozengeShape: Shape {
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        let cx = rect.midX
+        let cy = rect.midY
+
+        // Analytical tangent vertices so the rounded left/right semicircular lobes
+        // and wide top/bottom arcs sit flush against rect bounds with G1 continuity.
+        let rSide = h * 0.235
+        let rTop = h * 0.44
+        let alpha = atan2(h * 0.5, w * 0.5)
+        let sinA = max(0.2, sin(alpha))
+        let cosA = max(0.2, cos(alpha))
+
+        let extX = rSide * (1.0 / sinA - 1.0)
+        let extY = rTop * (1.0 / cosA - 1.0)
+
+        let topV = CGPoint(x: cx, y: rect.minY - extY)
+        let rightV = CGPoint(x: rect.maxX + extX, y: cy)
+        let bottomV = CGPoint(x: cx, y: rect.maxY + extY)
+        let leftV = CGPoint(x: rect.minX - extX, y: cy)
+
+        let startMid = CGPoint(x: (leftV.x + topV.x) * 0.5, y: (leftV.y + topV.y) * 0.5)
+
+        var path = Path()
+        path.move(to: startMid)
+        path.addArc(tangent1End: topV, tangent2End: rightV, radius: rTop)
+        path.addArc(tangent1End: rightV, tangent2End: bottomV, radius: rSide)
+        path.addArc(tangent1End: bottomV, tangent2End: leftV, radius: rTop)
+        path.addArc(tangent1End: leftV, tangent2End: topV, radius: rSide)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Smooth rounded hexagon used for both Time's outer silhouette (`pointOnHorizontal: true`)
+/// and Elevation's inner soft medallion (`pointOnHorizontal: false`).
+public struct RoundedHexagonShape: Shape {
+    public var pointOnHorizontal: Bool
+    public var cornerRadiusFraction: CGFloat
+
+    public init(pointOnHorizontal: Bool = true, cornerRadiusFraction: CGFloat = 0.22) {
+        self.pointOnHorizontal = pointOnHorizontal
+        self.cornerRadiusFraction = cornerRadiusFraction
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let cx = rect.midX
+        let cy = rect.midY
+        let rx = rect.width * 0.5
+        let ry = rect.height * 0.5
+
+        // Vertices scaled cleanly into the target aspect rect
+        let anglesDeg: [Double] = pointOnHorizontal
+            ? [0, 60, 120, 180, 240, 300]
+            : [-90, -30, 30, 90, 150, 210]
+
+        let rawPts: [CGPoint] = anglesDeg.map { deg in
+            let rad = deg * .pi / 180.0
+            let ux = cos(rad)
+            let uy = sin(rad)
+            return CGPoint(x: ux, y: uy)
+        }
+
+        let maxX = rawPts.map { abs($0.x) }.max() ?? 1.0
+        let maxY = rawPts.map { abs($0.y) }.max() ?? 1.0
+
+        // Expand slightly so rounded corners kiss the bounding rect cleanly
+        let cornerR = min(rect.width, rect.height) * cornerRadiusFraction
+        let expand = 1.0 + (cornerR / max(1, min(rect.width, rect.height))) * 0.22
+
+        let pts: [CGPoint] = rawPts.map { p in
+            CGPoint(
+                x: cx + (p.x / maxX) * rx * expand,
+                y: cy + (p.y / maxY) * ry * expand
+            )
+        }
+
+        var rawPath = Path()
+        let firstMid = CGPoint(x: (pts[5].x + pts[0].x) * 0.5, y: (pts[5].y + pts[0].y) * 0.5)
+        rawPath.move(to: firstMid)
+        for i in 0..<6 {
+            let v = pts[i]
+            let next = pts[(i + 1) % 6]
+            rawPath.addArc(tangent1End: v, tangent2End: next, radius: cornerR)
+        }
+        rawPath.closeSubpath()
+
+        // Normalize bounding box to fit `rect` cleanly
+        let bounds = rawPath.boundingRect
+        guard bounds.width > 0.1, bounds.height > 0.1 else { return rawPath }
+        let sx = rect.width / bounds.width
+        let sy = rect.height / bounds.height
+        var transform = CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY)
+        transform = transform.concatenating(CGAffineTransform(scaleX: sx, y: sy))
+        transform = transform.concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+        return rawPath.applying(transform)
+    }
+}
+
+/// Plump barrel-sided upright shield matching Figma's Speed stamp (`291:903`, `0.74 : 1`).
+public struct SpeedShieldShape: Shape {
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        let x0 = rect.minX
+        let y0 = rect.minY
+
+        // Superellipse-inspired organic bowed pillow-shield contour
+        let steps = 72
+        let expX: Double = 3.25
+        let expY: Double = 3.65
+        let cx = x0 + w * 0.5
+        let cy = y0 + h * 0.5
+        let rx = Double(w * 0.5)
+        let ry = Double(h * 0.5)
+
+        var path = Path()
+        for i in 0...steps {
+            let theta = (Double(i) / Double(steps)) * .pi * 2.0
+            let c = cos(theta)
+            let s = sin(theta)
+            let px = cx + CGFloat((c >= 0 ? 1.0 : -1.0) * pow(abs(c), 2.0 / expX) * rx)
+            let py = cy + CGFloat((s >= 0 ? 1.0 : -1.0) * pow(abs(s), 2.0 / expY) * ry)
+            if i == 0 {
+                path.move(to: CGPoint(x: px, y: py))
+            } else {
+                path.addLine(to: CGPoint(x: px, y: py))
+            }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+// MARK: - VintageStampArtworkView (Vibrant Metric Stamps)
+
+/// Native SwiftUI renderer for Cadence's four vibrant Figma metric passport stamps:
+/// - **Distance** (Volt sunburst diamond-lozenge)
+/// - **Elapsed Time** (Sky rounded hexagon with stopwatch)
+/// - **Speed** (Rose barrel-sided upright shield)
+/// - **Elevation** (Amber circle + soft cream hexagon with 2-tone snow mountain)
+/// Supports 6 cohesive 4-tone brand palettes, crisp ghost silhouettes for unstamped rides,
+/// and whisper-subtle Matte / Glossy / Holo Foil tilt finishes.
 public struct VintageStampArtworkView: View {
     public let stamp: RidePassportStamp
     public let styleOverride: PassportStampStyle?
@@ -96,7 +255,7 @@ public struct VintageStampArtworkView: View {
     public let isGhost: Bool
     public let lang: CadenceLang
     public let applyNaturalTilt: Bool
-    /// Normalized interactive tilt vector (`x` and `y` in `-1...1`) driving glossy & holographic light reflection.
+    /// Normalized interactive tilt vector (`x` and `y` in `-1...1`) driving subtle gloss & foil sheen.
     public let lightTilt: CGPoint
     /// Optional transient specular sweep offset (`-1...1`) triggered when switching finishes or pressing a stamp.
     public let shimmerSweep: CGFloat
@@ -129,7 +288,7 @@ public struct VintageStampArtworkView: View {
         styleOverride ?? stamp.metadata.style
     }
 
-    private var activeInk: PassportInkColor {
+    private var activePalette: PassportInkColor {
         inkOverride ?? stamp.metadata.ink
     }
 
@@ -137,787 +296,616 @@ public struct VintageStampArtworkView: View {
         finishOverride ?? stamp.metadata.finish
     }
 
-    private var inkColor: Color {
-        isGhost ? PassportPaperPalette.ghostInk : activeInk.color
-    }
-
-    private var inkOpacity: Double {
-        if isGhost { return 0.58 }
-        return activeFinish == .matte ? 0.92 : 0.98
-    }
+    private var isFr: Bool { lang == .fr }
 
     public var body: some View {
         GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height)
+            let fitted = fittedSize(in: geo.size, aspect: CGFloat(activeStyle.aspectRatio))
             ZStack {
-                if isGhost || activeFinish == .matte {
-                    stampVectorLayer(side: side)
-
-                    // Subtle organic rubber-stamp ink texture speckles (matte ink only)
-                    if !isGhost {
-                        inkTextureOverlay(seed: RidePassportEngine.stableHash(stamp.id + activeStyle.rawValue))
-                            .allowsHitTesting(false)
-                    }
-                } else if activeFinish == .glossy {
-                    glossyInkLayer(side: side)
+                if isGhost {
+                    ghostSilhouetteView(width: fitted.width, height: fitted.height)
                 } else {
-                    holographicFoilLayer(side: side)
+                    vibrantStampWithFinish(width: fitted.width, height: fitted.height)
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .opacity(inkOpacity)
+            .frame(width: fitted.width, height: fitted.height)
+            .position(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
             .rotationEffect(.degrees(applyNaturalTilt ? stamp.tiltDegrees : 0))
         }
-        .aspectRatio(1.0, contentMode: .fit)
+        .aspectRatio(CGFloat(activeStyle.aspectRatio), contentMode: .fit)
     }
 
-    @ViewBuilder
-    private func stampVectorLayer(side: CGFloat) -> some View {
-        switch activeStyle {
-        case .brevetSeal:
-            brevetSealStamp(side: side)
-        case .alpineCol:
-            alpineColStamp(side: side)
-        case .cafeTicket:
-            cafeTicketStamp(side: side)
-        case .compassVisa:
-            compassVisaStamp(side: side)
+    private func fittedSize(in container: CGSize, aspect: CGFloat) -> CGSize {
+        guard container.width > 0, container.height > 0 else { return .zero }
+        let containerAspect = container.width / container.height
+        if containerAspect > aspect {
+            let h = container.height
+            return CGSize(width: h * aspect, height: h)
+        } else {
+            let w = container.width
+            return CGSize(width: w, height: w / aspect)
         }
     }
 
-    // MARK: - Glossy Raised Lacquer Ink Finish (Subtle Satin Varnish)
+    // MARK: - Enamel / Sticker Finish Layering (Matte / Glossy / Holo Foil)
 
     @ViewBuilder
-    private func glossyInkLayer(side: CGFloat) -> some View {
-        let tx = Double(lightTilt.x)
-        let ty = Double(lightTilt.y)
-        let sweep = Double(shimmerSweep)
-        let bandCenter = max(0.08, min(0.92, 0.5 + tx * 0.44 + ty * 0.24 + sweep * 0.60))
-        let isDark = colorScheme == .dark
-
-        ZStack {
-            // 1. Rich base ink with whisper-subtle physical lacquer relief shadow
-            stampVectorLayer(side: side)
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0.24 : 0.08),
-                    radius: max(0.45, side * 0.0035),
-                    x: CGFloat(-tx * 0.7),
-                    y: CGFloat(0.55 - ty * 0.65)
-                )
-
-            // 2. Restrained satin specular reflection masked strictly to the inked artwork
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: max(0, bandCenter - 0.22)),
-                    .init(color: .white.opacity(isDark ? 0.08 : 0.12), location: max(0, bandCenter - 0.09)),
-                    .init(color: .white.opacity(isDark ? 0.30 : 0.36), location: bandCenter),
-                    .init(color: .white.opacity(isDark ? 0.08 : 0.12), location: min(1, bandCenter + 0.09)),
-                    .init(color: .clear, location: min(1, bandCenter + 0.22)),
-                ],
-                startPoint: UnitPoint(x: 0.08 - tx * 0.18, y: 0.08 - ty * 0.18),
-                endPoint: UnitPoint(x: 0.92 + tx * 0.18, y: 0.92 + ty * 0.18)
-            )
-            .mask {
-                stampVectorLayer(side: side)
-            }
-            .blendMode(isDark ? .plusLighter : .overlay)
-            .allowsHitTesting(false)
-        }
-    }
-
-    // MARK: - Subtle Pearlescent Holographic Foil Finish
-
-    @ViewBuilder
-    private func holographicFoilLayer(side: CGFloat) -> some View {
+    private func vibrantStampWithFinish(width: CGFloat, height: CGFloat) -> some View {
         let tx = Double(lightTilt.x)
         let ty = Double(lightTilt.y)
         let sweep = Double(shimmerSweep)
         let isDark = colorScheme == .dark
-        let diffractionShift = tx * 38.0 + ty * 24.0 + sweep * 46.0
-        let glintCenter = max(0.08, min(0.92, 0.5 + tx * 0.46 + ty * 0.26 + sweep * 0.64))
+        let bandCenter = max(0.08, min(0.92, 0.5 + tx * 0.44 + ty * 0.24 + sweep * 0.62))
+        let diffractionShift = tx * 36.0 + ty * 22.0 + sweep * 42.0
 
         ZStack {
-            // 1. Chosen ink pad stays dominant and razor-sharp
-            stampVectorLayer(side: side)
-                .shadow(
-                    color: activeInk.color.opacity(isDark ? 0.20 : 0.09),
-                    radius: max(0.5, side * 0.004),
-                    x: CGFloat(-tx * 0.7),
-                    y: CGFloat(0.55 - ty * 0.65)
-                )
+            // Core vibrant metric stamp artwork
+            stampCoreView(width: width, height: height)
 
-            // 2. Understated pearlescent metallic foil shimmer masked strictly to the stamp ink
-            ZStack {
-                LinearGradient(
-                    colors: [
-                        activeInk.color,
-                        CadenceColors.hex(isDark ? "#E8DBA8" : "#B89348"),
-                        CadenceColors.hex(isDark ? "#8EDCE0" : "#3E8B99"),
-                        CadenceColors.hex(isDark ? "#D9A4CB" : "#9E5E8C"),
-                        CadenceColors.hex(isDark ? "#B7A6E3" : "#6D5FA6"),
-                        activeInk.color,
-                    ],
-                    startPoint: UnitPoint(x: -0.10 + tx * 0.36, y: -0.08 + ty * 0.30),
-                    endPoint: UnitPoint(x: 1.10 + tx * 0.36, y: 1.08 + ty * 0.30)
-                )
-                .hueRotation(.degrees(diffractionShift))
-
-                // Delicate narrow satin glint gliding across the foil as you tilt
+            // Whisper-subtle tactile gloss sheen masked strictly to the stamp contour
+            if activeFinish == .glossy {
                 LinearGradient(
                     stops: [
-                        .init(color: .clear, location: max(0, glintCenter - 0.20)),
-                        .init(color: .white.opacity(0.12), location: max(0, glintCenter - 0.07)),
-                        .init(color: .white.opacity(isDark ? 0.38 : 0.42), location: glintCenter),
-                        .init(color: .white.opacity(0.12), location: min(1, glintCenter + 0.07)),
-                        .init(color: .clear, location: min(1, glintCenter + 0.20)),
+                        .init(color: .clear, location: max(0, bandCenter - 0.24)),
+                        .init(color: .white.opacity(isDark ? 0.08 : 0.11), location: max(0, bandCenter - 0.09)),
+                        .init(color: .white.opacity(isDark ? 0.22 : 0.27), location: bandCenter),
+                        .init(color: .white.opacity(isDark ? 0.08 : 0.11), location: min(1, bandCenter + 0.09)),
+                        .init(color: .clear, location: min(1, bandCenter + 0.24)),
                     ],
-                    startPoint: UnitPoint(x: 0.05 - tx * 0.20, y: 0.08 - ty * 0.20),
-                    endPoint: UnitPoint(x: 0.95 + tx * 0.20, y: 0.92 + ty * 0.20)
+                    startPoint: UnitPoint(x: 0.05 - tx * 0.18, y: 0.05 - ty * 0.18),
+                    endPoint: UnitPoint(x: 0.95 + tx * 0.18, y: 0.95 + ty * 0.18)
                 )
-                .blendMode(isDark ? .plusLighter : .overlay)
+                .blendMode(.overlay)
+                .mask { outerSilhouetteMask(width: width, height: height) }
+                .allowsHitTesting(false)
             }
-            .mask {
-                stampVectorLayer(side: side)
+
+            // Restrained pearlescent holographic foil sheen masked strictly to the stamp contour
+            if activeFinish == .holographic {
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            .clear,
+                            CadenceColors.hex("#FFF0B8").opacity(0.42),
+                            CadenceColors.hex("#8EF2FF").opacity(0.45),
+                            CadenceColors.hex("#FF9EE2").opacity(0.40),
+                            CadenceColors.hex("#BFA8FF").opacity(0.42),
+                            .clear,
+                        ],
+                        startPoint: UnitPoint(x: -0.10 + tx * 0.38, y: -0.08 + ty * 0.30),
+                        endPoint: UnitPoint(x: 1.10 + tx * 0.38, y: 1.08 + ty * 0.30)
+                    )
+                    .hueRotation(.degrees(diffractionShift))
+
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: max(0, bandCenter - 0.22)),
+                            .init(color: .white.opacity(0.14), location: max(0, bandCenter - 0.07)),
+                            .init(color: .white.opacity(0.32), location: bandCenter),
+                            .init(color: .white.opacity(0.14), location: min(1, bandCenter + 0.07)),
+                            .init(color: .clear, location: min(1, bandCenter + 0.22)),
+                        ],
+                        startPoint: UnitPoint(x: 0.04 - tx * 0.20, y: 0.06 - ty * 0.20),
+                        endPoint: UnitPoint(x: 0.96 + tx * 0.20, y: 0.94 + ty * 0.20)
+                    )
+                }
+                .opacity(isDark ? 0.30 : 0.26)
+                .blendMode(.overlay)
+                .mask { outerSilhouetteMask(width: width, height: height) }
+                .allowsHitTesting(false)
             }
-            .opacity(isDark ? 0.44 : 0.36)
-            .allowsHitTesting(false)
         }
     }
 
-    // MARK: - 1. Scalloped Circular Brevet Seal
-
     @ViewBuilder
-    private func brevetSealStamp(side: CGFloat) -> some View {
-        let s = side / 180.0
-        let dashStyle = StrokeStyle(
-            lineWidth: max(1.2, 1.8 * s),
-            lineCap: .round,
-            dash: isGhost ? [4 * s, 4 * s] : []
-        )
-
-        ZStack {
-            // Scalloped outer postage seal + concentric brevet rings + curved perimeter text
-            Canvas { ctx, size in
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let outerR = side * 0.465
-                let teeth = 32
-                let toothDepth = side * 0.019
-                let step = (CGFloat.pi * 2) / CGFloat(teeth)
-
-                var scallop = Path()
-                for i in 0..<teeth {
-                    let a1 = CGFloat(i) * step
-                    let a2 = CGFloat(i + 1) * step
-                    let am = (CGFloat(i) + 0.5) * step
-                    let p1 = CGPoint(x: center.x + outerR * cos(a1), y: center.y + outerR * sin(a1))
-                    let p2 = CGPoint(x: center.x + outerR * cos(a2), y: center.y + outerR * sin(a2))
-                    let cp = CGPoint(
-                        x: center.x + (outerR + toothDepth) * cos(am),
-                        y: center.y + (outerR + toothDepth) * sin(am)
-                    )
-                    if i == 0 { scallop.move(to: p1) }
-                    scallop.addQuadCurve(to: p2, control: cp)
-                }
-                scallop.closeSubpath()
-                ctx.stroke(scallop, with: .color(inkColor), style: dashStyle)
-
-                // Inner double rings
-                let r1 = side * 0.415
-                let r2 = side * 0.305
-                ctx.stroke(
-                    Path(ellipseIn: CGRect(x: center.x - r1, y: center.y - r1, width: r1 * 2, height: r1 * 2)),
-                    with: .color(inkColor.opacity(0.85)),
-                    lineWidth: max(0.9, 1.3 * s)
-                )
-                ctx.stroke(
-                    Path(ellipseIn: CGRect(x: center.x - r2, y: center.y - r2, width: r2 * 2, height: r2 * 2)),
-                    with: .color(inkColor.opacity(0.75)),
-                    lineWidth: max(0.8, 1.1 * s)
-                )
-
-                // Curved perimeter text around the ring band
-                let ringRadius = side * 0.360
-                let topTitle = cleanedRingTitle(stamp.tripName, maxChars: 18)
-                let ringText = "★ CADENCE BREVET • \(topTitle) • \(stamp.serialCode) "
-                drawCurvedRingText(
-                    ctx: &ctx,
-                    text: ringText,
-                    center: center,
-                    radius: ringRadius,
-                    fontSize: max(6.5, 9.2 * s),
-                    color: inkColor
-                )
-
-                // True route trace centered inside the inner medallion
-                let traceRect = CGRect(
-                    x: center.x - side * 0.21,
-                    y: center.y - side * 0.20,
-                    width: side * 0.42,
-                    height: side * 0.24
-                )
-                drawRouteSilhouette(
-                    ctx: &ctx,
-                    points: stamp.routePoints,
-                    in: traceRect,
-                    lineWidth: max(1.6, 2.5 * s),
-                    color: inkColor
-                )
-            }
-
-            // Crisp tabular distance + cancellation date bar inside lower inner circle
-            VStack(spacing: max(1, 2.5 * s)) {
-                Spacer(minLength: side * 0.50)
-
-                Text(stamp.formattedDistance)
-                    .font(CadenceFonts.font(size: max(10, 17 * s), weight: .heavy, voice: .rounded, relativeTo: .headline, tabular: true))
-                    .foregroundStyle(inkColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-
-                Text(stamp.displayDate)
-                    .font(CadenceFonts.font(size: max(6.5, 8.8 * s), weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
-                    .tracking(0.8 * s)
-                    .foregroundStyle(inkColor.opacity(0.92))
-                    .padding(.horizontal, max(5, 8 * s))
-                    .padding(.vertical, max(1.5, 2.5 * s))
-                    .overlay(
-                        Rectangle()
-                            .frame(height: max(0.7, 1.0 * s))
-                            .foregroundStyle(inkColor.opacity(0.55)),
-                        alignment: .top
-                    )
-                    .overlay(
-                        Rectangle()
-                            .frame(height: max(0.7, 1.0 * s))
-                            .foregroundStyle(inkColor.opacity(0.55)),
-                        alignment: .bottom
-                    )
-
-                Spacer(minLength: side * 0.18)
-            }
-            .frame(width: side * 0.56)
+    private func outerSilhouetteMask(width: CGFloat, height: CGFloat) -> some View {
+        switch activeStyle {
+        case .distance:
+            DistanceDiamondLozengeShape().fill(.black)
+        case .elapsedTime:
+            RoundedHexagonShape(pointOnHorizontal: true, cornerRadiusFraction: 0.22).fill(.black)
+        case .speed:
+            SpeedShieldShape().fill(.black)
+        case .elevation:
+            Circle().fill(.black)
         }
     }
 
-    // MARK: - 2. Alpine Col Octagon Stamp
-
     @ViewBuilder
-    private func alpineColStamp(side: CGFloat) -> some View {
-        let s = side / 180.0
-        let dashStyle = StrokeStyle(
-            lineWidth: max(1.5, 2.2 * s),
-            lineCap: .round,
-            lineJoin: .round,
-            dash: isGhost ? [5 * s, 4 * s] : []
-        )
-
-        ZStack {
-            Canvas { ctx, size in
-                let outerRect = CGRect(x: side * 0.06, y: side * 0.06, width: side * 0.88, height: side * 0.88)
-                let innerRect = outerRect.insetBy(dx: side * 0.042, dy: side * 0.042)
-
-                ctx.stroke(octagonPath(in: outerRect, chamferRatio: 0.25), with: .color(inkColor), style: dashStyle)
-                ctx.stroke(
-                    octagonPath(in: innerRect, chamferRatio: 0.25),
-                    with: .color(inkColor.opacity(0.7)),
-                    lineWidth: max(0.8, 1.2 * s)
-                )
-
-                // Mountain ridge silhouette from real elevation profile
-                let ridgeRect = CGRect(
-                    x: side * 0.19,
-                    y: side * 0.34,
-                    width: side * 0.62,
-                    height: side * 0.26
-                )
-                drawElevationRidge(
-                    ctx: &ctx,
-                    samples: stamp.elevationPoints,
-                    in: ridgeRect,
-                    lineWidth: max(1.6, 2.3 * s),
-                    color: inkColor,
-                    filled: !isGhost
-                )
-
-                // Horizontal summit rule lines
-                let ruleY = side * 0.625
-                var rule = Path()
-                rule.move(to: CGPoint(x: side * 0.20, y: ruleY))
-                rule.addLine(to: CGPoint(x: side * 0.80, y: ruleY))
-                ctx.stroke(rule, with: .color(inkColor.opacity(0.55)), lineWidth: max(0.8, 1.1 * s))
-            }
-
-            VStack(spacing: max(1.5, 3 * s)) {
-                HStack(spacing: max(2, 4 * s)) {
-                    Text("▲")
-                        .font(.system(size: max(6.5, 8.5 * s), weight: .black))
-                    Text(lang == .fr ? "COL · BREVET" : "COL · SUMMIT")
-                        .font(CadenceFonts.font(size: max(6.5, 8.5 * s), weight: .heavy, voice: .rounded, relativeTo: .caption2))
-                        .tracking(1.1 * s)
-                    Text("▲")
-                        .font(.system(size: max(6.5, 8.5 * s), weight: .black))
-                }
-                .foregroundStyle(inkColor)
-                .padding(.top, side * 0.14)
-
-                Text(cleanedRingTitle(stamp.tripName, maxChars: 16))
-                    .font(CadenceFonts.font(size: max(7, 9.5 * s), weight: .bold, voice: .rounded, relativeTo: .caption2))
-                    .foregroundStyle(inkColor.opacity(0.85))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-
-                Spacer()
-
-                HStack(spacing: max(4, 7 * s)) {
-                    Text("+\(stamp.elevationGainM) m")
-                        .font(CadenceFonts.font(size: max(10, 15.5 * s), weight: .heavy, voice: .rounded, relativeTo: .subheadline, tabular: true))
-                    Text("·")
-                        .font(.system(size: max(9, 13 * s), weight: .bold))
-                        .opacity(0.55)
-                    Text(stamp.formattedDistance)
-                        .font(CadenceFonts.font(size: max(9, 13.5 * s), weight: .bold, voice: .rounded, relativeTo: .caption, tabular: true))
-                }
-                .foregroundStyle(inkColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-
-                Text(stamp.displayDate)
-                    .font(CadenceFonts.font(size: max(6.5, 8.5 * s), weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
-                    .tracking(0.9 * s)
-                    .foregroundStyle(inkColor.opacity(0.85))
-                    .padding(.bottom, side * 0.145)
-            }
-            .frame(width: side * 0.72)
+    private func stampCoreView(width: CGFloat, height: CGFloat) -> some View {
+        switch activeStyle {
+        case .distance:
+            distanceStamp(width: width, height: height)
+        case .elapsedTime:
+            elapsedTimeStamp(width: width, height: height)
+        case .speed:
+            speedStamp(width: width, height: height)
+        case .elevation:
+            elevationStamp(width: width, height: height)
         }
     }
 
-    // MARK: - 3. Vintage Perforated Café Ticket
+    // MARK: - 1. Distance Stamp (Volt Sunburst Diamond — 722.6 × 455.6)
 
     @ViewBuilder
-    private func cafeTicketStamp(side: CGFloat) -> some View {
-        let s = side / 180.0
-        let dashStyle = StrokeStyle(
-            lineWidth: max(1.4, 2.0 * s),
-            lineCap: .round,
-            lineJoin: .round,
-            dash: isGhost ? [5 * s, 4 * s] : []
-        )
+    private func distanceStamp(width: CGFloat, height: CGFloat) -> some View {
+        let s = height / 455.64
+        let bodyColor = activePalette.surfaceDefault
+        let darkInk = activePalette.surfaceDarker
+        let pillFill = activePalette.surfaceSubtle
 
         ZStack {
+            // Plump diamond-lozenge body
+            DistanceDiamondLozengeShape()
+                .fill(bodyColor)
+
+            // 10 radial sunburst spokes + curved top weekday/date + curved upright bottom ride title
             Canvas { ctx, size in
-                let rect = CGRect(x: side * 0.055, y: side * 0.125, width: side * 0.89, height: side * 0.75)
-                let notchR = side * 0.062
-                let ticket = notchedTicketPath(in: rect, cornerRadius: side * 0.075, notchRadius: notchR)
+                let cx = size.width * 0.5
+                let cy = size.height * 0.5
+                let strokeStyle = StrokeStyle(lineWidth: max(2.2, 23.0 * s), lineCap: .round)
 
-                if !isGhost {
-                    ctx.fill(ticket, with: .color(inkColor.opacity(0.055)))
-                }
-                ctx.stroke(ticket, with: .color(inkColor), style: dashStyle)
+                // Top 5 rays + Bottom 5 mirrored rays
+                // (angleDeg from vertical, innerRadius, outerRadius)
+                let raySpecs: [(deg: Double, inner: CGFloat, outer: CGFloat)] = [
+                    (0, 88 * s, 162 * s),
+                    (-22, 100 * s, 144 * s),
+                    (22, 100 * s, 144 * s),
+                    (-45, 112 * s, 162 * s),
+                    (45, 112 * s, 162 * s),
+                ]
 
-                let inner = rect.insetBy(dx: side * 0.036, dy: side * 0.036)
-                ctx.stroke(
-                    Path(roundedRect: inner, cornerRadius: side * 0.045),
-                    with: .color(inkColor.opacity(0.55)),
-                    lineWidth: max(0.8, 1.0 * s)
-                )
-
-                // Perforated dashed horizontal tear line across the middle
-                let tearY = rect.minY + rect.height * 0.56
-                var tear = Path()
-                tear.move(to: CGPoint(x: rect.minX + notchR * 1.15, y: tearY))
-                tear.addLine(to: CGPoint(x: rect.maxX - notchR * 1.15, y: tearY))
-                ctx.stroke(
-                    tear,
-                    with: .color(inkColor.opacity(0.65)),
-                    style: StrokeStyle(lineWidth: max(1.0, 1.3 * s), lineCap: .round, dash: [4 * s, 4 * s])
-                )
-
-                // Mini route trace on upper-right quadrant
-                let traceRect = CGRect(
-                    x: rect.minX + rect.width * 0.52,
-                    y: rect.minY + rect.height * 0.15,
-                    width: rect.width * 0.38,
-                    height: rect.height * 0.34
-                )
-                drawRouteSilhouette(
-                    ctx: &ctx,
-                    points: stamp.routePoints,
-                    in: traceRect,
-                    lineWidth: max(1.5, 2.2 * s),
-                    color: inkColor
-                )
-            }
-
-            VStack(spacing: 0) {
-                // Upper ticket stub
-                HStack(alignment: .center, spacing: max(4, 6 * s)) {
-                    VStack(alignment: .leading, spacing: max(1.5, 3 * s)) {
-                        Text(lang == .fr ? "BON CAFÉ" : "CAFÉ TICKET")
-                            .font(CadenceFonts.font(size: max(5.5, 7.5 * s), weight: .heavy, voice: .rounded, relativeTo: .caption2))
-                            .tracking(0.8 * s)
-                            .foregroundStyle(inkColor.opacity(0.8))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-
-                        Text(stamp.formattedDistance)
-                            .font(CadenceFonts.font(size: max(11, 18 * s), weight: .heavy, voice: .rounded, relativeTo: .headline, tabular: true))
-                            .foregroundStyle(inkColor)
-                            .lineLimit(1)
-
-                        HStack(spacing: max(2.5, 4 * s)) {
-                            CadenceKeylineIcon(.croissant, size: max(9, 13 * s))
-                            Text("×\(stamp.formattedCroissants)")
-                                .font(CadenceFonts.font(size: max(7.5, 11 * s), weight: .bold, voice: .rounded, relativeTo: .caption, tabular: true))
-                        }
-                        .foregroundStyle(inkColor)
+                for isBottom in [false, true] {
+                    let signY: CGFloat = isBottom ? 1.0 : -1.0
+                    for ray in raySpecs {
+                        let rad = ray.deg * .pi / 180.0
+                        let dx = CGFloat(sin(rad))
+                        let dy = CGFloat(cos(rad)) * signY
+                        var p = Path()
+                        p.move(to: CGPoint(x: cx + dx * ray.inner, y: cy + dy * ray.inner))
+                        p.addLine(to: CGPoint(x: cx + dx * ray.outer, y: cy + dy * ray.outer))
+                        ctx.stroke(p, with: .color(darkInk), style: strokeStyle)
                     }
-                    Spacer()
                 }
-                .padding(.horizontal, side * 0.13)
-                .padding(.top, side * 0.195)
 
-                Spacer()
+                // Curved top weekday + day + month (e.g., TUESDAY 24 MARCH) following the top diamond curve
+                drawArcText(
+                    ctx: &ctx,
+                    text: stamp.editorialDayMonth,
+                    center: CGPoint(x: cx, y: cy + 56 * s),
+                    radius: 250 * s,
+                    isBottomArc: false,
+                    fontSize: max(5.5, 25.0 * s),
+                    letterSpacingFactor: 1.05,
+                    color: darkInk
+                )
 
-                // Lower ticket stub
-                VStack(spacing: max(1.5, 2.5 * s)) {
-                    Text(cleanedRingTitle(stamp.tripName, maxChars: 20))
-                        .font(CadenceFonts.font(size: max(7.5, 10.5 * s), weight: .heavy, voice: .rounded, relativeTo: .caption))
-                        .foregroundStyle(inkColor)
+                // Curved upright bottom ride title (e.g., BIKE TRIP NAME) following the bottom diamond curve
+                drawArcText(
+                    ctx: &ctx,
+                    text: cleanedArcTitle(stamp.tripName, maxChars: 20),
+                    center: CGPoint(x: cx, y: cy - 56 * s),
+                    radius: 250 * s,
+                    isBottomArc: true,
+                    fontSize: max(5.5, 25.0 * s),
+                    letterSpacingFactor: 1.05,
+                    color: darkInk
+                )
+            }
+
+            // Left "20" circle, Center "132 km" pill, Right "26" circle
+            HStack(spacing: 0) {
+                yearBadgeCircle(text: stamp.yearPrefix, diameter: 144 * s, bg: darkInk, fg: pillFill, scale: s)
+                    .padding(.leading, 40 * s)
+
+                Spacer(minLength: 4 * s)
+
+                VStack(spacing: max(0, -4 * s)) {
+                    Text(stamp.distanceValueOnly)
+                        .font(CadenceFonts.font(size: max(12, 94 * s), weight: .heavy, voice: .rounded, relativeTo: .largeTitle, tabular: true))
+                        .foregroundStyle(darkInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                    Text("km")
+                        .font(CadenceFonts.font(size: max(6.5, 21 * s), weight: .heavy, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(darkInk)
+                        .padding(.top, -6 * s)
+                }
+                .padding(.horizontal, 14 * s)
+                .frame(width: 234 * s, height: 132 * s)
+                .background(pillFill)
+                .clipShape(Capsule())
+
+                Spacer(minLength: 4 * s)
+
+                yearBadgeCircle(text: stamp.yearSuffix, diameter: 144 * s, bg: darkInk, fg: pillFill, scale: s)
+                    .padding(.trailing, 40 * s)
+            }
+        }
+        .frame(width: width, height: height)
+    }
+
+    private func yearBadgeCircle(text: String, diameter: CGFloat, bg: Color, fg: Color, scale s: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .fill(bg)
+                .frame(width: diameter, height: diameter)
+            Text(text)
+                .font(CadenceFonts.font(size: max(10, 74 * s), weight: .bold, voice: .rounded, relativeTo: .title2, tabular: true))
+                .foregroundStyle(fg)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+        }
+    }
+
+    // MARK: - 2. Elapsed Time Stamp (Sky Rounded Hexagon — 570.1 × 455.6)
+
+    @ViewBuilder
+    private func elapsedTimeStamp(width: CGFloat, height: CGFloat) -> some View {
+        let s = height / 455.64
+        let bodyColor = activePalette.surfaceDefault
+        let darkInk = activePalette.surfaceDarker
+        let circleFill = activePalette.surfaceSubtle
+
+        ZStack {
+            RoundedHexagonShape(pointOnHorizontal: true, cornerRadiusFraction: 0.22)
+                .fill(bodyColor)
+
+            Circle()
+                .fill(circleFill)
+                .frame(width: 388 * s, height: 388 * s)
+
+            // Curved top trip name + curved upright bottom full date
+            Canvas { ctx, size in
+                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+
+                drawArcText(
+                    ctx: &ctx,
+                    text: cleanedArcTitle(stamp.tripName, maxChars: 18),
+                    center: center,
+                    radius: 146 * s,
+                    isBottomArc: false,
+                    fontSize: max(6.0, 27 * s),
+                    letterSpacingFactor: 1.05,
+                    color: darkInk
+                )
+
+                drawArcText(
+                    ctx: &ctx,
+                    text: stamp.shortWeekdayFullDate,
+                    center: center,
+                    radius: 149 * s,
+                    isBottomArc: true,
+                    fontSize: max(5.8, 25 * s),
+                    letterSpacingFactor: 1.04,
+                    color: darkInk
+                )
+            }
+
+            // Two-tone Keyline stopwatch icon + giant bold tabular time centered on circle equator
+            VStack(spacing: max(3, 10 * s)) {
+                twoToneKeylineIcon(
+                    .timer,
+                    size: max(12, 46 * s),
+                    secondaryFill: colorScheme == .dark ? activePalette.surfaceLighter : bodyColor,
+                    primaryInk: darkInk
+                )
+
+                Text(stamp.elapsedStopwatchDisplay)
+                    .font(CadenceFonts.font(size: max(13, 82 * s), weight: .heavy, voice: .rounded, relativeTo: .largeTitle, tabular: true))
+                    .foregroundStyle(darkInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .frame(width: 330 * s)
+            }
+            .offset(y: -14 * s)
+        }
+        .frame(width: width, height: height)
+    }
+
+    // MARK: - 3. Speed Stamp (Rose Barrel Shield — 337.9 × 455.6)
+
+    @ViewBuilder
+    private func speedStamp(width: CGFloat, height: CGFloat) -> some View {
+        let s = height / 455.64
+        let rimColor = activePalette.surfaceLighter
+        let bodyColor = activePalette.surfaceDefault
+        let pillFill = activePalette.surfaceSubtle
+        let darkInk = activePalette.surfaceDarker
+        let rimInset = max(4, 21 * s)
+
+        ZStack {
+            SpeedShieldShape()
+                .fill(rimColor)
+
+            SpeedShieldShape()
+                .fill(bodyColor)
+                .padding(rimInset)
+
+            VStack(spacing: max(3, 14 * s)) {
+                // Top: Elapsed HH:MM:SS + h:m:s
+                VStack(spacing: max(0, -2 * s)) {
+                    Text(stamp.elapsedClockFull)
+                        .font(CadenceFonts.font(size: max(8.5, 36 * s), weight: .heavy, voice: .rounded, relativeTo: .headline, tabular: true))
+                        .foregroundStyle(darkInk)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-
-                    HStack(spacing: max(4, 8 * s)) {
-                        Text(stamp.displayDate)
-                        Text("·")
-                        Text(stamp.serialCode)
-                    }
-                    .font(CadenceFonts.font(size: max(6, 8.2 * s), weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
-                    .tracking(0.7 * s)
-                    .foregroundStyle(inkColor.opacity(0.82))
+                    Text("h:m:s")
+                        .font(CadenceFonts.font(size: max(5.5, 18 * s), weight: .heavy, voice: .rounded, relativeTo: .caption2))
+                        .foregroundStyle(darkInk)
                 }
-                .padding(.horizontal, side * 0.13)
-                .padding(.bottom, side * 0.195)
+
+                // Middle: Soft blush squircle pill with giant average speed
+                VStack(spacing: max(0, -10 * s)) {
+                    Text("\(stamp.avgSpeedKmH)")
+                        .font(CadenceFonts.font(size: max(18, 118 * s), weight: .heavy, voice: .rounded, relativeTo: .largeTitle, tabular: true))
+                        .foregroundStyle(darkInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text("km/h")
+                        .font(CadenceFonts.font(size: max(6.5, 20 * s), weight: .heavy, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(darkInk)
+                }
+                .frame(width: 224 * s, height: 174 * s)
+                .background(pillFill)
+                .clipShape(RoundedRectangle(cornerRadius: 56 * s, style: .continuous))
+
+                // Bottom: Distance + km
+                VStack(spacing: max(0, -5 * s)) {
+                    Text(stamp.distanceValueOnly)
+                        .font(CadenceFonts.font(size: max(11, 58 * s), weight: .heavy, voice: .rounded, relativeTo: .title2, tabular: true))
+                        .foregroundStyle(darkInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    Text("km")
+                        .font(CadenceFonts.font(size: max(5.8, 19 * s), weight: .heavy, voice: .rounded, relativeTo: .caption2))
+                        .foregroundStyle(darkInk)
+                }
             }
+            .padding(.horizontal, rimInset + 10 * s)
+            .padding(.vertical, rimInset + 16 * s)
         }
+        .frame(width: width, height: height)
     }
 
-    // MARK: - 4. Rectangular Customs Compass Visa
+    // MARK: - 4. Elevation Stamp (Amber Circle + Cream Hexagon — 455.6 × 455.6)
 
     @ViewBuilder
-    private func compassVisaStamp(side: CGFloat) -> some View {
-        let s = side / 180.0
-        let dashStyle = StrokeStyle(
-            lineWidth: max(1.5, 2.3 * s),
-            lineCap: .round,
-            lineJoin: .round,
-            dash: isGhost ? [5 * s, 4 * s] : []
-        )
+    private func elevationStamp(width: CGFloat, height: CGFloat) -> some View {
+        let s = height / 455.64
+        let outerColor = activePalette.surfaceDefault
+        let snowPeakColor = activePalette.surfaceLighter
+        let hexFill = activePalette.surfaceSubtle
+        let darkInk = activePalette.surfaceDarker
 
         ZStack {
+            Circle()
+                .fill(outerColor)
+
+            RoundedHexagonShape(pointOnHorizontal: false, cornerRadiusFraction: 0.24)
+                .fill(hexFill)
+                .padding(28 * s)
+
+            // Upright curved bottom ride title (e.g. "ride trip name")
             Canvas { ctx, size in
-                let outer = CGRect(x: side * 0.06, y: side * 0.11, width: side * 0.88, height: side * 0.78)
-                let inner = outer.insetBy(dx: side * 0.036, dy: side * 0.036)
-
-                ctx.stroke(Path(roundedRect: outer, cornerRadius: side * 0.06), with: .color(inkColor), style: dashStyle)
-                ctx.stroke(
-                    Path(roundedRect: inner, cornerRadius: side * 0.036),
-                    with: .color(inkColor.opacity(0.7)),
-                    lineWidth: max(0.8, 1.1 * s)
-                )
-
-                // Subtle compass rose crosshair behind route silhouette
-                let mapRect = CGRect(
-                    x: inner.minX + inner.width * 0.08,
-                    y: inner.minY + inner.height * 0.25,
-                    width: inner.width * 0.56,
-                    height: inner.height * 0.44
-                )
-                let cx = mapRect.midX
-                let cy = mapRect.midY
-                var cross = Path()
-                cross.move(to: CGPoint(x: cx - side * 0.08, y: cy))
-                cross.addLine(to: CGPoint(x: cx + side * 0.08, y: cy))
-                cross.move(to: CGPoint(x: cx, y: cy - side * 0.08))
-                cross.addLine(to: CGPoint(x: cx, y: cy + side * 0.08))
-                ctx.stroke(cross, with: .color(inkColor.opacity(0.18)), lineWidth: max(0.8, 1.0 * s))
-
-                drawRouteSilhouette(
+                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                drawArcText(
                     ctx: &ctx,
-                    points: stamp.routePoints,
-                    in: mapRect,
-                    lineWidth: max(1.6, 2.4 * s),
-                    color: inkColor
-                )
-
-                // Wind / Compass dial on right column
-                let dialCenter = CGPoint(x: inner.maxX - inner.width * 0.19, y: mapRect.midY)
-                let dialR = side * 0.105
-                ctx.stroke(
-                    Path(ellipseIn: CGRect(x: dialCenter.x - dialR, y: dialCenter.y - dialR, width: dialR * 2, height: dialR * 2)),
-                    with: .color(inkColor.opacity(0.65)),
-                    lineWidth: max(0.9, 1.2 * s)
-                )
-                let angleRad = (stamp.windDirectionDegrees - 90) * .pi / 180.0
-                let tip = CGPoint(x: dialCenter.x + dialR * 0.68 * cos(angleRad), y: dialCenter.y + dialR * 0.68 * sin(angleRad))
-                let tail = CGPoint(x: dialCenter.x - dialR * 0.52 * cos(angleRad), y: dialCenter.y - dialR * 0.52 * sin(angleRad))
-                var needle = Path()
-                needle.move(to: tail)
-                needle.addLine(to: tip)
-                ctx.stroke(needle, with: .color(inkColor), style: StrokeStyle(lineWidth: max(1.4, 2.0 * s), lineCap: .round))
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: tip.x - 2.4 * s, y: tip.y - 2.4 * s, width: 4.8 * s, height: 4.8 * s)),
-                    with: .color(inkColor)
+                    text: cleanedArcTitle(stamp.tripName, maxChars: 18, preserveLowercase: true),
+                    center: center,
+                    radius: 150 * s,
+                    isBottomArc: true,
+                    fontSize: max(6.5, 29 * s),
+                    letterSpacingFactor: 1.04,
+                    color: darkInk
                 )
             }
 
-            VStack(spacing: 0) {
-                HStack(spacing: max(3, 5 * s)) {
-                    Text("★")
-                    Spacer(minLength: 2)
-                    Text(lang == .fr ? "VISA ROUTE" : "ROUTE VISA")
-                        .tracking(1.0 * s)
+            // Two-tone Keyline snow-capped mountain + giant bold elevation gain
+            VStack(spacing: max(2, 6 * s)) {
+                twoToneKeylineIcon(
+                    .mountain,
+                    size: max(18, 86 * s),
+                    secondaryFill: snowPeakColor,
+                    primaryInk: darkInk
+                )
+
+                VStack(spacing: max(0, -10 * s)) {
+                    Text("\(stamp.elevationGainM)")
+                        .font(CadenceFonts.font(size: max(18, 118 * s), weight: .heavy, voice: .rounded, relativeTo: .largeTitle, tabular: true))
+                        .foregroundStyle(darkInk)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                    Spacer(minLength: 2)
-                    Text("★")
+                        .minimumScaleFactor(0.55)
+                        .frame(width: 280 * s)
+
+                    Text(isFr ? "m · Dénivelé +" : "m · Elevation gain")
+                        .font(CadenceFonts.font(size: max(5.5, 17 * s), weight: .heavy, voice: .rounded, relativeTo: .caption2))
+                        .foregroundStyle(darkInk)
                 }
-                .font(CadenceFonts.font(size: max(6, 8.2 * s), weight: .heavy, voice: .rounded, relativeTo: .caption2))
-                .foregroundStyle(inkColor)
-                .padding(.horizontal, side * 0.145)
-                .padding(.top, side * 0.18)
+                .padding(.bottom, 52 * s)
+            }
+        }
+        .frame(width: width, height: height)
+    }
 
-                Spacer()
+    // MARK: - Crisp Ghost Silhouette (for Unstamped "Ready to stamp" Previews)
 
-                HStack(alignment: .lastTextBaseline) {
-                    VStack(alignment: .leading, spacing: max(1, 1.5 * s)) {
-                        Text(cleanedRingTitle(stamp.tripName, maxChars: 17))
-                            .font(CadenceFonts.font(size: max(7, 9.5 * s), weight: .heavy, voice: .rounded, relativeTo: .caption2))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                        Text(stamp.displayDate)
-                            .font(CadenceFonts.font(size: max(6, 8 * s), weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
-                            .tracking(0.6 * s)
-                            .opacity(0.82)
-                    }
-                    Spacer(minLength: 4)
-                    VStack(alignment: .trailing, spacing: max(1, 1.5 * s)) {
-                        Text(stamp.formattedDistance)
-                            .font(CadenceFonts.font(size: max(9.5, 13.5 * s), weight: .heavy, voice: .rounded, relativeTo: .caption, tabular: true))
-                        Text("\(stamp.windSpeedKmH) km/h")
-                            .font(CadenceFonts.font(size: max(6, 7.8 * s), weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
-                            .opacity(0.8)
-                    }
+    @ViewBuilder
+    private func ghostSilhouetteView(width: CGFloat, height: CGFloat) -> some View {
+        let minSide = min(width, height)
+        let stroke = StrokeStyle(lineWidth: max(1.2, minSide * 0.022), lineCap: .round, dash: [4.5, 3.5])
+        let ghostColor = PassportPaperPalette.ghostInk
+
+        ZStack {
+            switch activeStyle {
+            case .distance:
+                DistanceDiamondLozengeShape()
+                    .fill(ghostColor.opacity(0.08))
+                    .overlay(DistanceDiamondLozengeShape().stroke(ghostColor.opacity(0.65), style: stroke))
+            case .elapsedTime:
+                RoundedHexagonShape(pointOnHorizontal: true, cornerRadiusFraction: 0.22)
+                    .fill(ghostColor.opacity(0.08))
+                    .overlay(RoundedHexagonShape(pointOnHorizontal: true, cornerRadiusFraction: 0.22).stroke(ghostColor.opacity(0.65), style: stroke))
+            case .speed:
+                SpeedShieldShape()
+                    .fill(ghostColor.opacity(0.08))
+                    .overlay(SpeedShieldShape().stroke(ghostColor.opacity(0.65), style: stroke))
+            case .elevation:
+                Circle()
+                    .fill(ghostColor.opacity(0.08))
+                    .overlay(Circle().stroke(ghostColor.opacity(0.65), style: stroke))
+            }
+
+            VStack(spacing: max(1.5, minSide * 0.04)) {
+                CadenceKeylineIcon(activeStyle.keylineIcon, size: max(12, minSide * 0.28))
+                    .foregroundStyle(ghostColor.opacity(0.9))
+
+                Text(ghostHeroLabel)
+                    .font(CadenceFonts.font(size: max(8.5, minSide * 0.20), weight: .heavy, voice: .rounded, relativeTo: .caption2, tabular: true))
+                    .foregroundStyle(ghostColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+            }
+            .padding(.horizontal, max(6, width * 0.14))
+        }
+        .frame(width: width, height: height)
+    }
+
+    private var ghostHeroLabel: String {
+        switch activeStyle {
+        case .distance:
+            return stamp.formattedDistance
+        case .elapsedTime:
+            let totalMin = max(1, Int((stamp.movingTimeSeconds / 60.0).rounded()))
+            let hrs = totalMin / 60
+            let mins = totalMin % 60
+            return hrs > 0 ? String(format: "%dh %02dm", hrs, mins) : "\(mins) min"
+        case .speed:
+            return "\(stamp.avgSpeedKmH) km/h"
+        case .elevation:
+            return "+\(stamp.elevationGainM) m"
+        }
+    }
+
+    // MARK: - Two-Tone Keyline Duotone Vector Renderer
+
+    /// Renders Cadence's native Keyline Duotone SVG layers with independent colors for the
+    /// translucent duotone accent layer (e.g., snow peak / stopwatch dial) and primary solid ink.
+    private func twoToneKeylineIcon(
+        _ name: CadenceIconName,
+        size: CGFloat,
+        secondaryFill: Color,
+        primaryInk: Color
+    ) -> some View {
+        Canvas { ctx, canvasSize in
+            let rect = CGRect(origin: .zero, size: canvasSize)
+            let lineWidth = max(1.2, (min(canvasSize.width, canvasSize.height) / 24.0) * 2.0)
+            let layers = CadenceKeylineIcon.layers(for: name)
+
+            for layer in layers {
+                let path = CadenceSvgPathParser.parse(layer.d, in: rect)
+                let isSecondaryLayer = (layer.fillOpacity > 0 && layer.fillOpacity < 0.85)
+                    || (layer.strokeOpacity > 0 && layer.strokeOpacity < 0.85)
+                let layerColor = isSecondaryLayer ? secondaryFill : primaryInk
+
+                if layer.fillCurrentColor && layer.fillOpacity > 0 {
+                    ctx.fill(
+                        path,
+                        with: .color(layerColor),
+                        style: FillStyle(eoFill: layer.evenOddFill)
+                    )
                 }
-                .foregroundStyle(inkColor)
-                .padding(.horizontal, side * 0.145)
-                .padding(.bottom, side * 0.175)
+                if layer.strokeCurrentColor && layer.strokeOpacity > 0 {
+                    ctx.stroke(
+                        path,
+                        with: .color(layerColor),
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+                    )
+                }
             }
         }
+        .frame(width: size, height: size)
     }
 
-    // MARK: - Subtle Organic Rubber Ink Grain Overlay
+    // MARK: - Upright Curved Top & Bottom Arc Typography
 
-    private func inkTextureOverlay(seed: UInt64) -> some View {
-        Canvas { ctx, size in
-            // Tiny deterministic paper-grain knockout flecks give authentic letterpress warmth
-            var state = seed ^ 0x9E3779B97F4A7C15
-            func nextRand() -> Double {
-                state = state &* 6364136223846793005 &+ 1442695040888963407
-                return Double((state >> 33) & 0xFFFF) / 65535.0
-            }
-
-            let count = 34
-            for _ in 0..<count {
-                let x = nextRand() * size.width
-                let y = nextRand() * size.height
-                let r = 0.5 + nextRand() * 1.15
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)),
-                    with: .color(PassportPaperPalette.pageBackground.opacity(0.28))
-                )
-            }
-        }
-    }
-
-    // MARK: - Geometry Drawing Primitives
-
-    private func drawRouteSilhouette(
-        ctx: inout GraphicsContext,
-        points: [ShareProjectedPoint],
-        in rect: CGRect,
-        lineWidth: CGFloat,
-        color: Color
-    ) {
-        guard points.count >= 2 else { return }
-
-        var path = Path()
-        for (idx, pt) in points.enumerated() {
-            let p = CGPoint(
-                x: rect.minX + CGFloat(pt.x) * rect.width,
-                y: rect.minY + CGFloat(pt.y) * rect.height
-            )
-            if idx == 0 {
-                path.move(to: p)
-            } else {
-                path.addLine(to: p)
-            }
-        }
-
-        ctx.stroke(
-            path,
-            with: .color(color),
-            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-        )
-
-        if let first = points.first, let last = points.last {
-            let startPt = CGPoint(x: rect.minX + CGFloat(first.x) * rect.width, y: rect.minY + CGFloat(first.y) * rect.height)
-            let endPt = CGPoint(x: rect.minX + CGFloat(last.x) * rect.width, y: rect.minY + CGFloat(last.y) * rect.height)
-            let dotR = lineWidth * 1.15
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: startPt.x - dotR, y: startPt.y - dotR, width: dotR * 2, height: dotR * 2)),
-                with: .color(color)
-            )
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: endPt.x - dotR * 1.1, y: endPt.y - dotR * 1.1, width: dotR * 2.2, height: dotR * 2.2)),
-                with: .color(color),
-                lineWidth: max(1.0, lineWidth * 0.65)
-            )
-        }
-    }
-
-    private func drawElevationRidge(
-        ctx: inout GraphicsContext,
-        samples: [Double],
-        in rect: CGRect,
-        lineWidth: CGFloat,
-        color: Color,
-        filled: Bool
-    ) {
-        guard samples.count >= 2 else { return }
-        var line = Path()
-        var area = Path()
-
-        for (idx, val) in samples.enumerated() {
-            let t = CGFloat(idx) / CGFloat(samples.count - 1)
-            let x = rect.minX + t * rect.width
-            let y = rect.maxY - CGFloat(max(0.05, min(1.0, val))) * rect.height
-            let pt = CGPoint(x: x, y: y)
-            if idx == 0 {
-                line.move(to: pt)
-                area.move(to: CGPoint(x: x, y: rect.maxY))
-                area.addLine(to: pt)
-            } else {
-                line.addLine(to: pt)
-                area.addLine(to: pt)
-            }
-        }
-        area.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        area.closeSubpath()
-
-        if filled {
-            ctx.fill(area, with: .color(color.opacity(0.14)))
-        }
-        ctx.stroke(
-            line,
-            with: .color(color),
-            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-        )
-    }
-
-    private func drawCurvedRingText(
+    /// Draws centered text smoothly along either an upper convex arc (`isBottomArc == false`)
+    /// or a lower upright concave smile arc (`isBottomArc == true`, reading left-to-right).
+    private func drawArcText(
         ctx: inout GraphicsContext,
         text: String,
         center: CGPoint,
         radius: CGFloat,
+        isBottomArc: Bool,
         fontSize: CGFloat,
+        letterSpacingFactor: CGFloat,
         color: Color
     ) {
-        let chars = Array(text.uppercased())
-        guard !chars.isEmpty else { return }
+        let chars = Array(text)
+        guard !chars.isEmpty, radius > 4 else { return }
 
-        let font = CadenceFonts.font(size: fontSize, weight: .heavy, voice: .rounded, relativeTo: .caption2)
-        let anglePerChar = (CGFloat.pi * 2.0) / CGFloat(max(chars.count, 1))
-        let startAngle = -CGFloat.pi / 2.0 - (CGFloat(chars.count) * anglePerChar) / 2.0
+        let font = CadenceFonts.font(size: fontSize, weight: .heavy, voice: .rounded, relativeTo: .caption)
+        let widths: [CGFloat] = chars.map { ch in
+            if ch == " " { return fontSize * 0.36 }
+            if "IJL1|.,:".contains(ch) { return fontSize * 0.42 }
+            if "MW@".contains(ch) { return fontSize * 0.86 }
+            return fontSize * 0.64
+        }
 
-        for (idx, ch) in chars.enumerated() {
-            let angle = startAngle + (CGFloat(idx) + 0.5) * anglePerChar
-            let pos = CGPoint(
-                x: center.x + radius * cos(angle),
-                y: center.y + radius * sin(angle)
-            )
-            ctx.drawLayer { layerCtx in
-                layerCtx.translateBy(x: pos.x, y: pos.y)
-                layerCtx.rotate(by: Angle(radians: Double(angle + .pi / 2.0)))
-                let glyph = Text(String(ch))
-                    .font(font)
-                    .foregroundStyle(color)
-                layerCtx.draw(glyph, at: .zero, anchor: .center)
+        let angularSteps: [CGFloat] = widths.map { ($0 * letterSpacingFactor) / radius }
+        let totalSpan = angularSteps.reduce(0, +)
+        // Clamp span cleanly so long names tighten gracefully rather than wrapping around the entire circle
+        let maxSpan: CGFloat = isBottomArc ? 1.85 : 1.75
+        let scaleSpan = totalSpan > maxSpan ? (maxSpan / totalSpan) : 1.0
+        let adjustedSpan = totalSpan * scaleSpan
+
+        if !isBottomArc {
+            // Top convex arc centered around -pi/2 (12 o'clock), sweeping clockwise left-to-right
+            var cursor = -CGFloat.pi / 2.0 - adjustedSpan / 2.0
+            for (idx, ch) in chars.enumerated() {
+                let step = angularSteps[idx] * scaleSpan
+                let midAngle = cursor + step * 0.5
+                cursor += step
+                guard ch != " " else { continue }
+
+                let pos = CGPoint(
+                    x: center.x + radius * cos(midAngle),
+                    y: center.y + radius * sin(midAngle)
+                )
+                ctx.drawLayer { layerCtx in
+                    layerCtx.translateBy(x: pos.x, y: pos.y)
+                    layerCtx.rotate(by: Angle(radians: Double(midAngle + .pi / 2.0)))
+                    let glyph = Text(String(ch)).font(font).foregroundStyle(color)
+                    layerCtx.draw(glyph, at: .zero, anchor: .center)
+                }
+            }
+        } else {
+            // Bottom upright concave arc centered around +pi/2 (6 o'clock), sweeping counter-clockwise left-to-right
+            var cursor = CGFloat.pi / 2.0 + adjustedSpan / 2.0
+            for (idx, ch) in chars.enumerated() {
+                let step = angularSteps[idx] * scaleSpan
+                let midAngle = cursor - step * 0.5
+                cursor -= step
+                guard ch != " " else { continue }
+
+                let pos = CGPoint(
+                    x: center.x + radius * cos(midAngle),
+                    y: center.y + radius * sin(midAngle)
+                )
+                ctx.drawLayer { layerCtx in
+                    layerCtx.translateBy(x: pos.x, y: pos.y)
+                    layerCtx.rotate(by: Angle(radians: Double(midAngle - .pi / 2.0)))
+                    let glyph = Text(String(ch)).font(font).foregroundStyle(color)
+                    layerCtx.draw(glyph, at: .zero, anchor: .center)
+                }
             }
         }
     }
 
-    private func octagonPath(in rect: CGRect, chamferRatio: CGFloat) -> Path {
-        let c = min(rect.width, rect.height) * chamferRatio
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX + c, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - c, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + c))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - c))
-        p.addLine(to: CGPoint(x: rect.maxX - c, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX + c, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - c))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + c))
-        p.closeSubpath()
-        return p
-    }
-
-    private func notchedTicketPath(in rect: CGRect, cornerRadius: CGFloat, notchRadius: CGFloat) -> Path {
-        let midY = rect.minY + rect.height * 0.56
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX + cornerRadius, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - cornerRadius, y: rect.minY))
-        p.addQuadCurve(
-            to: CGPoint(x: rect.maxX, y: rect.minY + cornerRadius),
-            control: CGPoint(x: rect.maxX, y: rect.minY)
-        )
-        p.addLine(to: CGPoint(x: rect.maxX, y: midY - notchRadius))
-        p.addArc(
-            center: CGPoint(x: rect.maxX, y: midY),
-            radius: notchRadius,
-            startAngle: .degrees(-90),
-            endAngle: .degrees(90),
-            clockwise: true
-        )
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - cornerRadius))
-        p.addQuadCurve(
-            to: CGPoint(x: rect.maxX - cornerRadius, y: rect.maxY),
-            control: CGPoint(x: rect.maxX, y: rect.maxY)
-        )
-        p.addLine(to: CGPoint(x: rect.minX + cornerRadius, y: rect.maxY))
-        p.addQuadCurve(
-            to: CGPoint(x: rect.minX, y: rect.maxY - cornerRadius),
-            control: CGPoint(x: rect.minX, y: rect.maxY)
-        )
-        p.addLine(to: CGPoint(x: rect.minX, y: midY + notchRadius))
-        p.addArc(
-            center: CGPoint(x: rect.minX, y: midY),
-            radius: notchRadius,
-            startAngle: .degrees(90),
-            endAngle: .degrees(-90),
-            clockwise: true
-        )
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + cornerRadius))
-        p.addQuadCurve(
-            to: CGPoint(x: rect.minX + cornerRadius, y: rect.minY),
-            control: CGPoint(x: rect.minX, y: rect.minY)
-        )
-        p.closeSubpath()
-        return p
-    }
-
-    private func cleanedRingTitle(_ raw: String, maxChars: Int) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if trimmed.count <= maxChars { return trimmed }
-        return String(trimmed.prefix(maxChars - 1)) + "…"
+    private func cleanedArcTitle(_ raw: String, maxChars: Int, preserveLowercase: Bool = false) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let formatted = preserveLowercase ? trimmed : trimmed.uppercased()
+        if formatted.count <= maxChars { return formatted }
+        return String(formatted.prefix(maxChars - 1)) + "…"
     }
 }

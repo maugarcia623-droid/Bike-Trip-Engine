@@ -142,6 +142,7 @@ public struct HeroMapCardView: View {
                             .padding(.vertical, 6)
                             .background(CadenceColors.pod)
                             .clipShape(Capsule())
+                            .overlay(Capsule().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
                         }
                         .buttonStyle(CadencePressScaleButtonStyle())
                         .popover(isPresented: $showCargoPopover) {
@@ -437,6 +438,10 @@ public struct HeroMapCardView: View {
         }
         .background(CadenceColors.card)
         .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius, style: .continuous)
+                .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+        )
         .fullScreenCover(isPresented: $showFullscreenMap) {
             ZStack {
                 CadenceMapView(

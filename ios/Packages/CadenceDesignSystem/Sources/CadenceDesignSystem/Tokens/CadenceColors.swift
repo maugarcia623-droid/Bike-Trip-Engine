@@ -79,6 +79,24 @@ public enum CadenceColors {
     public static let tarmacHatch = Color("CadenceTarmacHatch", bundle: .module)
     public static let tarmacHatchBorder = Color("CadenceTarmacHatchBorder", bundle: .module)
 
+    // MARK: - Precision Hairline Rims (Light Tarmac & OLED Dark)
+    public static let hairline = adaptive(
+        lightHex: "#111111", lightAlpha: 0.06,
+        darkHex: "#FFFFFF", darkAlpha: 0.085
+    )
+    public static let hairlineSubtle = adaptive(
+        lightHex: "#111111", lightAlpha: 0.045,
+        darkHex: "#FFFFFF", darkAlpha: 0.06
+    )
+    public static let hairlineStrong = adaptive(
+        lightHex: "#111111", lightAlpha: 0.11,
+        darkHex: "#FFFFFF", darkAlpha: 0.13
+    )
+    public static let dividerHairline = adaptive(
+        lightHex: "#111111", lightAlpha: 0.07,
+        darkHex: "#FFFFFF", darkAlpha: 0.08
+    )
+
     // MARK: - Exact Hex Pairs (for contrast verification & Canvas rendering)
     public static let semanticPairs: [String: CadenceColorPair] = [
         "canvas": CadenceColorPair(lightHex: "#E5E3DD", darkHex: "#000000"),

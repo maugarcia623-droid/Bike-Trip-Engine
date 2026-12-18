@@ -101,7 +101,7 @@ struct StationaryRecoveryTests {
         let root = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         let cases = root["cases"] as! [[String: Any]]
         let decoder = JSONDecoder()
-        let frozenNow = ISO8601DateFormatter().date(from: "2026-11-26T12:00:00.000Z") ?? Date()
+        let frozenNow = ISO8601DateFormatter().date(from: "2026-11-26T12:00:00Z")!
 
         func caseById(_ id: String) -> [String: Any] {
             cases.first(where: { ($0["id"] as? String) == id })!

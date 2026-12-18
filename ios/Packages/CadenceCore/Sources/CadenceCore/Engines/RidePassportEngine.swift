@@ -1,95 +1,261 @@
 import Foundation
 
-// MARK: - Stamp Visual Styles & Ink Palettes
+// MARK: - Stamp Visual Styles & Brand Palettes
 
-/// Four vintage rubber-stamp silhouettes rendered inside Cadence's Ride Passport.
+/// Four vibrant metric-driven stamp silhouettes lifted directly from Cadence's Figma set (`294:401`):
+/// Distance (sunburst diamond), Elapsed Time (rounded hexagon), Speed (upright shield), and Elevation (circle-hexagon).
 public enum PassportStampStyle: String, Codable, Sendable, CaseIterable, Identifiable {
-    /// Classic serrated circular French brevet / postage cancellation seal with curved perimeter text.
-    case brevetSeal = "brevet-seal"
-    /// Octagonal Alpine Col summit pass seal highlighting the elevation ridge silhouette.
-    case alpineCol = "alpine-col"
-    /// Vintage perforated bakery & café ticket with side notches and croissant badge.
-    case cafeTicket = "cafe-ticket"
-    /// Double-framed customs visa stamp with corner stars, compass vector, and route trace.
-    case compassVisa = "compass-visa"
+    /// Wide sunburst diamond-lozenge highlighting distance & split year (`1.59 : 1`).
+    case distance = "distance"
+    /// Horizontal-point rounded hexagon with inner stopwatch medallion (`1.25 : 1`).
+    case elapsedTime = "elapsed-time"
+    /// Tall rounded upright shield highlighting average pace (`0.74 : 1`).
+    case speed = "speed"
+    /// Crisp circle framing a soft cream hexagon with snow-capped mountain & elevation gain (`1 : 1`).
+    case elevation = "elevation"
 
     public var id: String { rawValue }
+
+    /// Native Figma width-to-height aspect ratio so every stamp preserves its exact silhouette.
+    public var aspectRatio: Double {
+        switch self {
+        case .distance: return 722.57 / 455.64
+        case .elapsedTime: return 570.15 / 455.64
+        case .speed: return 337.89 / 455.64
+        case .elevation: return 1.0
+        }
+    }
+
+    /// Signature Cadence brand color assigned to each metric stamp in Figma.
+    public var signaturePalette: PassportInkColor {
+        switch self {
+        case .distance: return .volt
+        case .elapsedTime: return .sky
+        case .speed: return .rose
+        case .elevation: return .amber
+        }
+    }
 
     public func label(lang: CadenceLang) -> String {
         let isFr = lang == .fr
         switch self {
-        case .brevetSeal: return isFr ? "Sceau Brevet" : "Brevet Seal"
-        case .alpineCol: return isFr ? "Col Alpin" : "Alpine Col"
-        case .cafeTicket: return isFr ? "Ticket Café" : "Café Ticket"
-        case .compassVisa: return isFr ? "Visa Boussole" : "Compass Visa"
+        case .distance: return isFr ? "Distance" : "Distance"
+        case .elapsedTime: return isFr ? "Temps" : "Time"
+        case .speed: return isFr ? "Vitesse" : "Speed"
+        case .elevation: return isFr ? "Dénivelé" : "Elevation"
         }
     }
 
     public func shortTag(lang: CadenceLang) -> String {
         let isFr = lang == .fr
         switch self {
-        case .brevetSeal: return isFr ? "BREVET" : "BREVET"
-        case .alpineCol: return isFr ? "SOMMET" : "SUMMIT"
-        case .cafeTicket: return isFr ? "CAFÉ" : "CAFÉ"
-        case .compassVisa: return isFr ? "VISA" : "VISA"
+        case .distance: return isFr ? "DISTANCE" : "DISTANCE"
+        case .elapsedTime: return isFr ? "TEMPS" : "TIME"
+        case .speed: return isFr ? "VITESSE" : "SPEED"
+        case .elevation: return isFr ? "DÉNIVELÉ" : "ELEVATION"
         }
+    }
+
+    /// Decodes both new metric raw keys and legacy V1/V2 vintage raw keys seamlessly.
+    public static func fromStoredRaw(_ raw: String) -> PassportStampStyle? {
+        if let exact = PassportStampStyle(rawValue: raw) {
+            return exact
+        }
+        switch raw {
+        case "brevet-seal": return .distance
+        case "alpine-col": return .elevation
+        case "cafe-ticket": return .elapsedTime
+        case "compass-visa": return .speed
+        default: return nil
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        guard let mapped = Self.fromStoredRaw(raw) else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Unknown PassportStampStyle raw value: \(raw)"
+            )
+        }
+        self = mapped
     }
 }
 
-/// Six tactile rubber-stamp ink pad palettes tuned for both warm passport paper and OLED dark mode.
+/// Six cohesive 4-tone Cadence brand palettes (`surfaceDefault`, `surfaceLighter`, `surfaceSubtle`, `surfaceDarker`).
+/// The first four match the exact Figma tokens for Distance, Time, Speed, and Elevation.
 public enum PassportInkColor: String, Codable, Sendable, CaseIterable, Identifiable {
-    case bordeaux
-    case indigo
-    case pine
-    case espresso
-    case terracotta
     case volt
+    case sky
+    case rose
+    case amber
+    case emerald
+    case purple
 
     public var id: String { rawValue }
 
+    /// Vibrant primary outer stamp body color (Light Mode).
+    public var surfaceDefaultHex: String {
+        switch self {
+        case .volt: return "#F2F455"
+        case .sky: return "#0EA5E9"
+        case .rose: return "#F43F5E"
+        case .amber: return "#F59E0B"
+        case .emerald: return "#10B981"
+        case .purple: return "#9333EA"
+        }
+    }
+
+    /// Rich dark-edition outer stamp body color (OLED Dark Mode).
+    public var surfaceDarkModeHex: String {
+        switch self {
+        case .volt: return "#34380A"
+        case .sky: return "#0D4E78"
+        case .rose: return "#61132A"
+        case .amber: return "#613507"
+        case .emerald: return "#0A4C39"
+        case .purple: return "#441773"
+        }
+    }
+
+    /// Lighter rim / highlight / snow-peak accent token (Light Mode).
+    public var surfaceLighterHex: String {
+        switch self {
+        case .volt: return "#F8FA99"
+        case .sky: return "#7DD3FC"
+        case .rose: return "#FFA6AB"
+        case .amber: return "#FFCC91"
+        case .emerald: return "#86EFAC"
+        case .purple: return "#D8B4FE"
+        }
+    }
+
+    /// Rich rim / highlight / snow-peak accent token (OLED Dark Mode).
+    public var surfaceDarkModeLighterHex: String {
+        switch self {
+        case .volt: return "#5F6612"
+        case .sky: return "#1D7BB0"
+        case .rose: return "#A32446"
+        case .amber: return "#B4630E"
+        case .emerald: return "#148766"
+        case .purple: return "#7832C2"
+        }
+    }
+
+    /// Soft subtle inner medallion / pill fill token (Light Mode).
+    public var surfaceSubtleHex: String {
+        switch self {
+        case .volt: return "#FAFCDB"
+        case .sky: return "#E9F6FF"
+        case .rose: return "#FFEFEF"
+        case .amber: return "#FFF4E8"
+        case .emerald: return "#ECFDF5"
+        case .purple: return "#FAF5FF"
+        }
+    }
+
+    /// Deep recessed inner medallion / pill fill token (OLED Dark Mode).
+    public var surfaceDarkModeSubtleHex: String {
+        switch self {
+        case .volt: return "#1A1C05"
+        case .sky: return "#062338"
+        case .rose: return "#2F0914"
+        case .amber: return "#2C1703"
+        case .emerald: return "#05261D"
+        case .purple: return "#220A3A"
+        }
+    }
+
+    /// Deep high-contrast typography, spoke, and icon ink (Light Mode).
+    public var surfaceDarkerHex: String {
+        switch self {
+        case .volt: return "#616100"
+        case .sky: return "#004767"
+        case .rose: return "#760021"
+        case .amber: return "#684000"
+        case .emerald: return "#064E3B"
+        case .purple: return "#4C1D95"
+        }
+    }
+
+    /// Luminous high-contrast typography, spoke, and icon ink (OLED Dark Mode).
+    public var surfaceDarkModeDarkerHex: String {
+        switch self {
+        case .volt: return "#F2F455"
+        case .sky: return "#7DD3FC"
+        case .rose: return "#FDA4AF"
+        case .amber: return "#FCD34D"
+        case .emerald: return "#6EE7B7"
+        case .purple: return "#D8B4FE"
+        }
+    }
+
+    /// Foreground accent color used for badges, progress rings, and chips in Light Mode.
     public var lightHex: String {
         switch self {
-        case .bordeaux: return "#8C2338"
-        case .indigo: return "#1E3A8A"
-        case .pine: return "#166534"
-        case .espresso: return "#6B3F1D"
-        case .terracotta: return "#B44318"
-        case .volt: return "#4D5200"
+        case .volt: return "#616100"
+        case .sky: return "#0369A1"
+        case .rose: return "#BE123C"
+        case .amber: return "#B45309"
+        case .emerald: return "#047857"
+        case .purple: return "#7E22CE"
         }
     }
 
+    /// Foreground accent color used for badges, progress rings, and chips in Dark Mode.
     public var darkHex: String {
         switch self {
-        case .bordeaux: return "#F28499"
-        case .indigo: return "#85ADFF"
-        case .pine: return "#64E396"
-        case .espresso: return "#E6B27E"
-        case .terracotta: return "#FF9A70"
         case .volt: return "#F2F455"
+        case .sky: return "#38BDF8"
+        case .rose: return "#FB7185"
+        case .amber: return "#FBBF24"
+        case .emerald: return "#34D399"
+        case .purple: return "#C084FC"
         }
     }
 
+    /// Soft tinted pill wash for badges & chips in Light Mode.
     public var tintLightHex: String {
-        switch self {
-        case .bordeaux: return "#FDF2F4"
-        case .indigo: return "#EFF4FF"
-        case .pine: return "#ECFDF3"
-        case .espresso: return "#FAF5EE"
-        case .terracotta: return "#FFF3ED"
-        case .volt: return "#FAFFCB"
-        }
+        surfaceSubtleHex
     }
 
     public func label(lang: CadenceLang) -> String {
         let isFr = lang == .fr
         switch self {
-        case .bordeaux: return isFr ? "Bordeaux" : "Bordeaux"
-        case .indigo: return isFr ? "Indigo" : "Indigo"
-        case .pine: return isFr ? "Forêt" : "Pine"
-        case .espresso: return isFr ? "Café" : "Espresso"
-        case .terracotta: return isFr ? "Terre cuite" : "Terracotta"
-        case .volt: return isFr ? "Volt" : "Volt"
+        case .volt: return "Volt"
+        case .sky: return isFr ? "Ciel" : "Sky"
+        case .rose: return "Rose"
+        case .amber: return isFr ? "Ambre" : "Amber"
+        case .emerald: return isFr ? "Émeraude" : "Emerald"
+        case .purple: return isFr ? "Violet" : "Purple"
         }
+    }
+
+    /// Decodes both new vibrant brand keys and legacy vintage ink keys cleanly.
+    public static func fromStoredRaw(_ raw: String) -> PassportInkColor? {
+        if let exact = PassportInkColor(rawValue: raw) {
+            return exact
+        }
+        switch raw {
+        case "bordeaux": return .rose
+        case "indigo": return .sky
+        case "pine": return .emerald
+        case "espresso", "terracotta": return .amber
+        default: return nil
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        guard let mapped = Self.fromStoredRaw(raw) else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Unknown PassportInkColor raw value: \(raw)"
+            )
+        }
+        self = mapped
     }
 }
 
@@ -129,13 +295,13 @@ public enum PassportRideMood: String, Codable, Sendable, CaseIterable, Identifia
     }
 }
 
-/// Surface finish applied to the stamped ink when pressed onto passport paper.
+/// Tactile surface finish applied to the stamped badge on passport paper.
 public enum PassportInkFinish: String, Codable, Sendable, CaseIterable, Identifiable {
-    /// Classic hand-pressed vintage rubber stamp ink on cotton paper.
+    /// Crisp graphic matte finish on warm cotton paper.
     case matte
-    /// Raised glossy enamel lacquer with a crisp specular light sweep.
+    /// Subtle enamel gloss with a quiet satin specular light sweep.
     case glossy
-    /// Prismatic metallic holographic foil that shifts color as you tilt.
+    /// Restrained pearlescent holographic foil shimmer as you tilt.
     case holographic
 
     public var id: String { rawValue }
@@ -189,6 +355,10 @@ public struct RidePassportStamp: Sendable, Equatable, Identifiable {
     public let tag: String
     public let serialCode: String
     public let displayDate: String
+    public let editorialDayMonth: String
+    public let shortWeekdayFullDate: String
+    public let yearPrefix: String
+    public let yearSuffix: String
     public let rawDateISO: String
     public let distanceKm: Double
     public let elevationGainM: Int
@@ -196,6 +366,9 @@ public struct RidePassportStamp: Sendable, Equatable, Identifiable {
     public let croissantsEarned: Double
     public let movingTimeSeconds: Double
     public let movingTimeFormatted: String
+    public let elapsedClockFull: String
+    public let elapsedStopwatchDisplay: String
+    public let avgSpeedKmH: Int
     public let avgPowerWatts: Int
     public let temperatureC: Int
     public let windSpeedKmH: Int
@@ -211,11 +384,16 @@ public struct RidePassportStamp: Sendable, Equatable, Identifiable {
 
     public var isStamped: Bool { metadata.isStamped }
 
-    public var formattedDistance: String {
+    /// Compact numeric distance without unit (`"132"` or `"73.4"`) for stacked stamp pills.
+    public var distanceValueOnly: String {
         if distanceKm >= 100 || abs(distanceKm.rounded() - distanceKm) < 0.05 {
-            return "\(Int(distanceKm.rounded())) km"
+            return "\(Int(distanceKm.rounded()))"
         }
-        return String(format: "%.1f km", distanceKm)
+        return String(format: "%.1f", distanceKm)
+    }
+
+    public var formattedDistance: String {
+        "\(distanceValueOnly) km"
     }
 
     public var formattedCroissants: String {
@@ -290,7 +468,7 @@ public struct RidePassportBooklet: Sendable, Equatable {
 
 // MARK: - RidePassportEngine
 
-/// Pure Swift 6 engine powering Cadence's Collectible Ride Passport & Vintage Stamps.
+/// Pure Swift 6 engine powering Cadence's Collectible Ride Passport & Vibrant Metric Stamps.
 /// Persists all stamp attributes cleanly inside `TripProfile.ruleSettings.extraSettings`
 /// so stamps work offline and sync automatically with zero database migrations.
 public enum RidePassportEngine {
@@ -306,8 +484,12 @@ public enum RidePassportEngine {
 
     // MARK: - Persistence on TripProfile
 
-    /// Reads persisted stamp metadata from a trip, falling back to smart ride-matched defaults.
-    public static func readMetadata(from trip: TripProfile) -> PassportStampMetadata {
+    /// Reads persisted stamp metadata from a trip, falling back to smart standout-stat defaults
+    /// and transparently migrating any legacy vintage style/ink keys.
+    public static func readMetadata(
+        from trip: TripProfile,
+        physics: PhysicsCalculationResult? = nil
+    ) -> PassportStampMetadata {
         let settings = trip.ruleSettings
         let isStamped = settings?.ruleValue(forKey: StorageKey.isStamped)?.boolValue ?? false
         let stampedDate = settings?.ruleValue(forKey: StorageKey.stampedDate)?.stringValue
@@ -317,9 +499,12 @@ public enum RidePassportEngine {
         let note = settings?.ruleValue(forKey: StorageKey.note)?.stringValue ?? ""
         let moodRaw = settings?.ruleValue(forKey: StorageKey.mood)?.stringValue
 
-        let resolvedStyle = styleRaw.flatMap(PassportStampStyle.init(rawValue:)) ?? suggestedStyle(for: trip)
-        let resolvedInk = inkRaw.flatMap(PassportInkColor.init(rawValue:)) ?? suggestedInk(for: trip)
-        let resolvedFinish = finishRaw.flatMap(PassportInkFinish.init(rawValue:)) ?? suggestedFinish(for: trip)
+        let resolvedStyle = styleRaw.flatMap(PassportStampStyle.fromStoredRaw)
+            ?? suggestedStyle(for: trip, physics: physics)
+        let resolvedInk = inkRaw.flatMap(PassportInkColor.fromStoredRaw)
+            ?? resolvedStyle.signaturePalette
+        let resolvedFinish = finishRaw.flatMap(PassportInkFinish.init(rawValue:))
+            ?? suggestedFinish(for: trip)
         let resolvedMood = moodRaw.flatMap(PassportRideMood.init(rawValue:))
 
         return PassportStampMetadata(
@@ -365,26 +550,36 @@ public enum RidePassportEngine {
         return copy
     }
 
-    /// Smart default stamp shape picked from the ride's character (climbing, café chips, archetype).
-    public static func suggestedStyle(for trip: TripProfile) -> PassportStampStyle {
-        let elev = trip.route.elevationGainM ?? 0
-        let chips = Set(trip.customChips ?? [])
+    /// Smart default stamp metric auto-selected from the ride's standout achievement:
+    /// - Steep or big climbing → `.elevation`
+    /// - Fast tempo/sportive pace → `.speed`
+    /// - Long duration saddle day or multi-day tour → `.elapsedTime`
+    /// - Classic mileage or distance milestone → `.distance`
+    public static func suggestedStyle(
+        for trip: TripProfile,
+        physics: PhysicsCalculationResult? = nil
+    ) -> PassportStampStyle {
+        let distKm = max(0.1, trip.route.distanceKm)
+        let elevM = trip.route.elevationGainM ?? 0
+        let climbDensity = elevM / distKm
+        let effectiveSpeed = physics?.effectiveSpeedKmH ?? trip.route.targetSpeedKmH
+        let movingSeconds = physics?.movingTimeSeconds ?? (distKm / max(8.0, effectiveSpeed) * 3600.0)
         let tag = trip.tag.uppercased()
 
-        if elev >= 650 {
-            return .alpineCol
+        if elevM >= 550 || (elevM >= 250 && climbDensity >= 12.0) {
+            return .elevation
         }
-        if chips.contains("coffee-stop") || chips.contains("bakery-stop") || tag == "ESCAPADE" && trip.route.distanceKm < 45 {
-            return .cafeTicket
+        if effectiveSpeed >= 26.0 || (tag == "SPORT" || tag == "SPORTIVE") && effectiveSpeed >= 24.5 {
+            return .speed
         }
-        if tag == "BIKEPACKING" || (trip.stages?.count ?? 0) > 1 || chips.contains("gravel-trail-master") {
-            return .compassVisa
+        if movingSeconds >= 3.5 * 3600.0 || (trip.stages?.count ?? 0) > 1 {
+            return .elapsedTime
         }
-        return .brevetSeal
+        return .distance
     }
 
-    /// Smart default ink finish: epic distances (100+ km) or big climbs default to Holo Foil;
-    /// everyday rides default to tactile Glossy lacquer so the tilt sheen shines right away.
+    /// Smart default tactile finish: epic distances (100+ km) or big climbs debut in subtle Holo Foil;
+    /// everyday rides debut in subtle Glossy enamel so the tilt sheen shines right away.
     public static func suggestedFinish(for trip: TripProfile) -> PassportInkFinish {
         let elev = trip.route.elevationGainM ?? 0
         if trip.route.distanceKm >= 100 || elev >= 1000 || (trip.stages?.count ?? 0) > 1 {
@@ -393,28 +588,12 @@ public enum RidePassportEngine {
         return .glossy
     }
 
-    /// Smart default ink pad color matched to the ride's archetype & character.
-    public static func suggestedInk(for trip: TripProfile) -> PassportInkColor {
-        let tag = trip.tag.uppercased()
-        let chips = Set(trip.customChips ?? [])
-        let elev = trip.route.elevationGainM ?? 0
-
-        if elev >= 800 { return .terracotta }
-        if chips.contains("coffee-stop") && trip.route.distanceKm < 50 { return .espresso }
-
-        switch tag {
-        case "SPORT", "SPORTIVE":
-            return .bordeaux
-        case "BIKEPACKING", "GRAVEL":
-            return .pine
-        case "COMMUTE", "VÉLOTAF":
-            return .indigo
-        case "ESCAPADE":
-            return chips.contains("gravel-trail-master") ? .pine : .espresso
-        default:
-            let idx = Int(stableHash(trip.id) % UInt64(PassportInkColor.allCases.count))
-            return PassportInkColor.allCases[idx]
-        }
+    /// Smart default color palette matching the ride's standout Figma stamp color.
+    public static func suggestedInk(
+        for trip: TripProfile,
+        physics: PhysicsCalculationResult? = nil
+    ) -> PassportInkColor {
+        suggestedStyle(for: trip, physics: physics).signaturePalette
     }
 
     // MARK: - Single Stamp & Booklet Construction
@@ -425,7 +604,6 @@ public enum RidePassportEngine {
         lang: CadenceLang,
         now: Date = Date()
     ) -> RidePassportStamp {
-        let metadata = readMetadata(from: trip)
         let extraBuffer = ArchetypeChipsEngine.getChipsExtraBufferMinutes(for: trip)
         let physics = PhysicsEngine.calculatePhysics(
             physics: trip.physics,
@@ -440,6 +618,7 @@ public enum RidePassportEngine {
             ),
             riderSpecs: riderSpecs
         )
+        let metadata = readMetadata(from: trip, physics: physics)
 
         let rawDate = metadata.stampedDate
             ?? trip.departureDate
@@ -468,15 +647,16 @@ public enum RidePassportEngine {
 
         let hash = stableHash(trip.id)
         let serialNum = Int((hash % 899) + 100)
-        let prefix = lang == .fr ? "CAD" : "CAD"
-        let serialCode = String(format: "%@-%03d", prefix, serialNum)
+        let serialCode = String(format: "CAD-%03d", serialNum)
 
-        // Subtle organic rubber-stamp tilt between -3.8° and +3.8°
+        // Subtle organic sticker tilt between -3.8° and +3.8°
         let tiltBucket = Double(Int(hash % 77) - 38) / 10.0
 
         let windSpeed = Int(round(max(trip.weather.baseWindSpeedKmH, abs(trip.weather.effectiveHeadwindKmH ?? 0))))
         let isWindy = windSpeed >= 20 || trip.weather.estuaryGustKmH >= 32
         let isRainy = trip.weather.precipitationRiskPercent >= 45 || (trip.weather.recentPrecipitationMm ?? 0) >= 1.0
+        let yearParts = splitYearDigits(cleanISO, fallbackDate: now)
+        let clockFormatted = formatElapsedClock(seconds: physics.movingTimeSeconds)
 
         return RidePassportStamp(
             id: trip.id,
@@ -487,6 +667,10 @@ public enum RidePassportEngine {
             tag: trip.tag.uppercased(),
             serialCode: serialCode,
             displayDate: formatStampDate(cleanISO, lang: lang),
+            editorialDayMonth: formatEditorialDayMonth(cleanISO, lang: lang),
+            shortWeekdayFullDate: formatShortWeekdayFullDate(cleanISO, lang: lang),
+            yearPrefix: yearParts.prefix,
+            yearSuffix: yearParts.suffix,
             rawDateISO: cleanISO,
             distanceKm: max(0, ((trip.route.distanceKm * 10.0).rounded()) / 10.0),
             elevationGainM: elevM,
@@ -494,6 +678,9 @@ public enum RidePassportEngine {
             croissantsEarned: croissants,
             movingTimeSeconds: physics.movingTimeSeconds,
             movingTimeFormatted: physics.movingTimeFormatted,
+            elapsedClockFull: clockFormatted.colonClock,
+            elapsedStopwatchDisplay: clockFormatted.stopwatchClock,
+            avgSpeedKmH: max(1, Int(physics.effectiveSpeedKmH.rounded())),
             avgPowerWatts: max(0, Int(physics.legWatts.rounded())),
             temperatureC: Int(trip.weather.temperatureC.rounded()),
             windSpeedKmH: windSpeed,
@@ -598,7 +785,7 @@ public enum RidePassportEngine {
                 progressLabel: "\(min(count, 1))/1",
                 progressFraction: count >= 1 ? 1.0 : 0.0,
                 isUnlocked: count >= 1,
-                ink: .bordeaux,
+                ink: .rose,
                 iconName: "sparkles"
             ),
             PassportMilestone(
@@ -610,7 +797,7 @@ public enum RidePassportEngine {
                 progressLabel: "\(Int(min(totalKm, 100).rounded()))/100 km",
                 progressFraction: totalKm / 100.0,
                 isUnlocked: totalKm >= 100.0,
-                ink: .indigo,
+                ink: .sky,
                 iconName: "route"
             ),
             PassportMilestone(
@@ -622,7 +809,7 @@ public enum RidePassportEngine {
                 progressLabel: String(format: "%.0f/10", min(totalCroissants, 10)),
                 progressFraction: totalCroissants / 10.0,
                 isUnlocked: totalCroissants >= 10.0,
-                ink: .espresso,
+                ink: .amber,
                 iconName: "croissant"
             ),
             PassportMilestone(
@@ -634,7 +821,7 @@ public enum RidePassportEngine {
                 progressLabel: "\(min(totalElevM, 300))/300 m",
                 progressFraction: Double(totalElevM) / 300.0,
                 isUnlocked: totalElevM >= 300,
-                ink: .terracotta,
+                ink: .amber,
                 iconName: "mountain"
             ),
             PassportMilestone(
@@ -658,7 +845,7 @@ public enum RidePassportEngine {
                 progressLabel: "\(min(windyCount, 1))/1",
                 progressFraction: windyCount >= 1 ? 1.0 : 0.0,
                 isUnlocked: windyCount >= 1,
-                ink: .pine,
+                ink: .emerald,
                 iconName: "wind"
             ),
             PassportMilestone(
@@ -670,7 +857,7 @@ public enum RidePassportEngine {
                 progressLabel: "\(min(notedCount, 3))/3",
                 progressFraction: Double(notedCount) / 3.0,
                 isUnlocked: notedCount >= 3,
-                ink: .bordeaux,
+                ink: .purple,
                 iconName: "feather"
             ),
             PassportMilestone(
@@ -682,7 +869,7 @@ public enum RidePassportEngine {
                 progressLabel: "\(min(multiDayCount, 1))/1",
                 progressFraction: multiDayCount >= 1 ? 1.0 : 0.0,
                 isUnlocked: multiDayCount >= 1,
-                ink: .pine,
+                ink: .emerald,
                 iconName: "tent"
             ),
         ]
@@ -690,8 +877,6 @@ public enum RidePassportEngine {
 
     // MARK: - Geometry Normalization (Route & Elevation Silhouettes)
 
-    /// Projects `[LatLon]` into normalized `(0...1, 0...1)` coordinates preserving aspect ratio,
-    /// centered neatly inside the stamp canvas. Falls back to an organic scenic curve when empty.
     public static func normalizedRouteSilhouette(
         from coordinates: [LatLon]?,
         seed: UInt64 = 42
@@ -700,7 +885,6 @@ public enum RidePassportEngine {
             return fallbackScenicLoop(seed: seed)
         }
 
-        // Downsample smoothly to <= 72 vertices for crisp stamp ink rendering
         let sampled: [LatLon]
         if raw.count > 72 {
             let step = Double(raw.count - 1) / 71.0
@@ -716,7 +900,7 @@ public enum RidePassportEngine {
         let cosLat = max(0.25, cos(avgLat * .pi / 180.0))
 
         let xs = sampled.map { $0.lon * cosLat }
-        let ys = sampled.map { -$0.lat } // Screen Y grows downward
+        let ys = sampled.map { -$0.lat }
 
         guard let minX = xs.min(), let maxX = xs.max(),
               let minY = ys.min(), let maxY = ys.max() else {
@@ -727,7 +911,6 @@ public enum RidePassportEngine {
         let spanY = max(1e-6, maxY - minY)
         let maxSpan = max(spanX, spanY)
 
-        // Leave 12% visual breathing room inside the normalized box
         let scale = 0.76 / maxSpan
         let offsetX = (1.0 - spanX * scale) / 2.0
         let offsetY = (1.0 - spanY * scale) / 2.0
@@ -740,7 +923,6 @@ public enum RidePassportEngine {
         }
     }
 
-    /// Normalizes elevation samples into `0.12...0.95` heights for the Alpine Col ridge graphic.
     public static func normalizedElevationSilhouette(
         from profile: [ElevationProfilePoint]?,
         gainM: Int,
@@ -761,7 +943,6 @@ public enum RidePassportEngine {
             }
         }
 
-        // Graceful synthetic ridge scaled by climb height so flat rides look gentle and big climbs peak cleanly
         let count = 20
         let amplitude = min(0.75, max(0.22, Double(gainM) / 900.0))
         let phase = Double(seed % 100) / 100.0 * .pi
@@ -778,7 +959,6 @@ public enum RidePassportEngine {
         let variant = Int(seed % 3)
         switch variant {
         case 0:
-            // Classic looping brevet silhouette
             return [
                 ShareProjectedPoint(x: 0.20, y: 0.72),
                 ShareProjectedPoint(x: 0.24, y: 0.42),
@@ -791,7 +971,6 @@ public enum RidePassportEngine {
                 ShareProjectedPoint(x: 0.22, y: 0.72),
             ]
         case 1:
-            // Out-and-back scenic valley curve
             return [
                 ShareProjectedPoint(x: 0.16, y: 0.74),
                 ShareProjectedPoint(x: 0.30, y: 0.56),
@@ -800,7 +979,6 @@ public enum RidePassportEngine {
                 ShareProjectedPoint(x: 0.84, y: 0.24),
             ]
         default:
-            // Figure-8 rolling hills loop
             return [
                 ShareProjectedPoint(x: 0.18, y: 0.62),
                 ShareProjectedPoint(x: 0.28, y: 0.30),
@@ -815,7 +993,81 @@ public enum RidePassportEngine {
         }
     }
 
-    // MARK: - Formatting & Deterministic Hashing
+    // MARK: - Editorial Date, Year Split & Elapsed Clock Formatting
+
+    /// Formats `movingTimeSeconds` into crisp tabular `HH:MM:SS` (for Speed) and `HH:MM.SS` (for Time).
+    public static func formatElapsedClock(seconds: Double) -> (colonClock: String, stopwatchClock: String) {
+        let totalSec = max(0, Int(seconds.rounded()))
+        let hrs = totalSec / 3600
+        let mins = (totalSec % 3600) / 60
+        let secs = totalSec % 60
+        let colon = String(format: "%02d:%02d:%02d", hrs, mins, secs)
+        let stopwatch = String(format: "%02d:%02d.%02d", hrs, mins, secs)
+        return (colon, stopwatch)
+    }
+
+    /// Splits a 4-digit ISO year (`"2026-03-24"`) into `("20", "26")` for the Distance sunburst circles.
+    public static func splitYearDigits(_ isoDate: String, fallbackDate: Date = Date()) -> (prefix: String, suffix: String) {
+        let prefix4 = String(isoDate.prefix(4))
+        if prefix4.count == 4, Int(prefix4) != nil {
+            return (String(prefix4.prefix(2)), String(prefix4.suffix(2)))
+        }
+        let year = Calendar(identifier: .gregorian).component(.year, from: fallbackDate)
+        let full = String(format: "%04d", year)
+        return (String(full.prefix(2)), String(full.suffix(2)))
+    }
+
+    /// Formats `"2026-03-24"` as `"TUESDAY 24 MARCH"` (EN) or `"MARDI 24 MARS"` (FR) for the Distance top arc.
+    public static func formatEditorialDayMonth(_ isoDate: String, lang: CadenceLang) -> String {
+        guard let parts = parseCalendarDateParts(isoDate) else {
+            return formatStampDate(isoDate, lang: lang)
+        }
+        let weekdaysEn = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+        let weekdaysFr = ["DIMANCHE", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"]
+        let monthsEn = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"]
+        let monthsFr = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"]
+
+        let wd = (lang == .fr ? weekdaysFr : weekdaysEn)[parts.weekdayIndex]
+        let mo = (lang == .fr ? monthsFr : monthsEn)[parts.month - 1]
+        return "\(wd) \(parts.day) \(mo)"
+    }
+
+    /// Formats `"2026-03-24"` as `"TUE 24 MARCH 2026"` (EN) or `"MAR 24 MARS 2026"` (FR) for the Time bottom arc.
+    public static func formatShortWeekdayFullDate(_ isoDate: String, lang: CadenceLang) -> String {
+        guard let parts = parseCalendarDateParts(isoDate) else {
+            return formatStampDate(isoDate, lang: lang)
+        }
+        let shortWdEn = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+        let shortWdFr = ["DIM", "LUN", "MAR", "MER", "JEU", "VEN", "SAM"]
+        let monthsEn = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"]
+        let monthsFr = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"]
+
+        let wd = (lang == .fr ? shortWdFr : shortWdEn)[parts.weekdayIndex]
+        let mo = (lang == .fr ? monthsFr : monthsEn)[parts.month - 1]
+        return "\(wd) \(parts.day) \(mo) \(parts.year)"
+    }
+
+    private static func parseCalendarDateParts(_ isoDate: String) -> (year: Int, month: Int, day: Int, weekdayIndex: Int)? {
+        let parts = isoDate.prefix(10).split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]),
+              (1...12).contains(month),
+              (1...31).contains(day) else {
+            return nil
+        }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        var comps = DateComponents()
+        comps.year = year
+        comps.month = month
+        comps.day = day
+        comps.hour = 12
+        guard let date = cal.date(from: comps) else { return nil }
+        let weekday = cal.component(.weekday, from: date) // 1 = Sun ... 7 = Sat
+        return (year, month, day, max(0, min(6, weekday - 1)))
+    }
 
     public static func formatStampDate(_ isoDate: String, lang: CadenceLang) -> String {
         let parts = isoDate.prefix(10).split(separator: "-")
@@ -829,7 +1081,7 @@ public enum RidePassportEngine {
         }
 
         let monthsEn = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
-        let monthsFr = ["JAN", "FÉV", "MAR", "AVR", "MAI", "JUN", "JUL", "AOÛ", "SEP", "OCT", "NOV", "DÉC"]
+        let monthsFr = ["JAN", "FÉV", "MAR", "AVR", "MAI", "JUN", "JUL", "AOÛT", "SEP", "OCT", "NOV", "DÉC"]
         let mStr = (lang == .fr ? monthsFr : monthsEn)[month - 1]
         return String(format: "%02d %@ %d", day, mStr, year)
     }

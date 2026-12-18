@@ -20,7 +20,8 @@ public struct PartnerSyncCardView: View {
             subtitle: isFr
                 ? "Ajuste l'allure pour comparer les heures d'arrivée."
                 : "Test a partner's pace to compare finish times.",
-            headerIcon: { Image(systemName: "person.2.fill") }
+            icon: .users,
+            iconTheme: .purple
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -51,24 +52,15 @@ public struct PartnerSyncCardView: View {
                     )
                 }
 
-                Button {
-                    Task { @MainActor in CadenceHaptics.selection() }
+                CadenceSecondaryButton(
+                    isFr ? "Créer une carte Story (9:16)" : "Create 9:16 Story Card",
+                    systemImage: "photo.on.rectangle.angled",
+                    compact: true,
+                    fullWidth: true
+                ) {
                     appState.activeTripId = viewModel.trip.id
                     appState.activeSheet = .shareStudio
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(isFr ? "Créer une carte Story (9:16)" : "Create 9:16 Story Card")
-                            .font(CadenceFonts.font(size: 13, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                    }
-                    .foregroundStyle(CadenceColors.ink)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(CadenceColors.pod)
-                    .clipShape(Capsule())
                 }
-                .buttonStyle(CadencePressScaleButtonStyle())
             }
         }
     }

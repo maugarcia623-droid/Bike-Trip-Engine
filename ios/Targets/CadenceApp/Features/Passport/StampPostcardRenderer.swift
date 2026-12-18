@@ -123,7 +123,7 @@ private struct StampPostcardCanvasView: View {
 
                 Spacer(minLength: 18)
 
-                // Hero Vintage Stamp
+                // Hero Vibrant Metric Stamp
                 VintageStampArtworkView(
                     stamp: stamp,
                     styleOverride: style,
@@ -134,7 +134,8 @@ private struct StampPostcardCanvasView: View {
                     applyNaturalTilt: true,
                     lightTilt: CGPoint(x: 0.28, y: -0.22)
                 )
-                .frame(width: 280, height: 280)
+                .frame(maxWidth: 344, maxHeight: 256)
+                .frame(height: 264)
 
                 Spacer(minLength: 18)
 
@@ -185,6 +186,11 @@ private struct StampPostcardCanvasView: View {
                         .foregroundStyle(CadenceColors.hex("#66645E"))
                         .padding(.top, 10)
                 }
+
+                Text("ridecadence.cc")
+                    .font(CadenceFonts.font(size: 10.5, weight: .medium, voice: .sharp, relativeTo: .caption2))
+                    .foregroundStyle(CadenceColors.hex("#84848C"))
+                    .padding(.top, 8)
             }
             .padding(28)
             .background(CadenceColors.hex("#FAF8F2"))

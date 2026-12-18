@@ -63,6 +63,7 @@ public struct StampPressSheet: View {
 
     @State private var selectedStyle: PassportStampStyle
     @State private var selectedInk: PassportInkColor
+    @State private var hasManuallyPickedPalette: Bool
     @State private var selectedFinish: PassportInkFinish
     @State private var memoryNote: String
     @State private var selectedMood: PassportRideMood?
@@ -98,6 +99,9 @@ public struct StampPressSheet: View {
 
         _selectedStyle = State(initialValue: stamp.metadata.style)
         _selectedInk = State(initialValue: stamp.metadata.ink)
+        _hasManuallyPickedPalette = State(
+            initialValue: stamp.isStamped && stamp.metadata.ink != stamp.metadata.style.signaturePalette
+        )
         _selectedFinish = State(initialValue: stamp.metadata.finish)
         _memoryNote = State(initialValue: stamp.metadata.note)
         _selectedMood = State(initialValue: stamp.metadata.mood)
@@ -314,10 +318,10 @@ public struct StampPressSheet: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 16)
 
-                    // Center stamp with ink-bloom press ring & tilt-reactive gloss/holographic sheen
+                    // Center stamp with ink-bloom press ring & stable aspect-fit stage
                     ZStack {
                         Circle()
-                            .strokeBorder(selectedInk.color.opacity(inkBloomOpacity), lineWidth: 3)
+                            .strokeBorder(selectedInk.surfaceDefault.opacity(inkBloomOpacity), lineWidth: 3)
                             .frame(width: 215, height: 215)
                             .scaleEffect(inkBloomScale)
                             .allowsHitTesting(false)
@@ -333,9 +337,10 @@ public struct StampPressSheet: View {
                             lightTilt: light,
                             shimmerSweep: shimmerSweep
                         )
-                        .frame(width: 224, height: 224)
+                        .frame(maxWidth: 266, maxHeight: 204)
                         .scaleEffect(stampScale)
                     }
+                    .frame(height: 214)
                     .padding(.vertical, 4)
 
                     // Ride name & date beneath the stamp
@@ -403,6 +408,9 @@ public struct StampPressSheet: View {
                             Task { @MainActor in CadenceHaptics.selection() }
                             withAnimation(CadenceMotion.snappySpring) {
                                 selectedStyle = style
+                                if !hasManuallyPickedPalette {
+                                    selectedInk = style.signaturePalette
+                                }
                             }
                         } label: {
                             HStack(spacing: 8) {
@@ -430,13 +438,13 @@ public struct StampPressSheet: View {
         }
     }
 
-    // MARK: - 3. Vintage Ink Pad Swatches
+    // MARK: - 3. Vibrant Brand Color Palette Swatches & Finish Picker
 
     private var inkPadSelectorSection: some View {
         ConcentricCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(isFr ? "Encreur" : "Ink pad")
+                    Text(isFr ? "Palette couleur" : "Color palette")
                         .font(CadenceFonts.font(size: 14, weight: .bold, voice: .rounded, relativeTo: .subheadline))
                         .foregroundStyle(CadenceColors.ink)
                     Spacer()
@@ -453,26 +461,26 @@ public struct StampPressSheet: View {
                             Task { @MainActor in CadenceHaptics.impact(.light) }
                             withAnimation(CadenceMotion.snappySpring) {
                                 selectedInk = ink
+                                hasManuallyPickedPalette = (ink != selectedStyle.signaturePalette)
                             }
                         } label: {
                             ZStack {
                                 Circle()
-                                    .strokeBorder(isSelected ? ink.color : Color.clear, lineWidth: 2)
+                                    .strokeBorder(isSelected ? ink.surfaceDarker : Color.clear, lineWidth: 2)
                                     .frame(width: 44, height: 44)
 
                                 Circle()
-                                    .fill(ink.color)
-                                    .frame(width: isSelected ? 34 : 32, height: isSelected ? 34 : 32)
+                                    .fill(ink.surfaceDefault)
+                                    .frame(width: isSelected ? 35 : 32, height: isSelected ? 35 : 32)
                                     .overlay(
                                         Circle()
-                                            .strokeBorder(.white.opacity(0.28), lineWidth: 1)
-                                            .padding(3)
+                                            .strokeBorder(ink.surfaceDarker.opacity(0.22), lineWidth: 1)
                                     )
 
                                 if isSelected {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(ink == .volt ? CadenceColors.hex("#1A1C00") : .white)
+                                        .foregroundStyle(ink.surfaceDarker)
                                 }
                             }
                             .frame(maxWidth: .infinity, minHeight: 46)
@@ -483,9 +491,9 @@ public struct StampPressSheet: View {
                     }
                 }
 
-                // Ink Finish Switcher (Matte / Glossy / Holo Foil)
+                // Surface Finish Switcher (Matte / Glossy / Holo Foil)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(isFr ? "Finition de l’encre" : "Ink finish")
+                    Text(isFr ? "Finition" : "Surface finish")
                         .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
                         .foregroundStyle(CadenceColors.inkMuted)
 

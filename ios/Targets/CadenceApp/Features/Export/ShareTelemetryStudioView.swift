@@ -575,6 +575,9 @@ public struct ShareTelemetryStudioView: View {
     private func copyPNGToPasteboard() {
         guard let pngData else { return }
         UIPasteboard.general.setData(pngData, forPasteboardType: UTType.png.identifier)
+        let trackLang = lang.rawValue
+        let modeName = mode == .transparent ? "transparent" : "solid"
+        Task { await appState.analyticsService.track("share_card_exported", locale: trackLang, props: ["mode": modeName, "method": "clipboard"]) }
         Task { @MainActor in CadenceHaptics.success() }
         withAnimation(CadenceMotion.snappySpring) {
             copiedImage = true
@@ -601,6 +604,9 @@ public struct ShareTelemetryStudioView: View {
             .expirationDate: Date().addingTimeInterval(300),
         ]
         UIPasteboard.general.setItems(items, options: options)
+        let trackLang = lang.rawValue
+        let modeName = mode == .transparent ? "transparent" : "solid"
+        Task { await appState.analyticsService.track("share_card_exported", locale: trackLang, props: ["mode": modeName, "method": "instagram_stories"]) }
         Task { @MainActor in CadenceHaptics.impact(.medium) }
         UIApplication.shared.open(url)
     }
@@ -621,6 +627,9 @@ public struct ShareTelemetryStudioView: View {
                 request.addResource(with: .photo, data: pngData, options: nil)
             }
             CadenceHaptics.success()
+            let trackLang = lang.rawValue
+            let modeName = mode == .transparent ? "transparent" : "solid"
+            Task { await appState.analyticsService.track("share_card_exported", locale: trackLang, props: ["mode": modeName, "method": "photos"]) }
             photoSaveMessage = nil
             withAnimation(CadenceMotion.snappySpring) {
                 savedToPhotos = true
@@ -660,6 +669,8 @@ public struct ShareTelemetryStudioView: View {
         )
         let result = await appState.planShareService.createShortShareURL(trip: trip, extras: extras)
         UIPasteboard.general.string = result.url.absoluteString
+        let trackLang = lang.rawValue
+        Task { await appState.analyticsService.track("plan_link_shared", locale: trackLang, props: ["source": "share_studio"]) }
         CadenceHaptics.success()
         withAnimation(CadenceMotion.snappySpring) {
             copiedPlanLink = true

@@ -15,6 +15,7 @@ private enum WaterSourceMode: String, CaseIterable, Identifiable {
 public struct CyclingMultiToolView: View {
     @Environment(CadenceAppState.self) private var appState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTab: MultiToolTab?
 
     // Tyre Pressure Calculator State
@@ -79,26 +80,41 @@ public struct CyclingMultiToolView: View {
 
     private var isFr: Bool { appState.lang == .fr }
 
+    private func selectTab(_ tab: MultiToolTab?) {
+        guard selectedTab != tab else { return }
+        let isHubTransition = (selectedTab == nil) != (tab == nil)
+        if reduceMotion || !isHubTransition {
+            selectedTab = tab
+        } else {
+            withAnimation(CadenceMotion.snappySpring) {
+                selectedTab = tab
+            }
+        }
+    }
+
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            ZStack(alignment: .topLeading) {
                 if let active = selectedTab {
-                    // Focused Tool View: horizontal switcher bar appears ONLY inside a focused tool
                     VStack(alignment: .leading, spacing: 18) {
+                        // Stable full-bleed switcher bar — never destroyed on tab switch
                         focusedSwitcherBar(active: active)
-                        focusedQuestionHeader(active: active)
-                        activeCalculatorView(active)
+
+                        // Focused tool header + active calculator
+                        VStack(alignment: .leading, spacing: 18) {
+                            focusedQuestionHeader(active: active)
+                            activeCalculatorView(active)
+                        }
+                        .padding(.horizontal, 16)
                     }
-                    .id(active.rawValue)
-                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                    .transition(.opacity)
                 } else {
                     // Hub View (/tools): NO top chip bar — exact trace of FreeWebToolsView.tsx:238-340
                     hubView
-                        .id("hub")
-                        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                        .padding(.horizontal, 16)
+                        .transition(.opacity)
                 }
             }
-            .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 32)
         }
@@ -198,26 +214,26 @@ public struct CyclingMultiToolView: View {
             // Full-Width Printable Top-Tube Stem Sticker Companion Strip (Clean Card, NO neon border box!)
             Button {
                 Task { @MainActor in CadenceHaptics.selection() }
-                selectedTab = .stemSticker
+                selectTab(.stemSticker)
             } label: {
                 HStack(alignment: .center, spacing: 14) {
                     CadenceIconBadge(theme: .yellowVest, icon: .scissors, size: .xl)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text(isFr ? "Envie d’un pense-bête scotché sur ton cadre ?" : "Want a cheat sheet taped to your top tube?")
-                                .font(CadenceFonts.font(size: 15.5, weight: .bold, voice: .rounded, relativeTo: .headline))
-                                .foregroundStyle(CadenceColors.ink)
-                                .multilineTextAlignment(.leading)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(isFr ? "Imprimable" : "Printable")
+                            .font(CadenceFonts.font(size: 10, weight: .bold, voice: .rounded, relativeTo: .caption2))
+                            .foregroundStyle(CadenceColors.hex("#111111"))
+                            .lineLimit(1)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(CadenceColors.volt)
+                            .clipShape(Capsule())
 
-                            Text(isFr ? "Imprimable" : "Printable")
-                                .font(CadenceFonts.font(size: 10, weight: .bold, voice: .rounded, relativeTo: .caption2))
-                                .foregroundStyle(CadenceColors.hex("#111111"))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(CadenceColors.volt)
-                                .clipShape(Capsule())
-                        }
+                        Text(isFr ? "Envie d’un pense-bête scotché sur ton cadre ?" : "Want a cheat sheet taped to your top tube?")
+                            .font(CadenceFonts.font(size: 15.5, weight: .bold, voice: .rounded, relativeTo: .headline))
+                            .foregroundStyle(CadenceColors.ink)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Text(
                             isFr
@@ -242,6 +258,10 @@ public struct CyclingMultiToolView: View {
                 .padding(16)
                 .background(CadenceColors.card)
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+                )
             }
             .buttonStyle(CadencePressScaleButtonStyle())
             .tint(yellowVest.primary)
@@ -263,7 +283,7 @@ public struct CyclingMultiToolView: View {
     private func hubCard(tab: MultiToolTab, question: String, caption: String) -> some View {
         Button {
             Task { @MainActor in CadenceHaptics.selection() }
-            selectedTab = tab
+            selectTab(tab)
         } label: {
             VStack(alignment: .leading, spacing: 12) {
                 CadenceIconBadge(theme: toolTheme(tab), icon: toolIcon(tab), size: .lg)
@@ -295,9 +315,13 @@ public struct CyclingMultiToolView: View {
                 }
             }
             .padding(15)
-            .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 216, maxHeight: .infinity, alignment: .topLeading)
             .background(CadenceColors.card)
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+            )
         }
         .buttonStyle(CadencePressScaleButtonStyle())
     }
@@ -305,37 +329,58 @@ public struct CyclingMultiToolView: View {
     // MARK: - Focused Tool Switcher & Question Header
 
     private func focusedSwitcherBar(active: MultiToolTab) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Button {
-                    Task { @MainActor in CadenceHaptics.selection() }
-                    withAnimation(CadenceMotion.standardSpring) {
-                        selectedTab = nil
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        CadenceKeylineIcon(.arrowLeft, size: 13)
-                        Text(isFr ? "Tous les outils" : "All tools")
-                            .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
-                    }
-                    .foregroundStyle(CadenceColors.ink)
-                    .padding(.horizontal, 13)
-                    .frame(minHeight: 38)
-                    .background(CadenceColors.card)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(CadencePressScaleButtonStyle())
-
-                ForEach(MultiToolTab.allCases) { tab in
-                    CadenceChip(
-                        toolPillLabel(tab),
-                        theme: toolTheme(tab),
-                        icon: toolIcon(tab),
-                        isSelected: active == tab
-                    ) {
-                        withAnimation(CadenceMotion.standardSpring) {
-                            selectedTab = tab
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button {
+                        Task { @MainActor in CadenceHaptics.selection() }
+                        selectTab(nil)
+                    } label: {
+                        HStack(spacing: 5) {
+                            CadenceKeylineIcon(.arrowLeft, size: 13)
+                            Text(isFr ? "Tous les outils" : "All tools")
+                                .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                                .lineLimit(1)
                         }
+                        .foregroundStyle(CadenceColors.ink)
+                        .padding(.horizontal, 13)
+                        .frame(minHeight: 36)
+                        .background(CadenceColors.card)
+                        .clipShape(Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(CadencePressScaleButtonStyle())
+                    .fixedSize(horizontal: true, vertical: false)
+                    .id("all-tools")
+
+                    ForEach(MultiToolTab.allCases) { tab in
+                        CadenceChip(
+                            toolPillLabel(tab),
+                            theme: toolTheme(tab),
+                            icon: toolIcon(tab),
+                            isSelected: active == tab
+                        ) {
+                            selectTab(tab)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .id(tab)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 2)
+            }
+            .onAppear {
+                proxy.scrollTo(active, anchor: .center)
+            }
+            .onChange(of: active) { _, newTab in
+                if reduceMotion {
+                    proxy.scrollTo(newTab, anchor: .center)
+                } else {
+                    withAnimation(CadenceMotion.snappySpring) {
+                        proxy.scrollTo(newTab, anchor: .center)
                     }
                 }
             }
@@ -343,14 +388,17 @@ public struct CyclingMultiToolView: View {
     }
 
     private func focusedQuestionHeader(active: MultiToolTab) -> some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             CadenceIconBadge(theme: toolTheme(active), icon: toolIcon(active), size: .lg)
             Text(toolQuestion(active))
                 .font(CadenceFonts.font(size: 20, weight: .bold, voice: .rounded, relativeTo: .title3))
                 .tracking(-0.3)
                 .foregroundStyle(CadenceColors.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.88)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
     }
 
     // MARK: - Live Calculators
@@ -445,7 +493,7 @@ public struct CyclingMultiToolView: View {
                         label: isFr ? "Col invisible" : "Invisible hill",
                         value: "\(res.ghostElevationM >= 0 ? "+" : "")\(res.ghostElevationM)",
                         unit: "m",
-                        subValue: res.iconicClimbComparison,
+                        subValue: res.iconicClimbComparison ?? (res.ghostElevationM < 0 ? (isFr ? "Aide du vent" : "Tailwind assist") : (isFr ? "Effet négligeable" : "Minimal wind drag")),
                         variant: res.ghostElevationM >= 200 ? .amber : .volt
                     )
                     MetricPillView(
@@ -457,10 +505,13 @@ public struct CyclingMultiToolView: View {
                     )
                 }
 
-                HStack(spacing: 8) {
+                CadenceFlowLayout(spacing: 8, lineSpacing: 8) {
                     CadenceChip(isFr ? "Vent de face" : "Headwind", theme: .rose, isSelected: windAngleDeg == 0) { windAngleDeg = 0 }
+                        .fixedSize(horizontal: true, vertical: false)
                     CadenceChip(isFr ? "Travers" : "Crosswind", theme: .amber, isSelected: windAngleDeg == 90) { windAngleDeg = 90 }
+                        .fixedSize(horizontal: true, vertical: false)
                     CadenceChip(isFr ? "Vent de dos" : "Tailwind", theme: .emerald, isSelected: windAngleDeg == 180) { windAngleDeg = 180 }
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 toolSlider(title: isFr ? "Vent" : "Wind speed", valueText: "\(Int(windSpeedKmH)) km/h", value: $windSpeedKmH, range: 0...45, step: 1)
@@ -477,18 +528,20 @@ public struct CyclingMultiToolView: View {
                     let targetTrip = importedMultiToolTrip ?? appState.activeTrip
                     if let targetTrip {
                         Text("\(targetTrip.name) · \(String(format: "%.1f km", targetTrip.route.distanceKm))")
-                            .font(.caption.weight(.medium))
+                            .cadenceFont(.caption, voice: .sharp)
                             .foregroundStyle(CadenceColors.inkSecondary)
+                            .lineLimit(1)
                     }
 
                     HStack(spacing: 8) {
-                        Button {
+                        CadenceSecondaryButton(
+                            isFr ? "Importer GPX" : "Import GPX",
+                            systemImage: "doc.badge.plus",
+                            compact: true
+                        ) {
                             showFileImporter = true
-                        } label: {
-                            Label(isFr ? "Importer GPX" : "Import GPX", systemImage: "doc.badge.plus")
-                                .font(.caption.weight(.semibold))
                         }
-                        .buttonStyle(.bordered)
+                        .fixedSize(horizontal: true, vertical: false)
 
                         Button {
                             Task { await analyzeFlipMyLoop() }
@@ -500,10 +553,13 @@ public struct CyclingMultiToolView: View {
                                         .tint(CadenceColors.hex("#111111"))
                                 }
                                 Text(isFr ? "Comparer CW vs CCW" : "Compare CW vs CCW")
-                                    .font(.caption.weight(.bold))
+                                    .cadenceFont(.chip)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
                                     .foregroundStyle(CadenceColors.hex("#111111"))
                             }
                             .padding(.horizontal, 14)
+                            .frame(maxWidth: .infinity)
                             .frame(height: 36)
                             .background(CadenceColors.volt)
                             .clipShape(Capsule())
@@ -513,56 +569,56 @@ public struct CyclingMultiToolView: View {
                     }
 
                     if let cmp = loopAnalysis?.loopComparison {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 10) {
-                                MetricPillView(
-                                    label: cmp.forwardOrientation == .clockwise ? "CW" : "CCW",
-                                    value: "\(cmp.forwardTotalMin)",
-                                    unit: "min",
-                                    subValue: "\(cmp.forwardAvgWatts) W",
-                                    variant: cmp.recommendedDirection == .forward ? .volt : .zinc
-                                )
-                                MetricPillView(
-                                    label: cmp.forwardOrientation == .clockwise ? "CCW" : "CW",
-                                    value: "\(cmp.reverseTotalMin)",
-                                    unit: "min",
-                                    subValue: "\(cmp.reverseAvgWatts) W",
-                                    variant: cmp.recommendedDirection == .reverse ? .volt : .zinc
-                                )
-                            }
-
-                            let verdictText: String = {
-                                switch cmp.recommendedDirection {
-                                case .forward:
-                                    return isFr
-                                        ? "Sens actuel conseillé : économise \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
-                                        : "Keep current direction: saves \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
-                                case .reverse:
-                                    return isFr
-                                        ? "Inverser la boucle conseillé : économise \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
-                                        : "Flip your loop: saves \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
-                                case .neutral:
-                                    return isFr ? "Effort quasi identique dans les deux sens." : "Nearly identical wind impact in both directions."
+                        ConcentricPod(padding: 12) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 10) {
+                                    MetricPillView(
+                                        label: cmp.forwardOrientation == .clockwise ? "CW" : "CCW",
+                                        value: "\(cmp.forwardTotalMin)",
+                                        unit: "min",
+                                        subValue: "\(cmp.forwardAvgWatts) W",
+                                        variant: cmp.recommendedDirection == .forward ? .volt : .zinc
+                                    )
+                                    MetricPillView(
+                                        label: cmp.forwardOrientation == .clockwise ? "CCW" : "CW",
+                                        value: "\(cmp.reverseTotalMin)",
+                                        unit: "min",
+                                        subValue: "\(cmp.reverseAvgWatts) W",
+                                        variant: cmp.recommendedDirection == .reverse ? .volt : .zinc
+                                    )
                                 }
-                            }()
 
-                            Text(verdictText)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(CadenceColors.ink)
+                                let verdictText: String = {
+                                    switch cmp.recommendedDirection {
+                                    case .forward:
+                                        return isFr
+                                            ? "Sens actuel conseillé : économise \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
+                                            : "Keep current direction: saves \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
+                                    case .reverse:
+                                        return isFr
+                                            ? "Inverser la boucle conseillé : économise \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
+                                            : "Flip your loop: saves \(cmp.minutesSaved) min (\(cmp.wattsSaved) W)."
+                                    case .neutral:
+                                        return isFr ? "Effort quasi identique dans les deux sens." : "Nearly identical wind impact in both directions."
+                                    }
+                                }()
 
-                            if cmp.recommendedDirection == .reverse {
-                                YellowVestButton(
-                                    isFr ? "Enregistrer le sens inversé dans Mes sorties" : "Save Flipped Direction to Trips",
-                                    icon: .refreshCw,
-                                    fullWidth: true
-                                ) {
-                                    Task { await savePreferredLoopDirection(flip: true) }
+                                Text(verdictText)
+                                    .cadenceFont(.caption, voice: .sharp, tabular: false)
+                                    .foregroundStyle(CadenceColors.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                if cmp.recommendedDirection == .reverse {
+                                    YellowVestButton(
+                                        isFr ? "Enregistrer le sens inversé dans Mes sorties" : "Save Flipped Direction to Trips",
+                                        icon: .refreshCw,
+                                        fullWidth: true
+                                    ) {
+                                        Task { await savePreferredLoopDirection(flip: true) }
+                                    }
                                 }
                             }
                         }
-                        .padding(10)
-                        .background(CadenceColors.pod)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
 
                     if let loopSavedNotice {
@@ -633,37 +689,44 @@ public struct CyclingMultiToolView: View {
             title: isFr ? "Eau & boulangeries sur la trace" : "Water & bakery finder",
             subtitle: isFr ? "Vérifie les horaires d'ouverture à ton heure de passage." : "Checks live opening hours at your exact arrival ETA."
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                Picker("Source", selection: $waterSourceMode) {
-                    Text(isFr ? "Sortie active" : "Active Ride").tag(WaterSourceMode.active)
-                    Text("GPX / FIT").tag(WaterSourceMode.gpx)
-                    Text("A → B").tag(WaterSourceMode.originDest)
-                }
-                .pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 14) {
+                CadenceSegmentedControl(
+                    selection: $waterSourceMode,
+                    options: WaterSourceMode.allCases,
+                    compact: true,
+                    titleProvider: { mode in
+                        switch mode {
+                        case .active: return isFr ? "Sortie active" : "Active Ride"
+                        case .gpx: return "GPX / FIT"
+                        case .originDest: return "A → B"
+                        }
+                    }
+                )
 
                 if waterSourceMode == .gpx {
                     HStack {
-                        Button {
+                        CadenceSecondaryButton(
+                            importedMultiToolTrip == nil ? (isFr ? "Importer GPX / TCX / FIT" : "Import GPX / TCX / FIT") : importedMultiToolTrip!.name,
+                            systemImage: "doc.badge.plus",
+                            compact: true
+                        ) {
                             showFileImporter = true
-                        } label: {
-                            Label(
-                                importedMultiToolTrip == nil ? (isFr ? "Importer GPX / TCX / FIT" : "Import GPX / TCX / FIT") : importedMultiToolTrip!.name,
-                                systemImage: "doc.badge.plus"
-                            )
-                            .font(.caption.weight(.semibold))
                         }
-                        .buttonStyle(.bordered)
                         Spacer()
                     }
                 } else if waterSourceMode == .originDest {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            TextField(isFr ? "Départ (ville, adresse)" : "Origin (city, address)", text: $originQuery)
-                                .textFieldStyle(.roundedBorder)
-                            Button(isFr ? "Chercher" : "Find") {
+                        HStack(spacing: 8) {
+                            ConcentricPod(padding: 10) {
+                                TextField(isFr ? "Départ (ville, adresse)" : "Origin (city, address)", text: $originQuery)
+                                    .cadenceFont(.body, voice: .sharp, tabular: false)
+                            }
+                            CadenceSecondaryButton(
+                                isFr ? "Chercher" : "Find",
+                                compact: true
+                            ) {
                                 Task { await searchLocations(query: originQuery, isOrigin: true) }
                             }
-                            .buttonStyle(.bordered)
                         }
                         if !originResults.isEmpty && selectedOrigin == nil {
                             ForEach(originResults.prefix(3)) { item in
@@ -679,13 +742,17 @@ public struct CyclingMultiToolView: View {
                             }
                         }
 
-                        HStack {
-                            TextField(isFr ? "Arrivée (ville, adresse)" : "Destination (city, address)", text: $destQuery)
-                                .textFieldStyle(.roundedBorder)
-                            Button(isFr ? "Chercher" : "Find") {
+                        HStack(spacing: 8) {
+                            ConcentricPod(padding: 10) {
+                                TextField(isFr ? "Arrivée (ville, adresse)" : "Destination (city, address)", text: $destQuery)
+                                    .cadenceFont(.body, voice: .sharp, tabular: false)
+                            }
+                            CadenceSecondaryButton(
+                                isFr ? "Chercher" : "Find",
+                                compact: true
+                            ) {
                                 Task { await searchLocations(query: destQuery, isOrigin: false) }
                             }
-                            .buttonStyle(.bordered)
                         }
                         if !destResults.isEmpty && selectedDest == nil {
                             ForEach(destResults.prefix(3)) { item in
@@ -713,7 +780,7 @@ public struct CyclingMultiToolView: View {
                         Text(isScanningAmenities
                              ? (isFr ? "Recherche sur la trace…" : "Scanning corridor…")
                              : (isFr ? "Scanner eau & boulangeries" : "Scan Water & Bakeries"))
-                            .font(.subheadline.weight(.semibold))
+                            .cadenceFont(.sectionHeading)
                             .lineLimit(1)
                             .minimumScaleFactor(0.82)
                     }
@@ -754,12 +821,15 @@ public struct CyclingMultiToolView: View {
                             CadenceChip(isFr ? "Tous" : "All", theme: .greyscale, isSelected: selectedAmenityCategory == nil) {
                                 selectedAmenityCategory = nil
                             }
+                            .fixedSize(horizontal: true, vertical: false)
                             ForEach(AmenityCategory.allCases, id: \.self) { cat in
                                 CadenceChip(cat.rawValue.capitalized, theme: .sky, isSelected: selectedAmenityCategory == cat) {
                                     selectedAmenityCategory = cat
                                 }
+                                .fixedSize(horizontal: true, vertical: false)
                             }
                         }
+                        .padding(.vertical, 2)
                     }
 
                     ForEach(filteredAmenities.prefix(20)) { amenity in
@@ -776,28 +846,30 @@ public struct CyclingMultiToolView: View {
                             lang: appState.lang
                         )
 
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(amenity.name)
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(CadenceColors.ink)
-                                Text("km \(String(format: "%.1f", amenity.routeKm)) · ETA \(etaDetails.etaHHMM) · \(amenity.category.rawValue)")
-                                    .font(.caption2)
-                                    .foregroundStyle(CadenceColors.inkSecondary)
-                            }
-                            Spacer()
-                            if let status = verdict?.status, status != .unknown {
-                                CadenceBadge(
-                                    status == .open ? (isFr ? "Ouvert" : "Open")
-                                        : (status == .closingSoon ? (isFr ? "Ferme tôt" : "Closing") : (isFr ? "Fermé" : "Closed")),
-                                    theme: status == .open ? .emerald : (status == .closingSoon ? .amber : .rose),
-                                    size: .sm
-                                )
+                        ConcentricPod(padding: 12) {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(amenity.name)
+                                        .cadenceFont(.sectionHeading)
+                                        .foregroundStyle(CadenceColors.ink)
+                                        .lineLimit(1)
+                                    Text("km \(String(format: "%.1f", amenity.routeKm)) · ETA \(etaDetails.etaHHMM) · \(amenity.category.rawValue)")
+                                        .cadenceFont(.caption, voice: .sharp)
+                                        .foregroundStyle(CadenceColors.inkSecondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 6)
+                                if let status = verdict?.status, status != .unknown {
+                                    CadenceBadge(
+                                        status == .open ? (isFr ? "Ouvert" : "Open")
+                                            : (status == .closingSoon ? (isFr ? "Ferme tôt" : "Closing") : (isFr ? "Fermé" : "Closed")),
+                                        theme: status == .open ? .emerald : (status == .closingSoon ? .amber : .rose),
+                                        size: .sm
+                                    )
+                                    .fixedSize(horizontal: true, vertical: false)
+                                }
                             }
                         }
-                        .padding(10)
-                        .background(CadenceColors.pod)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                 }
             }
@@ -818,27 +890,39 @@ public struct CyclingMultiToolView: View {
             options: KitAdvisorOptions(ridingSpeedKmH: 24)
         )
 
+        let tierBadgeTheme: LayeredTokenTheme = {
+            switch kit.tierTheme {
+            case .sky: return .sky
+            case .teal: return .teal
+            case .emerald: return .emerald
+            case .amber: return .amber
+            }
+        }()
+
         return CadenceCard(
             title: isFr ? "Tenue conseillée" : "What to wear today",
             subtitle: "\(isFr ? "Ressenti à vélo" : "Riding wind-chill"): \(kit.feelsLikeC)°C",
-            badge: { CadenceBadge(kit.tierBadge, theme: .sky, size: .sm) }
+            badge: { CadenceBadge(kit.tierBadge, theme: tierBadgeTheme, size: .sm) }
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                ConcentricPod(padding: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                ConcentricPod(padding: 14) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(kit.upperBody)
                             .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .sharp, relativeTo: .subheadline))
                             .foregroundStyle(CadenceColors.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(kit.lowerAndExtremities)
                             .cadenceFont(.caption, voice: .sharp, tabular: false)
                             .foregroundStyle(CadenceColors.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                         if !kit.opticsAndShield.isEmpty {
                             Text(kit.opticsAndShield)
                                 .cadenceFont(.caption, voice: .sharp, tabular: false)
                                 .foregroundStyle(CadenceColors.inkMuted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
                 }
 
                 toolSlider(title: isFr ? "Température" : "Temperature", valueText: "\(Int(outfitTempC))°C", value: $outfitTempC, range: -4...34, step: 1)
@@ -907,22 +991,21 @@ public struct CyclingMultiToolView: View {
                     )
                 }
 
-                HStack {
-                    Text(isFr ? "Arrivée souhaitée" : "Target arrival time")
-                        .cadenceFont(.caption, voice: .rounded)
-                        .foregroundStyle(CadenceColors.inkSecondary)
-                    Spacer()
-                    DatePicker(
-                        "",
-                        selection: arrivalDateBinding,
-                        displayedComponents: .hourAndMinute
-                    )
-                    .labelsHidden()
+                ConcentricPod(padding: 12) {
+                    HStack {
+                        Text(isFr ? "Arrivée souhaitée" : "Target arrival time")
+                            .cadenceFont(.caption, voice: .rounded)
+                            .foregroundStyle(CadenceColors.inkSecondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        DatePicker(
+                            "",
+                            selection: arrivalDateBinding,
+                            displayedComponents: .hourAndMinute
+                        )
+                        .labelsHidden()
+                    }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(CadenceColors.pod)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 toolSlider(title: isFr ? "Distance" : "Distance", valueText: "\(Int(leaveDistanceKm)) km", value: $leaveDistanceKm, range: 5...120, step: 1)
                 toolSlider(title: isFr ? "Allure" : "Speed", valueText: "\(Int(leaveSpeedKmH)) km/h", value: $leaveSpeedKmH, range: 14...36, step: 1)
@@ -945,22 +1028,20 @@ public struct CyclingMultiToolView: View {
             title: isFr ? "Sticker cadre" : "Top-tube stem sticker",
             subtitle: "\(sticker.title) · \(Int(sticker.distanceKm.rounded())) km · +\(sticker.elevationGainM) m"
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 14) {
+                CadenceFlowLayout(spacing: 8, lineSpacing: 8) {
                     CadenceChip("Road 36mm", theme: .sky, isSelected: stemPresetId == "road") { stemPresetId = "road" }
                         .fixedSize(horizontal: true, vertical: false)
                     CadenceChip("Gravel 46mm", theme: .amber, isSelected: stemPresetId == "gravel") { stemPresetId = "gravel" }
                         .fixedSize(horizontal: true, vertical: false)
-                    Spacer(minLength: 4)
-                    Button {
+                    CadenceSecondaryButton(
+                        "GPX",
+                        systemImage: "doc.badge.plus",
+                        compact: true
+                    ) {
                         showFileImporter = true
-                    } label: {
-                        Label("GPX", systemImage: "doc.badge.plus")
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
                     }
-                    .buttonStyle(.bordered)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
 
                 Button {
@@ -970,7 +1051,7 @@ public struct CyclingMultiToolView: View {
                         isFr ? "Imprimer le PDF échelle 1:1" : "Print Real-Scale PDF",
                         systemImage: "printer.fill"
                     )
-                    .font(.subheadline.weight(.semibold))
+                    .cadenceFont(.sectionHeading)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
                     .foregroundStyle(CadenceColors.inkInverse)
@@ -983,14 +1064,17 @@ public struct CyclingMultiToolView: View {
                 .buttonStyle(CadencePressScaleButtonStyle())
 
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
+                    HStack(spacing: 8) {
                         Text(sticker.title.uppercased())
                             .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
                             .foregroundStyle(CadenceColors.ink)
-                        Spacer()
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
                         Text("\(sticker.startTime) → \(sticker.finishHHMM)")
                             .font(CadenceFonts.font(size: 11.5, weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
                             .foregroundStyle(CadenceColors.ink)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
 
                     Text("\(sticker.fuelCueLine) · \(sticker.tyrePressureLine)")
@@ -1011,11 +1095,13 @@ public struct CyclingMultiToolView: View {
                                 .font(CadenceFonts.font(size: 12, weight: row.emphasis == true ? .bold : .medium, voice: .sharp, relativeTo: .caption))
                                 .foregroundStyle(CadenceColors.ink)
                                 .lineLimit(1)
-                            Spacer()
+                            Spacer(minLength: 4)
                             if let eta = row.etaHHMM {
                                 Text(eta)
                                     .font(CadenceFonts.font(size: 11, weight: .semibold, voice: .rounded, relativeTo: .caption2, tabular: true))
                                     .foregroundStyle(CadenceColors.inkSecondary)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                         }
                     }
@@ -1045,10 +1131,13 @@ public struct CyclingMultiToolView: View {
                 Text(title)
                     .cadenceFont(.caption, voice: .sharp)
                     .foregroundStyle(CadenceColors.inkSecondary)
-                Spacer()
+                    .lineLimit(1)
+                Spacer(minLength: 8)
                 Text(valueText)
                     .cadenceFont(.sectionHeading)
                     .foregroundStyle(CadenceColors.ink)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             PelotonSlider(value: value, in: range, step: step, label: title)
         }

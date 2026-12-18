@@ -481,7 +481,7 @@ public struct GpxStageSlicerView: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(isFocused ? stageColor : CadenceColors.ink.opacity(0.06), lineWidth: isFocused ? 2 : 1)
+                .strokeBorder(isFocused ? stageColor : CadenceColors.hairline, lineWidth: isFocused ? 2 : 1)
         )
         .onTapGesture {
             vm.focusedStageIdx = (vm.focusedStageIdx == index) ? nil : index

@@ -562,9 +562,9 @@ public struct PassportBookletFlipView: View {
 
         ZStack {
             if stamps.count == 1 {
-                // Single stamp shines proudly upper-center; quiet dashed outline below if more rides wait
-                tappablePageStamp(stamps[0], size: 184)
-                    .position(x: centerX - 6, y: centerY - 26)
+                // Single stamp shines proudly upper-center with full respect for its Figma aspect ratio
+                tappablePageStamp(stamps[0], maxWidth: 236, maxHeight: 194)
+                    .position(x: centerX, y: centerY - 22)
 
                 if !booklet.unstampedRides.isEmpty {
                     Button {
@@ -591,28 +591,28 @@ public struct PassportBookletFlipView: View {
                     .position(x: centerX, y: height - 52)
                 }
             } else if stamps.count == 2 {
-                // Diagonal balanced customs-page spread
-                tappablePageStamp(stamps[0], size: 152)
-                    .position(x: centerX - 44, y: centerY - 68)
+                // Diagonal balanced two-stamp spread accommodating wide diamonds & tall shields cleanly
+                tappablePageStamp(stamps[0], maxWidth: 196, maxHeight: 142)
+                    .position(x: centerX - 24, y: centerY - 74)
 
-                tappablePageStamp(stamps[1], size: 152)
-                    .position(x: centerX + 46, y: centerY + 62)
+                tappablePageStamp(stamps[1], maxWidth: 196, maxHeight: 142)
+                    .position(x: centerX + 26, y: centerY + 66)
             } else {
-                // Exact 3-stamp Screen 2 triangle composition: top-left, mid-right, bottom-left!
-                tappablePageStamp(stamps[0], size: 138)
-                    .position(x: centerX - 50, y: centerY - 94)
+                // Playful 3-stamp passport spread (top-left, mid-right, bottom-left) with aspect-aware bounds
+                tappablePageStamp(stamps[0], maxWidth: 164, maxHeight: 122)
+                    .position(x: centerX - 38, y: centerY - 94)
 
-                tappablePageStamp(stamps[1], size: 142)
-                    .position(x: centerX + 54, y: centerY + 8)
+                tappablePageStamp(stamps[1], maxWidth: 164, maxHeight: 122)
+                    .position(x: centerX + 44, y: centerY + 6)
 
-                tappablePageStamp(stamps[2], size: 136)
-                    .position(x: centerX - 44, y: centerY + 98)
+                tappablePageStamp(stamps[2], maxWidth: 164, maxHeight: 122)
+                    .position(x: centerX - 34, y: centerY + 100)
             }
         }
         .frame(width: width, height: height)
     }
 
-    private func tappablePageStamp(_ stamp: RidePassportStamp, size: CGFloat) -> some View {
+    private func tappablePageStamp(_ stamp: RidePassportStamp, maxWidth: CGFloat, maxHeight: CGFloat) -> some View {
         Button {
             Task { @MainActor in CadenceHaptics.impact(.light) }
             onTapStamp(stamp)
@@ -627,7 +627,7 @@ public struct PassportBookletFlipView: View {
                     y: CGFloat(-abs(stamp.tiltDegrees) / 13.0)
                 )
             )
-            .frame(width: size, height: size)
+            .frame(maxWidth: maxWidth, maxHeight: maxHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(CadencePressScaleButtonStyle(pressedScale: 0.94))

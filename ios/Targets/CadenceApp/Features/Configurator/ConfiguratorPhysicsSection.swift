@@ -28,7 +28,7 @@ public struct ConfiguratorPhysicsSection: View {
                     }
                 } label: {
                     HStack {
-                        CadenceIconBadge(theme: .sky, icon: .gauge, size: .md)
+                        CadenceIconBadge(theme: .sky, icon: .gauge, size: .md, shape: .rounded)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(isFr ? "Allure & physique vélo" : "Pacing & advanced physics")
                                 .font(CadenceFonts.font(size: 16, weight: .bold, voice: .rounded, relativeTo: .headline))

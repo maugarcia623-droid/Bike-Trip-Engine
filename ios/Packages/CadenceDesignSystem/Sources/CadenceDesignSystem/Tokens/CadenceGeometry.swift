@@ -23,15 +23,18 @@ public enum CadenceGeometry {
 public struct ConcentricCard<Content: View>: View {
     private let padding: CGFloat
     private let backgroundColor: Color
+    private let showsBorder: Bool
     private let content: Content
 
     public init(
         padding: CGFloat = CadenceGeometry.cardPadding,
         backgroundColor: Color = CadenceColors.card,
+        showsBorder: Bool = true,
         @ViewBuilder content: () -> Content
     ) {
         self.padding = padding
         self.backgroundColor = backgroundColor
+        self.showsBorder = showsBorder
         self.content = content()
     }
 
@@ -40,6 +43,12 @@ public struct ConcentricCard<Content: View>: View {
             .padding(padding)
             .background(backgroundColor)
             .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius, style: .continuous))
+            .overlay {
+                if showsBorder {
+                    RoundedRectangle(cornerRadius: CadenceGeometry.cardRadius, style: .continuous)
+                        .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+                }
+            }
     }
 }
 
@@ -47,15 +56,18 @@ public struct ConcentricCard<Content: View>: View {
 public struct ConcentricPod<Content: View>: View {
     private let padding: CGFloat
     private let backgroundColor: Color
+    private let showsBorder: Bool
     private let content: Content
 
     public init(
         padding: CGFloat = CadenceGeometry.cardPadding,
         backgroundColor: Color = CadenceColors.pod,
+        showsBorder: Bool = true,
         @ViewBuilder content: () -> Content
     ) {
         self.padding = padding
         self.backgroundColor = backgroundColor
+        self.showsBorder = showsBorder
         self.content = content()
     }
 
@@ -64,6 +76,12 @@ public struct ConcentricPod<Content: View>: View {
             .padding(padding)
             .background(backgroundColor)
             .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous))
+            .overlay {
+                if showsBorder {
+                    RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous)
+                        .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
+                }
+            }
     }
 }
 
@@ -71,15 +89,18 @@ public struct ConcentricPod<Content: View>: View {
 public struct ConcentricSubPod<Content: View>: View {
     private let padding: CGFloat
     private let backgroundColor: Color
+    private let showsBorder: Bool
     private let content: Content
 
     public init(
         padding: CGFloat = CadenceGeometry.podPadding,
         backgroundColor: Color = CadenceColors.chip,
+        showsBorder: Bool = true,
         @ViewBuilder content: () -> Content
     ) {
         self.padding = padding
         self.backgroundColor = backgroundColor
+        self.showsBorder = showsBorder
         self.content = content()
     }
 
@@ -88,14 +109,21 @@ public struct ConcentricSubPod<Content: View>: View {
             .padding(padding)
             .background(backgroundColor)
             .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.subPodRadius, style: .continuous))
+            .overlay {
+                if showsBorder {
+                    RoundedRectangle(cornerRadius: CadenceGeometry.subPodRadius, style: .continuous)
+                        .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
+                }
+            }
     }
 }
 
-/// Blueprint 1: Standard Cadence Bento Card with optional circular pod icon, title, subtitle, badge, and trailing action.
+/// Blueprint 1: Standard Cadence Bento Card with optional circular pod icon or tinted rounded-square Keyline icon, title, subtitle, badge, and trailing action.
 public struct CadenceCard<HeaderIcon: View, Badge: View, Action: View, Content: View>: View {
     private let title: String?
     private let subtitle: String?
     private let headerIcon: HeaderIcon
+    private let wrapHeaderIcon: Bool
     private let badge: Badge
     private let action: Action
     private let content: Content
@@ -103,6 +131,7 @@ public struct CadenceCard<HeaderIcon: View, Badge: View, Action: View, Content: 
     public init(
         title: String? = nil,
         subtitle: String? = nil,
+        wrapHeaderIcon: Bool = true,
         @ViewBuilder headerIcon: () -> HeaderIcon = { EmptyView() },
         @ViewBuilder badge: () -> Badge = { EmptyView() },
         @ViewBuilder action: () -> Action = { EmptyView() },
@@ -110,6 +139,7 @@ public struct CadenceCard<HeaderIcon: View, Badge: View, Action: View, Content: 
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.wrapHeaderIcon = wrapHeaderIcon
         self.headerIcon = headerIcon()
         self.badge = badge()
         self.action = action()
@@ -122,11 +152,16 @@ public struct CadenceCard<HeaderIcon: View, Badge: View, Action: View, Content: 
                 if title != nil || subtitle != nil || HeaderIcon.self != EmptyView.self || Badge.self != EmptyView.self || Action.self != EmptyView.self {
                     HStack(alignment: subtitle == nil ? .center : .top, spacing: 12) {
                         if HeaderIcon.self != EmptyView.self {
-                            headerIcon
-                                .frame(width: 36, height: 36)
-                                .background(CadenceColors.pod)
-                                .clipShape(Circle())
-                                .foregroundStyle(CadenceColors.ink)
+                            if wrapHeaderIcon {
+                                headerIcon
+                                    .frame(width: 36, height: 36)
+                                    .background(CadenceColors.pod)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
+                                    .foregroundStyle(CadenceColors.ink)
+                            } else {
+                                headerIcon
+                            }
                         }
 
                         VStack(alignment: .leading, spacing: 2) {
@@ -134,11 +169,13 @@ public struct CadenceCard<HeaderIcon: View, Badge: View, Action: View, Content: 
                                 Text(title)
                                     .cadenceFont(.cardTitle)
                                     .foregroundStyle(CadenceColors.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             if let subtitle {
                                 Text(subtitle)
                                     .cadenceFont(.cardSubtitle, tabular: false)
                                     .foregroundStyle(CadenceColors.inkMuted)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,12 +184,37 @@ public struct CadenceCard<HeaderIcon: View, Badge: View, Action: View, Content: 
                             badge
                             action
                         }
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                 }
 
                 content
             }
         }
+    }
+}
+
+public extension CadenceCard where HeaderIcon == CadenceIconBadge {
+    init(
+        title: String? = nil,
+        subtitle: String? = nil,
+        icon: CadenceIconName,
+        iconTheme: LayeredTokenTheme,
+        @ViewBuilder badge: () -> Badge = { EmptyView() },
+        @ViewBuilder action: () -> Action = { EmptyView() },
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            wrapHeaderIcon: false,
+            headerIcon: {
+                CadenceIconBadge(theme: iconTheme, icon: icon, size: .md, shape: .rounded)
+            },
+            badge: badge,
+            action: action,
+            content: content
+        )
     }
 }
 

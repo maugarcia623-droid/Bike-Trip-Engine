@@ -48,11 +48,13 @@ public struct WeatherEffortTabView: View {
         return CadenceCard(
             title: isFr ? "Conditions météo" : "Weather conditions",
             subtitle: "\(vis.dateStr) · \(viewModel.timeline.hardDepartureTime) · \(sourceLabel)",
+            icon: .cloudSun,
+            iconTheme: .sky,
             badge: {
                 CadenceBadge(
                     sourceLabel,
                     theme: weather.source == "simulated" ? .amber : .teal,
-                    systemImage: "cloud.sun.fill",
+                    icon: .cloudSun,
                     size: .sm
                 )
             },
@@ -64,8 +66,7 @@ public struct WeatherEffortTabView: View {
                         if viewModel.isSyncingWeather {
                             ProgressView().controlSize(.mini)
                         } else {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 11.5, weight: .semibold))
+                            CadenceKeylineIcon(.refreshCw, size: 11.5)
                         }
                         Text(isFr ? "Sync" : "Sync")
                             .font(CadenceFonts.font(size: 11.5, weight: .semibold, voice: .rounded, relativeTo: .caption2))
@@ -75,6 +76,7 @@ public struct WeatherEffortTabView: View {
                     .frame(height: 30)
                     .background(CadenceColors.pod)
                     .clipShape(Capsule())
+                    .overlay(Capsule().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
                 }
                 .buttonStyle(CadencePressScaleButtonStyle())
             }
@@ -657,6 +659,8 @@ public struct WeatherEffortTabView: View {
             subtitle: isFr
                 ? "Mots simples, sensations et équilibre air / route / côtes."
                 : "Plain words, body sensations, and simple tips.",
+            icon: .gauge,
+            iconTheme: .amber,
             badge: {
                 CadenceBadge(zoneSubtitle, theme: zoneTheme, size: .sm)
             }

@@ -590,7 +590,7 @@ public struct HomeView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.05), lineWidth: 1)
+                                    .strokeBorder(CadenceColors.hairline, lineWidth: 1)
                             )
                         }
                         .buttonStyle(CadencePressScaleButtonStyle())
@@ -704,7 +704,7 @@ public struct HomeView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                        .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
                 )
 
                 if let err = appState.importError {
@@ -766,7 +766,7 @@ public struct HomeView: View {
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule()
-                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                                    .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
                             )
                     }
                     .padding(12)
@@ -885,7 +885,7 @@ public struct HomeView: View {
                 .padding(.vertical, 7)
                 .background(CadenceColors.pod)
                 .clipShape(Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
             }
             .buttonStyle(CadencePressScaleButtonStyle())
             .popover(isPresented: $showDistancePopover) {
@@ -918,7 +918,7 @@ public struct HomeView: View {
                 .padding(.vertical, 7)
                 .background(CadenceColors.pod)
                 .clipShape(Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
             }
             .buttonStyle(CadencePressScaleButtonStyle())
             .popover(isPresented: $showDeparturePopover) {
@@ -947,7 +947,7 @@ public struct HomeView: View {
                 .padding(.vertical, 7)
                 .background(CadenceColors.pod)
                 .clipShape(Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
             }
             .buttonStyle(CadencePressScaleButtonStyle())
             .popover(isPresented: $showPacePopover) {
@@ -987,7 +987,11 @@ public struct HomeView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background(CadenceColors.pod)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous)
+                        .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
+                )
             }
 
             if showDestination {
@@ -1005,7 +1009,11 @@ public struct HomeView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .background(CadenceColors.pod)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous)
+                            .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
+                    )
                 }
             }
 
@@ -1027,7 +1035,7 @@ public struct HomeView: View {
                     .frame(maxWidth: .infinity, minHeight: 42)
                     .background(CadenceColors.pod)
                     .clipShape(Capsule())
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
                 }
                 .buttonStyle(CadencePressScaleButtonStyle())
                 .disabled(isBuildingComposerTrip)
@@ -1709,10 +1717,10 @@ public struct HomeView: View {
                                 lang: appState.lang,
                                 applyNaturalTilt: false
                             )
-                            .frame(width: 62, height: 62)
-                            .offset(x: 12, y: 10)
+                            .frame(maxWidth: 66, maxHeight: 56)
+                            .offset(x: 12, y: 12)
                             .rotationEffect(.degrees(7))
-                            .opacity(0.65)
+                            .opacity(0.68)
                         }
 
                         VintageStampArtworkView(
@@ -1722,12 +1730,12 @@ public struct HomeView: View {
                             applyNaturalTilt: false,
                             lightTilt: CGPoint(x: 0.24, y: -0.18)
                         )
-                        .frame(width: 74, height: 74)
-                        .offset(x: previewStamps.count > 1 ? -6 : 0, y: previewStamps.count > 1 ? -4 : 0)
+                        .frame(maxWidth: 80, maxHeight: 68)
+                        .offset(x: previewStamps.count > 1 ? -6 : 0, y: previewStamps.count > 1 ? -5 : 0)
                         .rotationEffect(.degrees(-5))
                     } else {
                         CadenceKeylineIcon(.sparkles, size: 26)
-                            .foregroundStyle(PassportInkColor.bordeaux.color)
+                            .foregroundStyle(PassportInkColor.rose.color)
                     }
                 }
                 .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
@@ -1756,7 +1764,9 @@ public struct HomeView: View {
     private var multiToolCard: some View {
         ConcentricCard(padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center) {
+                HStack(alignment: .center, spacing: 12) {
+                    CadenceIconBadge(theme: .yellowVest, icon: .briefcase, size: .md, shape: .rounded)
+
                     VStack(alignment: .leading, spacing: 2) {
                         Text(isFr ? "Multi-Tool vélo" : "Cycling Multi-Tool")
                             .font(CadenceFonts.font(size: 15, weight: .bold, voice: .rounded, relativeTo: .headline))
@@ -1782,6 +1792,7 @@ public struct HomeView: View {
                         .padding(.vertical, 8)
                         .background(CadenceColors.pod)
                         .clipShape(Capsule())
+                        .overlay(Capsule().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
                     }
                     .buttonStyle(CadencePressScaleButtonStyle())
                 }
@@ -1941,7 +1952,7 @@ private struct CompactTripCarouselCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.05), lineWidth: 1)
+                    .strokeBorder(CadenceColors.hairline, lineWidth: 1)
             )
         }
         .buttonStyle(CadencePressScaleButtonStyle())

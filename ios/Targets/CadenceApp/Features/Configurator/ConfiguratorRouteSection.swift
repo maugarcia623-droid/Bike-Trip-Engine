@@ -33,7 +33,11 @@ public struct ConfiguratorRouteSection: View {
                                 .cadenceFont(.body, voice: .sharp, tabular: false)
                                 .padding(12)
                                 .background(CadenceColors.pod)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous)
+                                        .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
+                                )
                         }
 
                         // 4 Archetype Pills

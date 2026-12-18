@@ -91,6 +91,7 @@ public struct LiveRideModeView: View {
                         .frame(width: 38, height: 38)
                         .background(Color(white: 0.14))
                         .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(CadenceColors.hairline, lineWidth: 1))
                 }
                 .buttonStyle(CadencePressScaleButtonStyle())
                 .accessibilityLabel(isFr ? "Réduire" : "Minimize")
@@ -121,6 +122,12 @@ public struct LiveRideModeView: View {
                         .frame(height: 34)
                         .background(session.isSimulating ? CadenceColors.volt : Color(white: 0.16))
                         .clipShape(Capsule())
+                        .overlay(
+                            Capsule().strokeBorder(
+                                session.isSimulating ? CadenceColors.volt : CadenceColors.hairline,
+                                lineWidth: 1
+                            )
+                        )
                     }
                     .buttonStyle(CadencePressScaleButtonStyle())
                 }
@@ -135,6 +142,7 @@ public struct LiveRideModeView: View {
                         .frame(width: 38, height: 38)
                         .background(Color(white: 0.14))
                         .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(CadenceColors.hairline, lineWidth: 1))
                 }
                 .buttonStyle(CadencePressScaleButtonStyle())
                 .accessibilityLabel(isFr ? "Garder l'écran allumé" : "Keep screen awake")
@@ -329,11 +337,11 @@ public struct LiveRideModeView: View {
             }
         }
         .padding(16)
-        .background(Color(white: 0.09))
+        .background(CadenceColors.card)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                .strokeBorder(CadenceColors.hairline, lineWidth: 1)
         )
     }
 
@@ -359,7 +367,7 @@ public struct LiveRideModeView: View {
                 badgeColor: nil
             )
 
-            Divider().overlay(Color.white.opacity(0.08))
+            Divider().overlay(CadenceColors.dividerHairline)
 
             // Next Bakery / Food
             let food = session.upcoming.nextFood
@@ -393,7 +401,7 @@ public struct LiveRideModeView: View {
             )
 
             if let climb = session.upcoming.nextClimb {
-                Divider().overlay(Color.white.opacity(0.08))
+                Divider().overlay(CadenceColors.dividerHairline)
 
                 upcomingRow(
                     icon: .mountain,
@@ -413,11 +421,11 @@ public struct LiveRideModeView: View {
             }
         }
         .padding(16)
-        .background(Color(white: 0.09))
+        .background(CadenceColors.card)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                .strokeBorder(CadenceColors.hairline, lineWidth: 1)
         )
     }
 
@@ -485,24 +493,32 @@ public struct LiveRideModeView: View {
                             .foregroundStyle(session.isEatDue ? CadenceColors.hex("#111111").opacity(0.8) : Color(white: 0.6))
                     }
 
-                    Text(session.isEatDue ? (isFr ? "MANGER !" : "EAT NOW") : formatMS(max(0, session.eatCountdownSeconds)))
+                    Text(
+                        !session.isFuelReminderEnabled
+                            ? (isFr ? "Eau seule" : "Water only")
+                            : (session.isEatDue ? (isFr ? "MANGER !" : "EAT NOW") : formatMS(max(0, session.eatCountdownSeconds)))
+                    )
                         .font(CadenceFonts.font(size: 28, weight: .bold, voice: .rounded, relativeTo: .title2, tabular: true))
                         .foregroundStyle(session.isEatDue ? CadenceColors.hex("#111111") : .white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
 
-                    Text(isFr ? "Toucher : mangé (+1)" : "Tap when eaten (+1)")
+                    Text(
+                        !session.isFuelReminderEnabled
+                            ? (isFr ? "Sortie courte (< 45 min)" : "Short ride (< 45 min)")
+                            : (isFr ? "Toucher : mangé (+1)" : "Tap when eaten (+1)")
+                    )
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(session.isEatDue ? CadenceColors.hex("#111111").opacity(0.85) : Color(white: 0.62))
                         .lineLimit(1)
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
-                .background(session.isEatDue ? CadenceColors.volt : Color(white: 0.09))
+                .background(session.isEatDue ? CadenceColors.volt : CadenceColors.card)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(session.isEatDue ? CadenceColors.volt : Color.white.opacity(0.08), lineWidth: 1.5)
+                        .strokeBorder(session.isEatDue ? CadenceColors.volt : CadenceColors.hairline, lineWidth: session.isEatDue ? 1.5 : 1)
                 )
             }
             .buttonStyle(CadencePressScaleButtonStyle())
@@ -539,11 +555,11 @@ public struct LiveRideModeView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
-                .background(session.isSipDue ? sky : Color(white: 0.09))
+                .background(session.isSipDue ? sky : CadenceColors.card)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(session.isSipDue ? sky : Color.white.opacity(0.08), lineWidth: 1.5)
+                        .strokeBorder(session.isSipDue ? sky : CadenceColors.hairline, lineWidth: session.isSipDue ? 1.5 : 1)
                 )
             }
             .buttonStyle(CadencePressScaleButtonStyle())
@@ -632,6 +648,12 @@ public struct LiveRideModeView: View {
                 .frame(height: 52)
                 .background(session.isPaused ? CadenceColors.volt : Color(white: 0.16))
                 .clipShape(Capsule())
+                .overlay(
+                    Capsule().strokeBorder(
+                        session.isPaused ? CadenceColors.volt : CadenceColors.hairline,
+                        lineWidth: 1
+                    )
+                )
             }
             .buttonStyle(CadencePressScaleButtonStyle())
 
@@ -705,8 +727,12 @@ public struct LiveRideModeView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(white: 0.1))
+                .background(CadenceColors.card)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+                )
             }
             .padding(.horizontal, 20)
 
@@ -744,8 +770,12 @@ public struct LiveRideModeView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(white: 0.1))
+        .background(CadenceColors.card)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+        )
     }
 
     // MARK: - Formatters

@@ -443,7 +443,8 @@ private struct ReadyToStampCard: View {
                     lang: lang,
                     applyNaturalTilt: false
                 )
-                .frame(width: 68, height: 68)
+                .frame(maxWidth: 78, maxHeight: 66)
+                .frame(width: 78, height: 68)
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(stamp.tripName)

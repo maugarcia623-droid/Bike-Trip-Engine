@@ -45,10 +45,41 @@ private struct CueVisualStyle {
     }
 
     static func confirmationAccent(for confirmation: RideActivityConfirmation) -> Color {
+        if confirmation.isSnoozed {
+            return Color(hex: "#F97316")
+        }
         if confirmation.isSkipped {
             return Color(hex: "#FFA6AB")
         }
         return style(for: confirmation.cueKind).accent
+    }
+
+    static func confirmationLeadingIcon(for confirmation: RideActivityConfirmation) -> CadenceIconName {
+        if confirmation.isSnoozed {
+            return .skipForward
+        }
+        if confirmation.isSkipped {
+            return .octagonX
+        }
+        return .circleCheck
+    }
+
+    static func promptPillTextColor(for kind: RideActivityCueKind) -> Color {
+        switch kind {
+        case .hydration, .waterStop:
+            return Color(hex: "#91D2FC")
+        default:
+            return style(for: kind).accent
+        }
+    }
+
+    static func promptPillBgColor(for kind: RideActivityCueKind) -> Color {
+        switch kind {
+        case .hydration, .waterStop:
+            return Color(hex: "#001E2F")
+        default:
+            return style(for: kind).pillBg
+        }
     }
 
     static func confirmationRightIcon(for kind: RideActivityCueKind) -> CadenceIconName {
@@ -88,10 +119,12 @@ struct CadenceRideLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             let style = CueVisualStyle.style(for: context.state.cueKind)
             let confirmation = context.state.confirmation
+            let showUserPrompt = (confirmation == nil) && context.state.isActionPrompt
+            let usesFullWidthBottomBanner = (confirmation != nil) || showUserPrompt
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    if confirmation == nil {
+                    if !usesFullWidthBottomBanner {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 5) {
                                 CadenceKeylineIcon(style.icon, size: 15)
@@ -118,7 +151,7 @@ struct CadenceRideLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
-                    if confirmation == nil {
+                    if !usesFullWidthBottomBanner {
                         VStack(alignment: .trailing, spacing: 2) {
                             BoundedCountdownView(
                                 state: context.state,
@@ -141,6 +174,10 @@ struct CadenceRideLiveActivityWidget: Widget {
                         ConfirmationBannerContentView(confirmation: confirmation)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
+                    } else if showUserPrompt {
+                        UserPromptBannerContentView(state: context.state)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
                     } else {
                         VStack(spacing: 4) {
                             // Row 1 (~22pt): Cue Headline + Next Preview
@@ -161,14 +198,18 @@ struct CadenceRideLiveActivityWidget: Widget {
                 if let confirmation {
                     let confColor = CueVisualStyle.confirmationAccent(for: confirmation)
                     HStack(spacing: 4) {
-                        CadenceKeylineIcon(confirmation.isSkipped ? .octagonX : .circleCheck, size: 14)
+                        CadenceKeylineIcon(CueVisualStyle.confirmationLeadingIcon(for: confirmation), size: 14)
                             .foregroundStyle(confColor)
-                        Text(confirmation.isSkipped
-                             ? (context.state.langRaw == "fr" ? "Passé" : "Skipped")
-                             : (context.state.langRaw == "fr" ? "Noté" : "Logged"))
-                            .font(CadenceFonts.font(size: 13.5, weight: .bold, voice: .rounded, relativeTo: .caption))
-                            .foregroundStyle(confColor)
-                            .lineLimit(1)
+                        Text(
+                            confirmation.isSnoozed
+                                ? "+5m"
+                                : (confirmation.isSkipped
+                                    ? (context.state.langRaw == "fr" ? "Passé" : "Skipped")
+                                    : (context.state.langRaw == "fr" ? "Noté" : "Logged"))
+                        )
+                        .font(CadenceFonts.font(size: 13.5, weight: .bold, voice: .rounded, relativeTo: .caption))
+                        .foregroundStyle(confColor)
+                        .lineLimit(1)
                     }
                     .fixedSize()
                 } else {
@@ -176,6 +217,7 @@ struct CadenceRideLiveActivityWidget: Widget {
                         .font(CadenceFonts.font(size: 13.5, weight: .bold, voice: .rounded, relativeTo: .subheadline))
                         .foregroundStyle(style.accent)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .fixedSize()
                 }
             } compactTrailing: {
@@ -199,7 +241,7 @@ struct CadenceRideLiveActivityWidget: Widget {
             } minimal: {
                 if let confirmation {
                     let confColor = CueVisualStyle.confirmationAccent(for: confirmation)
-                    CadenceKeylineIcon(confirmation.isSkipped ? .octagonX : .circleCheck, size: 15)
+                    CadenceKeylineIcon(CueVisualStyle.confirmationLeadingIcon(for: confirmation), size: 15)
                         .foregroundStyle(confColor)
                 } else {
                     CadenceKeylineIcon(style.icon, size: 15)
@@ -209,6 +251,113 @@ struct CadenceRideLiveActivityWidget: Widget {
             .widgetURL(URL(string: "cadence://live-ride/\(context.attributes.tripId)"))
             .keylineTint(confirmation.map { CueVisualStyle.confirmationAccent(for: $0) } ?? style.accent)
         }
+    }
+}
+
+// MARK: - User Prompt Banner (Figma 291:446)
+
+private struct UserPromptBannerContentView: View {
+    let state: CadenceRideActivityAttributes.ContentState
+
+    var body: some View {
+        let style = CueVisualStyle.style(for: state.cueKind)
+        let pillBg = CueVisualStyle.promptPillBgColor(for: state.cueKind)
+        let pillFg = CueVisualStyle.promptPillTextColor(for: state.cueKind)
+        let pillLabel = (state.statusPillText?.isEmpty == false)
+            ? state.statusPillText!.uppercased()
+            : (state.langRaw == "fr" ? "MAINT." : "NOW")
+        let titleLabel = (state.promptTitle?.isEmpty == false)
+            ? state.promptTitle!
+            : state.cueHeadline
+
+        HStack(spacing: 10) {
+            // Left circular Defer / Snooze button (48×48, Figma 291:472)
+            Button(intent: CadenceSnoozeCueIntent()) {
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: "#3B1A00"))
+                        .frame(width: 48, height: 48)
+
+                    SnoozeSkipForwardGlyph(size: 24)
+                }
+            }
+            .buttonStyle(.plain)
+
+            // Prompt Pill ("NOW") + Action Title ("1 sip" / "Medjool Dates" / etc.)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(pillLabel)
+                    .font(CadenceFonts.font(size: 9, weight: .bold, voice: .rounded, relativeTo: .caption2, tabular: true))
+                    .foregroundStyle(pillFg)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(pillBg)
+                    .clipShape(Capsule())
+
+                Text(titleLabel)
+                    .font(CadenceFonts.font(size: 16, weight: .bold, voice: .rounded, relativeTo: .headline, tabular: true))
+                    .foregroundStyle(style.accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Secondary Skip circle button (48×48, Figma 291:464)
+            Button(intent: CadenceSecondaryCueIntent()) {
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: "#39000B"))
+                        .frame(width: 48, height: 48)
+
+                    CadenceKeylineIcon(.x, size: 22, strokeWidth: 3.0)
+                        .foregroundStyle(Color(hex: "#FFA6AB"))
+                }
+            }
+            .buttonStyle(.plain)
+
+            // Primary Taken / Done circle button (48×48, Figma 291:468)
+            Button(intent: CadencePrimaryCueIntent()) {
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: "#0F1F00"))
+                        .frame(width: 48, height: 48)
+
+                    CadenceKeylineIcon(.check, size: 22, strokeWidth: 3.0)
+                        .foregroundStyle(Color(hex: "#AAD28A"))
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 54)
+    }
+}
+
+/// Exact Keyline Duotone `skip-forward` glyph matching Figma 291:485 (`#FFBA98` triangle + `#F97316` bar).
+private struct SnoozeSkipForwardGlyph: View {
+    let size: CGFloat
+
+    var body: some View {
+        let layers = CadenceKeylineIcon.layers(for: .skipForward)
+        ZStack {
+            if let triangle = layers.first {
+                GeometryReader { geo in
+                    CadenceSvgPathParser.parse(triangle.d, in: CGRect(origin: .zero, size: geo.size))
+                        .fill(Color(hex: "#FFBA98"))
+                }
+            }
+            if layers.count > 1 {
+                let bar = layers[1]
+                GeometryReader { geo in
+                    CadenceSvgPathParser.parse(bar.d, in: CGRect(origin: .zero, size: geo.size))
+                        .stroke(
+                            Color(hex: "#F97316"),
+                            style: StrokeStyle(lineWidth: max(2.2, (size / 24.0) * 2.4), lineCap: .round, lineJoin: .round)
+                        )
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -222,8 +371,17 @@ private struct ConfirmationBannerContentView: View {
         let rightIcon = CueVisualStyle.confirmationRightIcon(for: confirmation.cueKind)
 
         HStack(spacing: 12) {
-            CadenceKeylineIcon(confirmation.isSkipped ? .octagonX : .circleCheck, size: 42)
-                .foregroundStyle(accent)
+            if confirmation.isSnoozed {
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: "#3B1A00"))
+                        .frame(width: 44, height: 44)
+                    SnoozeSkipForwardGlyph(size: 22)
+                }
+            } else {
+                CadenceKeylineIcon(CueVisualStyle.confirmationLeadingIcon(for: confirmation), size: 42)
+                    .foregroundStyle(accent)
+            }
 
             Text(confirmation.title)
                 .font(CadenceFonts.font(size: 16, weight: .bold, voice: .rounded, relativeTo: .headline))
@@ -252,6 +410,11 @@ private struct LockScreenRideBannerView: View {
 
         if let confirmation = state.confirmation {
             ConfirmationBannerContentView(confirmation: confirmation)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.black)
+        } else if state.isActionPrompt {
+            UserPromptBannerContentView(state: state)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(Color.black)
@@ -351,6 +514,11 @@ private struct BoundedCountdownView: View {
                     .multilineTextAlignment(.trailing)
                     .frame(width: timerWidth, alignment: .trailing)
             }
+        } else if let fallback = state.compactCountdownFallback, !fallback.isEmpty {
+            Text(fallback)
+                .font(CadenceFonts.font(size: fontSize, weight: .semibold, voice: .rounded, relativeTo: .headline, tabular: true))
+                .foregroundStyle(accent)
+                .fixedSize()
         } else {
             Text("00:00")
                 .font(CadenceFonts.font(size: fontSize, weight: .semibold, voice: .rounded, relativeTo: .headline, tabular: true))

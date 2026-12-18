@@ -684,6 +684,14 @@ public enum ShareTelemetryCardRenderer {
             drawAlphabetic(col.subLabel, atX: col.x, baselineY: podRect.minY + 148, font: subFont, attrs: subAttrs)
         }
 
+        // Subtle organic attribution mark in ticket footer band (y = 1626..1680)
+        let brandText = "CADENCE  ·  ridecadence.cc"
+        let brandFont = CadenceFonts.fixedUIFont(size: 17, weight: .semibold, voice: .rounded)
+        let brandAttrs: [NSAttributedString.Key: Any] = [.font: brandFont, .foregroundColor: colorUnit]
+        let brandSize = (brandText as NSString).size(withAttributes: brandAttrs)
+        let brandX = (canvasSize.width - brandSize.width) / 2.0
+        drawAlphabetic(brandText, atX: brandX, baselineY: 1659, font: brandFont, attrs: brandAttrs)
+
         ctx.restoreGState()
     }
 

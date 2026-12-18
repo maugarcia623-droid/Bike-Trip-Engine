@@ -73,11 +73,13 @@ public struct RideActivityConfirmation: Codable, Hashable, Sendable {
     public let title: String
     public let cueKind: RideActivityCueKind
     public let isSkipped: Bool
+    public let isSnoozed: Bool
 
-    public init(title: String, cueKind: RideActivityCueKind, isSkipped: Bool) {
+    public init(title: String, cueKind: RideActivityCueKind, isSkipped: Bool, isSnoozed: Bool = false) {
         self.title = title
         self.cueKind = cueKind
         self.isSkipped = isSkipped
+        self.isSnoozed = isSnoozed
     }
 }
 
@@ -90,6 +92,7 @@ public struct CadenceRideActivityAttributes: ActivityAttributes, Sendable {
         public var cueBadgeTitle: String
         public var compactLeadingLabel: String
         public var cueHeadline: String
+        public var promptTitle: String?
         public var nextPreviewLabel: String
         public var statusPillText: String?
         public var targetDate: Date?
@@ -97,6 +100,7 @@ public struct CadenceRideActivityAttributes: ActivityAttributes, Sendable {
         public var compactCountdownFallback: String?
         public var confirmation: RideActivityConfirmation?
         public var isDueNow: Bool
+        public var isActionPrompt: Bool
         public var isPaused: Bool
         public var distanceDisplay: String
         public var routeProgress: Double
@@ -116,6 +120,7 @@ public struct CadenceRideActivityAttributes: ActivityAttributes, Sendable {
             cueBadgeTitle: String,
             compactLeadingLabel: String,
             cueHeadline: String,
+            promptTitle: String? = nil,
             nextPreviewLabel: String,
             statusPillText: String?,
             targetDate: Date?,
@@ -123,6 +128,7 @@ public struct CadenceRideActivityAttributes: ActivityAttributes, Sendable {
             compactCountdownFallback: String? = nil,
             confirmation: RideActivityConfirmation? = nil,
             isDueNow: Bool,
+            isActionPrompt: Bool = false,
             isPaused: Bool,
             distanceDisplay: String,
             routeProgress: Double,
@@ -141,6 +147,7 @@ public struct CadenceRideActivityAttributes: ActivityAttributes, Sendable {
             self.cueBadgeTitle = cueBadgeTitle
             self.compactLeadingLabel = compactLeadingLabel
             self.cueHeadline = cueHeadline
+            self.promptTitle = promptTitle
             self.nextPreviewLabel = nextPreviewLabel
             self.statusPillText = statusPillText
             self.targetDate = targetDate
@@ -148,6 +155,7 @@ public struct CadenceRideActivityAttributes: ActivityAttributes, Sendable {
             self.compactCountdownFallback = compactCountdownFallback
             self.confirmation = confirmation
             self.isDueNow = isDueNow
+            self.isActionPrompt = isActionPrompt
             self.isPaused = isPaused
             self.distanceDisplay = distanceDisplay
             self.routeProgress = routeProgress

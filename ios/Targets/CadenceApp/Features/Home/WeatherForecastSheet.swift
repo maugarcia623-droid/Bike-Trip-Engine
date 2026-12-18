@@ -21,7 +21,7 @@ public struct WeatherForecastSheet: View {
                         ConcentricCard(padding: 16) {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 8) {
-                                    CadenceIconBadge(theme: .amber, systemImage: "sun.max.fill", size: .sm)
+                                    CadenceIconBadge(theme: .amber, icon: .sun, size: .sm, shape: .rounded)
                                     Text(isFr ? "Aperçu vélo de la semaine" : "This week for riding")
                                         .cadenceFont(.sectionHeading)
                                         .foregroundStyle(CadenceColors.ink)
@@ -45,7 +45,7 @@ public struct WeatherForecastSheet: View {
                     } else {
                         ConcentricCard(padding: 20) {
                             VStack(spacing: 12) {
-                                CadenceIconBadge(theme: .sky, systemImage: "cloud.sun.fill", size: .xl)
+                                CadenceIconBadge(theme: .sky, icon: .cloudSun, size: .xl, shape: .rounded)
                                 Text(isFr ? "Prévisions locales indisponibles hors ligne" : "Local forecast unavailable offline")
                                     .cadenceFont(.sectionHeading)
                                     .foregroundStyle(CadenceColors.ink)
@@ -104,40 +104,39 @@ public struct WeatherForecastSheet: View {
     private func dayRow(day: DailyForecastDay, index: Int) -> some View {
         let isWet = day.precipitationProbMax >= 55 || day.precipitationSumMm >= 1.5
         let isWindy = day.windSpeedMaxKmH >= 32
-        return HStack(spacing: 12) {
-            CadenceIconBadge(
-                theme: isWet ? .sky : (isWindy ? .teal : .amber),
-                systemImage: weatherIcon(for: day.weatherCode, isWet: isWet),
-                size: .md
-            )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(dayLabel(day.date, index: index))
-                    .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
-                    .foregroundStyle(CadenceColors.ink)
-                Text(
-                    "\(Int(day.windSpeedMaxKmH.rounded())) km/h \(isFr ? "vent" : "wind") · \(Int(day.precipitationProbMax.rounded()))% \(isFr ? "pluie" : "rain")"
+        return ConcentricPod(padding: 12) {
+            HStack(spacing: 12) {
+                CadenceIconBadge(
+                    theme: isWet ? .sky : (isWindy ? .teal : .amber),
+                    icon: weatherIcon(for: day.weatherCode, isWet: isWet),
+                    size: .md,
+                    shape: .rounded
                 )
-                .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
-                .foregroundStyle(CadenceColors.inkSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 6) {
-                Text("\(Int(day.tempMinC.rounded()))°")
-                    .font(CadenceFonts.font(size: 13, weight: .medium, voice: .rounded, relativeTo: .caption))
-                    .monospacedDigit()
-                    .foregroundStyle(CadenceColors.inkMuted)
-                Text("\(Int(day.tempMaxC.rounded()))°")
-                    .font(CadenceFonts.font(size: 15, weight: .bold, voice: .rounded, relativeTo: .subheadline))
-                    .monospacedDigit()
-                    .foregroundStyle(CadenceColors.ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(dayLabel(day.date, index: index))
+                        .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                        .foregroundStyle(CadenceColors.ink)
+                    Text(
+                        "\(Int(day.windSpeedMaxKmH.rounded())) km/h \(isFr ? "vent" : "wind") · \(Int(day.precipitationProbMax.rounded()))% \(isFr ? "pluie" : "rain")"
+                    )
+                    .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
+                    .foregroundStyle(CadenceColors.inkSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 6) {
+                    Text("\(Int(day.tempMinC.rounded()))°")
+                        .font(CadenceFonts.font(size: 13, weight: .medium, voice: .rounded, relativeTo: .caption))
+                        .monospacedDigit()
+                        .foregroundStyle(CadenceColors.inkMuted)
+                    Text("\(Int(day.tempMaxC.rounded()))°")
+                        .font(CadenceFonts.font(size: 15, weight: .bold, voice: .rounded, relativeTo: .subheadline))
+                        .monospacedDigit()
+                        .foregroundStyle(CadenceColors.ink)
+                }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(CadenceColors.pod)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func dayLabel(_ ymd: String, index: Int) -> String {
@@ -153,11 +152,9 @@ public struct WeatherForecastSheet: View {
         return out.string(from: d).capitalized
     }
 
-    private func weatherIcon(for code: Int, isWet: Bool) -> String {
-        if code >= 95 { return "cloud.bolt.rain.fill" }
-        if isWet || (code >= 51 && code <= 82) { return "cloud.rain.fill" }
-        if code >= 71 && code <= 77 { return "snowflake" }
-        if code == 0 || code == 1 { return "sun.max.fill" }
-        return "cloud.sun.fill"
+    private func weatherIcon(for code: Int, isWet: Bool) -> CadenceIconName {
+        if isWet || (code >= 51 && code <= 82) || code >= 95 { return .cloudRain }
+        if code == 0 || code == 1 { return .sun }
+        return .cloudSun
     }
 }

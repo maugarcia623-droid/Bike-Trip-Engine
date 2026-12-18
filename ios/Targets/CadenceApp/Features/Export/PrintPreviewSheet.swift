@@ -4,9 +4,19 @@ import UIKit
 import CadenceCore
 import CadenceDesignSystem
 
-public enum PrintPreviewMode: Sendable, Equatable {
+public enum PrintPreviewMode: String, CaseIterable, Identifiable, Sendable, Equatable {
     case rideSheet
     case stemSticker
+
+    public var id: String { rawValue }
+}
+
+private enum PrintCopyCount: Int, CaseIterable, Identifiable, Sendable {
+    case one = 1
+    case two = 2
+
+    var id: Int { rawValue }
+    var label: String { "\(rawValue)×" }
 }
 
 public struct PrintPreviewSheet: View {
@@ -47,11 +57,16 @@ public struct PrintPreviewSheet: View {
     public var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Print Format", selection: $mode) {
-                    Text(lang == .fr ? "Fiche A4" : "A4 Ride Sheet").tag(PrintPreviewMode.rideSheet)
-                    Text(lang == .fr ? "Autocollant potence" : "Stem Sticker").tag(PrintPreviewMode.stemSticker)
-                }
-                .pickerStyle(.segmented)
+                CadenceSegmentedControl(
+                    selection: $mode,
+                    options: PrintPreviewMode.allCases,
+                    titleProvider: { option in
+                        switch option {
+                        case .rideSheet: return lang == .fr ? "Fiche A4" : "A4 Ride Sheet"
+                        case .stemSticker: return lang == .fr ? "Autocollant potence" : "Stem Sticker"
+                        }
+                    }
+                )
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
 
@@ -60,8 +75,12 @@ public struct PrintPreviewSheet: View {
                 }
 
                 PDFKitRepresentedView(data: pdfData)
-                    .background(Color(uiColor: .secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .background(CadenceColors.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+                    )
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
 
@@ -70,7 +89,7 @@ public struct PrintPreviewSheet: View {
                         presentAirPrint()
                     } label: {
                         Label(lang == .fr ? "Imprimer" : "Print", systemImage: "printer.fill")
-                            .font(.subheadline.weight(.semibold))
+                            .font(CadenceFonts.font(size: 14.5, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                             .foregroundStyle(CadenceColors.ink)
@@ -79,13 +98,17 @@ public struct PrintPreviewSheet: View {
                             .frame(height: 46)
                             .background(CadenceColors.pod)
                             .clipShape(Capsule())
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+                            )
                     }
                     .buttonStyle(CadencePressScaleButtonStyle())
 
                     if let shareURL {
                         ShareLink(item: shareURL) {
                             Label(lang == .fr ? "Partager PDF" : "Share PDF", systemImage: "square.and.arrow.up")
-                                .font(.subheadline.weight(.semibold))
+                                .font(CadenceFonts.font(size: 14.5, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
                                 .foregroundStyle(CadenceColors.inkInverse)
@@ -132,12 +155,16 @@ public struct PrintPreviewSheet: View {
                 }
                 .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 4)
-                Picker("Copies", selection: $copies) {
-                    Text("1×").tag(1)
-                    Text("2×").tag(2)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 82)
+                CadenceSegmentedControl(
+                    selection: Binding(
+                        get: { PrintCopyCount(rawValue: copies) ?? .two },
+                        set: { copies = $0.rawValue }
+                    ),
+                    options: PrintCopyCount.allCases,
+                    compact: true,
+                    titleProvider: \.label
+                )
+                .frame(width: 96)
             }
 
             HStack(spacing: 8) {

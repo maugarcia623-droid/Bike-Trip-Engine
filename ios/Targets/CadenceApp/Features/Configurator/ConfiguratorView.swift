@@ -139,5 +139,10 @@ public struct ConfiguratorView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(CadenceColors.card)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(CadenceColors.hairline)
+                .frame(height: 1)
+        }
     }
 }

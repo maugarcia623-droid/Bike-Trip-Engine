@@ -4,12 +4,35 @@ import CadenceServices
 import CadenceDesignSystem
 
 public struct RiderBikeSpecsSheet: View {
-    private enum GarageTab: String, Identifiable, CaseIterable {
+    private enum GarageTab: String, Identifiable, CaseIterable, Sendable {
         case bikes = "Bikes"
         case rider = "Rider"
         case pantry = "Pantry"
         case apps = "Apps"
         var id: String { rawValue }
+    }
+
+    private enum CarbPacingOption: String, Identifiable, CaseIterable, Sendable {
+        case auto
+        case locked
+        var id: String { rawValue }
+    }
+
+    private enum BidonSizeOption: Int, Identifiable, CaseIterable, Sendable {
+        case ml500 = 500
+        case ml650 = 650
+        case ml750 = 750
+        case ml1000 = 1000
+        var id: Int { rawValue }
+        var label: String { self == .ml1000 ? "1 L" : "\(rawValue) ml" }
+    }
+
+    private enum BottleSlotOption: Int, Identifiable, CaseIterable, Sendable {
+        case one = 1
+        case two = 2
+        case three = 3
+        var id: Int { rawValue }
+        var label: String { "\(rawValue)" }
     }
 
     @Environment(CadenceAppState.self) private var appState
@@ -92,12 +115,16 @@ public struct RiderBikeSpecsSheet: View {
         ))
 
         return VStack(spacing: 16) {
-            CadenceCard(title: isFr ? "Vélos enregistrés" : "Bike garage") {
+            CadenceCard(
+                title: isFr ? "Vélos enregistrés" : "Bike garage",
+                icon: .bike,
+                iconTheme: .yellowVest
+            ) {
                 VStack(alignment: .leading, spacing: 10) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(specs.bikes) { b in
-                                CadenceChip(b.name, theme: .yellowVest, systemImage: "bicycle", isSelected: b.id == specs.activeBikeId) {
+                                CadenceChip(b.name, theme: .yellowVest, icon: .bike, isSelected: b.id == specs.activeBikeId) {
                                     specs.activeBikeId = b.id
                                 }
                             }
@@ -129,7 +156,11 @@ public struct RiderBikeSpecsSheet: View {
             }
 
             if specs.bikes.indices.contains(activeBikeIndex) {
-                CadenceCard(title: bike.name) {
+                CadenceCard(
+                    title: bike.name,
+                    icon: .slidersHorizontal,
+                    iconTheme: .sky
+                ) {
                     VStack(alignment: .leading, spacing: 12) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -209,17 +240,17 @@ public struct RiderBikeSpecsSheet: View {
                         }
 
                         if specs.bikes.count > 1 {
-                            Button(role: .destructive) {
+                            CadenceDestructiveButton(
+                                isFr ? "Supprimer ce vélo" : "Delete bike",
+                                icon: .bin,
+                                compact: true
+                            ) {
                                 let removedId = specs.bikes[activeBikeIndex].id
                                 specs.bikes.removeAll { $0.id == removedId }
                                 if specs.activeBikeId == removedId {
                                     specs.activeBikeId = specs.bikes.first?.id ?? ""
                                 }
-                            } label: {
-                                Label(isFr ? "Supprimer ce vélo" : "Delete bike", systemImage: "trash")
-                                    .font(.caption.weight(.semibold))
                             }
-                            .buttonStyle(.bordered)
                         }
                     }
                 }
@@ -228,7 +259,11 @@ public struct RiderBikeSpecsSheet: View {
     }
 
     private var riderSection: some View {
-        CadenceCard(title: isFr ? "Physiologie & glucides" : "Rider & fueling") {
+        CadenceCard(
+            title: isFr ? "Physiologie & glucides" : "Rider & fueling",
+            icon: .gauge,
+            iconTheme: .amber
+        ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text(isFr ? "Poids" : "Weight")
@@ -281,14 +316,20 @@ public struct RiderBikeSpecsSheet: View {
                     Text(isFr ? "Mode de dosage glucides" : "Carb pacing mode")
                         .cadenceFont(.caption)
                         .foregroundStyle(CadenceColors.inkMuted)
-                    Picker("Carb pacing", selection: Binding(
-                        get: { specs.carbPacingMode ?? "auto" },
-                        set: { specs.carbPacingMode = $0 }
-                    )) {
-                        Text(isFr ? "Auto (selon intensité)" : "Auto (intensity)").tag("auto")
-                        Text(isFr ? "Verrouillé" : "Locked target").tag("locked")
-                    }
-                    .pickerStyle(.segmented)
+                    CadenceSegmentedControl(
+                        selection: Binding(
+                            get: { CarbPacingOption(rawValue: specs.carbPacingMode ?? "auto") ?? .auto },
+                            set: { specs.carbPacingMode = $0.rawValue }
+                        ),
+                        options: CarbPacingOption.allCases,
+                        compact: true,
+                        titleProvider: { option in
+                            switch option {
+                            case .auto: return isFr ? "Auto (selon intensité)" : "Auto (intensity)"
+                            case .locked: return isFr ? "Verrouillé" : "Locked target"
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -298,7 +339,11 @@ public struct RiderBikeSpecsSheet: View {
         let activeIds = Set(specs.activePantryIds ?? RiderBikeSpecs.defaultActivePantryIds)
         let activeFilters = Set(specs.dietaryFilters ?? [])
         return VStack(spacing: 14) {
-            CadenceCard(title: isFr ? "Préférences alimentaires & bidons" : "Dietary guardrails & bottles") {
+            CadenceCard(
+                title: isFr ? "Préférences alimentaires & bidons" : "Dietary guardrails & bottles",
+                icon: .bottle,
+                iconTheme: .emerald
+            ) {
                 VStack(alignment: .leading, spacing: 12) {
                     CadenceFlowLayout(spacing: 8, lineSpacing: 8) {
                         ForEach(DietaryFilter.allCases, id: \.self) { filter in
@@ -322,16 +367,15 @@ public struct RiderBikeSpecsSheet: View {
                         Text(isFr ? "Volume du bidon" : "Bottle size")
                             .cadenceFont(.caption)
                             .foregroundStyle(CadenceColors.inkMuted)
-                        Picker("Bottle size", selection: Binding(
-                            get: { specs.bidonSizeMl ?? 650 },
-                            set: { specs.bidonSizeMl = $0 }
-                        )) {
-                            Text("500 ml").tag(500)
-                            Text("650 ml").tag(650)
-                            Text("750 ml").tag(750)
-                            Text("1 L").tag(1000)
-                        }
-                        .pickerStyle(.segmented)
+                        CadenceSegmentedControl(
+                            selection: Binding(
+                                get: { BidonSizeOption(rawValue: specs.bidonSizeMl ?? 650) ?? .ml650 },
+                                set: { specs.bidonSizeMl = $0.rawValue }
+                            ),
+                            options: BidonSizeOption.allCases,
+                            compact: true,
+                            titleProvider: \.label
+                        )
                     }
 
                     HStack {
@@ -339,16 +383,16 @@ public struct RiderBikeSpecsSheet: View {
                             .cadenceFont(.caption)
                             .foregroundStyle(CadenceColors.inkMuted)
                         Spacer()
-                        Picker("Slots", selection: Binding(
-                            get: { specs.frameBottleSlots ?? 2 },
-                            set: { specs.frameBottleSlots = $0 }
-                        )) {
-                            Text("1").tag(1)
-                            Text("2").tag(2)
-                            Text("3").tag(3)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 150)
+                        CadenceSegmentedControl(
+                            selection: Binding(
+                                get: { BottleSlotOption(rawValue: specs.frameBottleSlots ?? 2) ?? .two },
+                                set: { specs.frameBottleSlots = $0.rawValue }
+                            ),
+                            options: BottleSlotOption.allCases,
+                            compact: true,
+                            titleProvider: \.label
+                        )
+                        .frame(width: 156)
                     }
                 }
             }
@@ -361,7 +405,11 @@ public struct RiderBikeSpecsSheet: View {
                 ? (isFr ? "Réserve d'aliments (\(PantryCatalog.defaultItems.count))" : "\(PantryCatalog.defaultItems.count)-Item Pantry")
                 : (isFr ? "Réserve (\(filteredItems.count) sur \(PantryCatalog.defaultItems.count))" : "Pantry (\(filteredItems.count) of \(PantryCatalog.defaultItems.count))")
 
-            CadenceCard(title: pantryTitle) {
+            CadenceCard(
+                title: pantryTitle,
+                icon: .utensils,
+                iconTheme: .orange
+            ) {
                 VStack(spacing: 8) {
                     if filteredItems.isEmpty {
                         VStack(spacing: 10) {
@@ -384,20 +432,19 @@ public struct RiderBikeSpecsSheet: View {
                                 if current.contains(item.id) { current.remove(item.id) } else { current.insert(item.id) }
                                 specs.activePantryIds = Array(current)
                             } label: {
-                                HStack {
-                                    Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(isOn ? CadenceColors.beaconGreen : CadenceColors.inkMuted)
-                                    Text(isFr ? item.nameFr : item.nameEn)
-                                        .cadenceFont(.body, voice: .sharp, tabular: false)
-                                        .foregroundStyle(CadenceColors.ink)
-                                    Spacer()
-                                    Text("\(Int(item.carbsG.rounded())) g")
-                                        .cadenceFont(.caption, voice: .rounded)
-                                        .foregroundStyle(CadenceColors.inkMuted)
+                                ConcentricPod(padding: 10) {
+                                    HStack {
+                                        Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(isOn ? CadenceColors.beaconGreen : CadenceColors.inkMuted)
+                                        Text(isFr ? item.nameFr : item.nameEn)
+                                            .cadenceFont(.body, voice: .sharp, tabular: false)
+                                            .foregroundStyle(CadenceColors.ink)
+                                        Spacer()
+                                        Text("\(Int(item.carbsG.rounded())) g")
+                                            .cadenceFont(.caption, voice: .rounded)
+                                            .foregroundStyle(CadenceColors.inkMuted)
+                                    }
                                 }
-                                .padding(10)
-                                .background(CadenceColors.pod)
-                                .clipShape(RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -418,7 +465,11 @@ public struct RiderBikeSpecsSheet: View {
     }
 
     private var appsSection: some View {
-        CadenceCard(title: isFr ? "Applications connectées" : "Connected apps") {
+        CadenceCard(
+            title: isFr ? "Applications connectées" : "Connected apps",
+            icon: .link2,
+            iconTheme: .purple
+        ) {
             VStack(alignment: .leading, spacing: 12) {
                 MetricPillView(
                     label: "Strava",
@@ -435,19 +486,18 @@ public struct RiderBikeSpecsSheet: View {
                 }
 
                 if appState.stravaStatus.connected {
-                    Button(role: .destructive) {
+                    CadenceDestructiveButton(
+                        isFr ? "Déconnecter Strava" : "Disconnect Strava",
+                        fullWidth: true,
+                        isDisabled: isConnectingStrava
+                    ) {
                         Task {
                             isConnectingStrava = true
                             defer { isConnectingStrava = false }
                             _ = await appState.stravaAuthService.disconnect()
                             appState.stravaStatus = await appState.stravaAuthService.cachedStatus()
                         }
-                    } label: {
-                        Text(isFr ? "Déconnecter Strava" : "Disconnect Strava")
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(isConnectingStrava)
                 } else {
                     YellowVestButton(
                         isConnectingStrava ? (isFr ? "Connexion..." : "Connecting...") : (isFr ? "Connecter Strava" : "Connect Strava"),

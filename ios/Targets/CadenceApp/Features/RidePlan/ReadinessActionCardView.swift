@@ -443,7 +443,6 @@ public struct ReadinessActionCardView: View {
                             value: $targetDistKm,
                             in: minKm...maxKm,
                             step: 1.0,
-                            accentColor: CadenceColors.volt,
                             label: isFr ? "Distance cible en km" : "Target distance in km",
                             valueFormatter: { "\(Int($0.rounded())) km" }
                         )

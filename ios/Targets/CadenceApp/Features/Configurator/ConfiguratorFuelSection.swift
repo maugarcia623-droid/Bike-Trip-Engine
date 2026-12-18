@@ -28,7 +28,7 @@ public struct ConfiguratorFuelSection: View {
                     }
                 } label: {
                     HStack {
-                        CadenceIconBadge(theme: .emerald, icon: .banana, size: .md)
+                        CadenceIconBadge(theme: .emerald, icon: .banana, size: .md, shape: .rounded)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(isFr ? "Nutrition & sacoches" : "Fuel & packing")
                                 .font(CadenceFonts.font(size: 16, weight: .bold, voice: .rounded, relativeTo: .headline))

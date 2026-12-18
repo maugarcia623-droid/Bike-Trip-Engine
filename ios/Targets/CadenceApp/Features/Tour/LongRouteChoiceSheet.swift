@@ -160,12 +160,12 @@ public struct LongRouteChoiceSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(CadenceColors.ink.opacity(0.08), lineWidth: 1)
+                        .strokeBorder(CadenceColors.hairline, lineWidth: 1)
                 )
             }
             .buttonStyle(CadencePressScaleButtonStyle())
 
-            Divider()
+            LaneDivider()
 
             Button {
                 Task { @MainActor in CadenceHaptics.selection() }

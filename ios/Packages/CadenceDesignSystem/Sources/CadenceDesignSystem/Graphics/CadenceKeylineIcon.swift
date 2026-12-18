@@ -29,6 +29,7 @@ public enum CadenceIconName: String, Sendable, CaseIterable, Hashable {
     case circleChevronDown
     case circleChevronUp
     case circleDashedCheck
+    case circleX
     case clipboardCheck
     case clock
     case cloudCheck
@@ -72,6 +73,7 @@ public enum CadenceIconName: String, Sendable, CaseIterable, Hashable {
     case shield
     case shieldCheck
     case showerHead
+    case skipForward
     case skull
     case slidersHorizontal
     case sparkles
@@ -702,6 +704,16 @@ public struct CadenceKeylineIcon: View {
         case .plus:
             return [
                 KeylinePathLayer(d: "M5 12H19M11.995 19.005V5.005", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .circleX:
+            return [
+                KeylinePathLayer(d: "M23 12C23 18.0751 18.0751 23 12 23C5.92487 23 1 18.0751 1 12C1 5.92487 5.92487 1 12 1C18.0751 1 23 5.92487 23 12Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M9 9L15 15M15 9L9 15", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
+            ]
+        case .skipForward:
+            return [
+                KeylinePathLayer(d: "M4 7.0059C4 4.403702 7.08633 3.035512 9.014539 4.782922L15.343026 10.518015C16.218991 11.311844 16.218991 12.688156 15.343026 13.481985L9.014539 19.217078C7.08633 20.964488 4 19.596298 4 16.9941Z", fillCurrentColor: true, fillOpacity: 0.4, evenOddFill: false, strokeCurrentColor: false, strokeOpacity: 0.0),
+                KeylinePathLayer(d: "M19 5L19 19", fillCurrentColor: false, fillOpacity: 0.0, evenOddFill: false, strokeCurrentColor: true, strokeOpacity: 1.0),
             ]
         }
     }

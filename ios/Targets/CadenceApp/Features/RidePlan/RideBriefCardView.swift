@@ -37,7 +37,7 @@ public struct RideBriefCardView: View {
                     }
                 } label: {
                     HStack(spacing: 12) {
-                        CadenceIconBadge(theme: .purple, icon: .newspaper, size: .md)
+                        CadenceIconBadge(theme: .purple, icon: .newspaper, size: .md, shape: .rounded)
 
                         VStack(alignment: .leading, spacing: 1) {
                             Text(isFr ? "Résumé de sortie" : "Ride brief")
@@ -55,6 +55,7 @@ public struct RideBriefCardView: View {
                             .frame(width: 34, height: 34)
                             .background(CadenceColors.pod)
                             .clipShape(Circle())
+                            .overlay(Circle().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
                     }
                 }
                 .buttonStyle(.plain)
@@ -162,6 +163,7 @@ public struct RideBriefCardView: View {
                                         .frame(width: 20, height: 20)
                                         .background(CadenceColors.pod)
                                         .clipShape(Circle())
+                                        .overlay(Circle().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
                                 }
                             }
                             .buttonStyle(.plain)
@@ -294,6 +296,8 @@ public struct RideBriefCardView: View {
                                 trip: viewModel.trip,
                                 amenities: viewModel.combinedAmenities,
                                 climbs: viewModel.detectedClimbs,
+                                timeline: viewModel.timeline,
+                                nutritionPhases: viewModel.nutritionPhases,
                                 plannedSpeedKmH: viewModel.physics.effectiveSpeedKmH,
                                 carbsPerHr: viewModel.rideBrief.carbsPerHr
                             )
@@ -600,6 +604,10 @@ public struct RideBriefCardView: View {
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .background(CadenceColors.pod)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
+        )
     }
 
     // MARK: - Helpers

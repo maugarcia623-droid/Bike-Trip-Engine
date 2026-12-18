@@ -113,7 +113,7 @@ public enum CadencePDFRenderer {
 
             func drawPageFooter() {
                 let footerY = a4Size.height - 24
-                let footerText = "Cadence Ride Sheet · \(trip.name) · Page \(pageNumber)"
+                let footerText = "ridecadence.cc · \(trip.name) · Page \(pageNumber)"
                 drawText(
                     footerText,
                     at: CGPoint(x: margin, y: footerY),
@@ -525,7 +525,7 @@ public enum CadencePDFRenderer {
                 // Clear-tape footer
                 let footY = y + computedH - footerH
                 drawText(
-                    isFr ? "Scotch transparent · Repères coupe" : "Cover with clear tape · Cut marks",
+                    isFr ? "ridecadence.cc · Scotch clair" : "ridecadence.cc · Clear tape",
                     at: CGPoint(x: stripX + 3, y: footY + 4),
                     width: stripW - 6,
                     font: .systemFont(ofSize: 5.5, weight: .semibold),

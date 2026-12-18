@@ -31,7 +31,8 @@ public struct SettingsView: View {
             VStack(spacing: 16) {
                 CadenceCard(
                     title: isFr ? "Apparence" : "Appearance",
-                    headerIcon: { Image(systemName: "circle.lefthalf.filled") }
+                    icon: .sun,
+                    iconTheme: .amber
                 ) {
                     CadenceSegmentedControl(
                         selection: $state.appearanceMode,
@@ -42,7 +43,8 @@ public struct SettingsView: View {
 
                 CadenceCard(
                     title: isFr ? "Langue" : "Language",
-                    headerIcon: { Image(systemName: "globe") }
+                    icon: .compass,
+                    iconTheme: .sky
                 ) {
                     HStack(spacing: 8) {
                         CadenceChip(
@@ -67,7 +69,8 @@ public struct SettingsView: View {
                     subtitle: isFr
                         ? "Lance automatiquement ta timeline (réveil, petit-déjeuner, « Prêt à rouler ? », ravito, arrêt eau et récupération) avec vibrations Apple Watch."
                         : "Automatically arms your full ride timeline (wake-up, breakfast, \"Ready to ride?\", fuel cues, stops & recovery) with gentle Apple Watch taps.",
-                    headerIcon: { Image(systemName: "waveform.path.ecg") }
+                    icon: .zap,
+                    iconTheme: .yellowVest
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
                         Toggle(
@@ -101,7 +104,7 @@ public struct SettingsView: View {
                                     ? (isFr ? "Activités en direct activées sur cet iPhone" : "Live Activities enabled on this iPhone")
                                     : (isFr ? "Active les Activités en direct dans Réglages iOS" : "Enable Live Activities in iOS Settings")
                             )
-                            .font(.caption.weight(.medium))
+                            .cadenceFont(.caption, voice: .sharp, tabular: false)
                             .foregroundStyle(CadenceColors.inkSecondary)
                         }
 
@@ -122,6 +125,7 @@ public struct SettingsView: View {
                                             isSelected: isSelected
                                         ) {
                                             appState.liveTimeline.hydrationCadence = option
+                                            appState.refreshActiveLiveTimelineIfNeeded()
                                         }
                                     }
                                 }
@@ -132,7 +136,7 @@ public struct SettingsView: View {
                                     ? "Auto ajuste selon la météo : toutes les 25 min par temps froid (≤ 12 °C), 20 min tempéré, 15 min par chaleur."
                                     : "Auto adapts to weather: every 25 min in cold winter rides (≤ 12°C), 20 min in mild weather, 15 min in heat."
                             )
-                            .font(.caption)
+                            .cadenceFont(.caption, voice: .sharp, tabular: false)
                             .foregroundStyle(CadenceColors.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                         }
@@ -165,7 +169,8 @@ public struct SettingsView: View {
                     subtitle: isFr
                         ? "Lie Garmin ou Wahoo une seule fois pour envoyer tes parcours sans fil depuis l'écran Export."
                         : "Link Garmin or Wahoo once to wirelessly push planned routes right from the Export sheet.",
-                    headerIcon: { Image(systemName: "antenna.radiowaves.left.and.right") }
+                    icon: .link2,
+                    iconTheme: .emerald
                 ) {
                     HeadUnitConnectionsListView()
                 }
@@ -175,7 +180,8 @@ public struct SettingsView: View {
                     subtitle: isFr
                         ? "Fonctionne 100 % hors ligne sans compte. Connecte-toi pour synchroniser avec le web."
                         : "Works 100% locally with no account required. Sign in to sync with ridecadence.cc.",
-                    headerIcon: { Image(systemName: "icloud.fill") }
+                    icon: .cloudCheck,
+                    iconTheme: .blue
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
                         if case .signedIn(let session) = appState.authState {
@@ -212,31 +218,34 @@ public struct SettingsView: View {
                                     .frame(height: 38)
                                     .background(CadenceColors.volt)
                                     .clipShape(Capsule())
+                                    .overlay(
+                                        Capsule().strokeBorder(CadenceColors.hex("#A3B300").opacity(0.65), lineWidth: 1)
+                                    )
                                 }
                                 .buttonStyle(CadencePressScaleButtonStyle())
                                 .disabled(appState.syncStatus == .syncing)
 
-                                Button {
+                                CadenceDestructiveButton(
+                                    isFr ? "Se déconnecter" : "Sign out",
+                                    compact: true
+                                ) {
                                     Task { await appState.signOutFromCloud() }
-                                } label: {
-                                    Text(isFr ? "Se déconnecter" : "Sign out")
-                                        .cadenceFont(.chip)
-                                        .foregroundStyle(CadenceColors.beaconRed)
-                                        .padding(.horizontal, 16)
-                                        .frame(height: 38)
-                                        .background(CadenceColors.pod)
-                                        .clipShape(Capsule())
                                 }
-                                .buttonStyle(CadencePressScaleButtonStyle())
                             }
                         } else {
-                            Picker("Auth Mode", selection: $authMode) {
-                                Text(isFr ? "Connexion" : "Sign In").tag(SettingsAuthMode.signIn)
-                                Text(isFr ? "Créer" : "Create").tag(SettingsAuthMode.signUp)
-                                Text(isFr ? "Lien" : "Magic Link").tag(SettingsAuthMode.magicLink)
-                                Text(isFr ? "Oublié" : "Reset").tag(SettingsAuthMode.resetPassword)
-                            }
-                            .pickerStyle(.segmented)
+                            CadenceSegmentedControl(
+                                selection: $authMode,
+                                options: SettingsAuthMode.allCases,
+                                compact: true,
+                                titleProvider: { mode in
+                                    switch mode {
+                                    case .signIn: return isFr ? "Connexion" : "Sign In"
+                                    case .signUp: return isFr ? "Créer" : "Create"
+                                    case .magicLink: return isFr ? "Lien" : "Magic Link"
+                                    case .resetPassword: return isFr ? "Oublié" : "Reset"
+                                    }
+                                }
+                            )
 
                             ConcentricPod(padding: 12) {
                                 TextField("Email", text: $email)
@@ -279,7 +288,7 @@ public struct SettingsView: View {
                                 Task { await signInWithApple() }
                             } label: {
                                 Label(isFr ? "Continuer avec Apple" : "Continue with Apple", systemImage: "apple.logo")
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(CadenceFonts.font(size: 14.5, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.85)
                                     .foregroundStyle(CadenceColors.inkInverse)
@@ -295,10 +304,14 @@ public struct SettingsView: View {
                     }
                 }
 
-                CadenceCard(title: isFr ? "Actions" : "Actions") {
+                CadenceCard(
+                    title: isFr ? "Actions" : "Actions",
+                    icon: .sparkles,
+                    iconTheme: .purple
+                ) {
                     YellowVestButton(
                         isFr ? "Revoir l'assistant de départ" : "Replay setup wizard",
-                        systemImage: "wand.and.stars",
+                        icon: .sparkles,
                         fullWidth: true
                     ) {
                         appState.activeSheet = .onboarding
@@ -469,25 +482,13 @@ struct HeadUnitConnectionsListView: View {
                 Spacer(minLength: 8)
 
                 if isConnected {
-                    Button {
+                    CadenceDestructiveButton(
+                        isFr ? "Déconnecter" : "Disconnect",
+                        compact: true,
+                        isDisabled: busyProvider != nil
+                    ) {
                         Task { await disconnect(provider) }
-                    } label: {
-                        HStack(spacing: 5) {
-                            if isBusy {
-                                ProgressView()
-                                    .controlSize(.mini)
-                            }
-                            Text(isFr ? "Déconnecter" : "Disconnect")
-                                .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
-                                .foregroundStyle(CadenceColors.beaconRed)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(CadenceColors.card)
-                        .clipShape(Capsule())
                     }
-                    .buttonStyle(CadencePressScaleButtonStyle())
-                    .disabled(busyProvider != nil)
                 } else {
                     Button {
                         Task { await connect(provider) }
@@ -506,6 +507,9 @@ struct HeadUnitConnectionsListView: View {
                         .frame(height: 34)
                         .background(CadenceColors.volt)
                         .clipShape(Capsule())
+                        .overlay(
+                            Capsule().strokeBorder(CadenceColors.hex("#A3B300").opacity(0.65), lineWidth: 1)
+                        )
                     }
                     .buttonStyle(CadencePressScaleButtonStyle())
                     .disabled(busyProvider != nil)

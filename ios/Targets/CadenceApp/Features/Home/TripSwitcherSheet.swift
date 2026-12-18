@@ -113,8 +113,10 @@ public struct TripSwitcherSheet: View {
                             tripRow(trip, isPast: false)
                         }
                     } header: {
-                        Text(isFr ? "Prévues & à venir" : "Upcoming & Planned")
-                            .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        Text((isFr ? "Prévues & à venir" : "Upcoming & Planned").uppercased())
+                            .cadenceFont(.eyebrow)
+                            .foregroundStyle(CadenceColors.inkMuted)
+                            .padding(.top, 4)
                     }
                 }
 
@@ -124,8 +126,10 @@ public struct TripSwitcherSheet: View {
                             tripRow(trip, isPast: true)
                         }
                     } header: {
-                        Text(isFr ? "Sorties passées" : "Past rides")
-                            .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                        Text((isFr ? "Sorties passées" : "Past rides").uppercased())
+                            .cadenceFont(.eyebrow)
+                            .foregroundStyle(CadenceColors.inkMuted)
+                            .padding(.top, 8)
                     }
                 }
 
@@ -139,8 +143,13 @@ public struct TripSwitcherSheet: View {
                                 : "Drop a route or create a new ride from Home."
                         )
                     )
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(CadenceColors.canvas)
             .searchable(text: $searchQuery, prompt: isFr ? "Rechercher une sortie" : "Search rides")
             .navigationTitle(isFr ? "Vos sorties" : "Your Rides")
             .navigationBarTitleDisplayMode(.inline)
@@ -185,27 +194,59 @@ public struct TripSwitcherSheet: View {
 
     private func tripRow(_ trip: TripProfile, isPast: Bool) -> some View {
         let dateLabel = TripScheduleClassifier.shortDateLabel(for: trip, lang: appState.lang)
+        let style = tripStyleInfo(trip.tag)
+        let isActive = trip.id == appState.activeTripId
         return Button {
+            CadenceHaptics.selection()
             appState.activeTripId = trip.id
             dismiss()
             appState.navigationPath = [.ridePlan(tripId: trip.id)]
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
+                CadenceIconBadge(
+                    theme: isPast ? .greyscale : style.theme,
+                    icon: style.icon,
+                    size: .md,
+                    shape: .rounded
+                )
+
                 VStack(alignment: .leading, spacing: 3) {
                     Text(trip.name)
                         .cadenceFont(.sectionHeading)
                         .foregroundStyle(isPast ? CadenceColors.inkSecondary : CadenceColors.ink)
+                        .lineLimit(1)
                     Text("\(Int(trip.route.distanceKm.rounded())) km · \(trip.tag) · \(dateLabel)")
                         .cadenceFont(.caption)
                         .foregroundStyle(CadenceColors.inkMuted)
+                        .lineLimit(1)
                 }
-                Spacer()
-                if trip.id == appState.activeTripId {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(CadenceColors.beaconGreen)
+
+                Spacer(minLength: 6)
+
+                if isActive {
+                    CadenceBadge(
+                        isFr ? "Active" : "Active",
+                        theme: .emerald,
+                        icon: .circleCheck,
+                        size: .sm
+                    )
+                } else {
+                    CadenceKeylineIcon(.chevronRight, size: 15)
+                        .foregroundStyle(CadenceColors.inkMuted)
                 }
             }
+            .padding(14)
+            .background(CadenceColors.card)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(isActive ? CadenceChipTokens.tokens(for: LayeredTokenTheme.emerald).selectedRing.opacity(0.45) : CadenceColors.hairline, lineWidth: 1)
+            )
         }
+        .buttonStyle(CadencePressScaleButtonStyle())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 tripPendingDeletion = trip
@@ -255,6 +296,19 @@ public struct TripSwitcherSheet: View {
             } label: {
                 Label(isFr ? "Supprimer la sortie" : "Delete ride", systemImage: "trash")
             }
+        }
+    }
+
+    private func tripStyleInfo(_ tag: String) -> (theme: LayeredTokenTheme, icon: CadenceIconName) {
+        switch tag.uppercased() {
+        case "COMMUTE", "VÉLOTAF":
+            return (.sky, .briefcase)
+        case "SPORT", "SPORTIVE":
+            return (.rose, .zap)
+        case "BIKEPACKING":
+            return (.amber, .tent)
+        default:
+            return (.emerald, .compass)
         }
     }
 }

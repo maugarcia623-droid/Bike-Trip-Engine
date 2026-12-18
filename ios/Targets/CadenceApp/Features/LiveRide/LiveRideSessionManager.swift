@@ -74,10 +74,11 @@ public final class LiveRideSessionManager: NSObject {
     public var gpsAuthorizationStatus: CLAuthorizationStatus = .notDetermined
 
     // MARK: - Fuel & Hydration Timers
-    public let eatIntervalSeconds: Int
+    public let eatIntervalSeconds: Int?
     public let sipIntervalSeconds: Int?
+    public var isFuelReminderEnabled: Bool { eatIntervalSeconds != nil }
     public var isHydrationReminderEnabled: Bool { sipIntervalSeconds != nil }
-    public var eatDueAt: Date
+    public var eatDueAt: Date?
     public var sipDueAt: Date?
     public var eatCountdownSeconds: Int
     public var sipCountdownSeconds: Int
@@ -92,18 +93,19 @@ public final class LiveRideSessionManager: NSObject {
     private let snapper: LiveRouteSnapper
     private let pinnedAmenityIds: Set<String>
     private let locationManager: CLLocationManager
+    private var backgroundActivitySession: CLBackgroundActivitySession?
     private var tickTask: Task<Void, Never>?
     private var didAlertEatDue = false
     private var didAlertSipDue = false
     private var didAlertOffRoute = false
     private var lastAcceptedLocation: CLLocation?
-    private var rideStartDate: Date?
-    private var pauseStartedAt: Date?
-    private var accumulatedPausedSeconds: TimeInterval = 0
+    public private(set) var rideStartDate: Date?
+    public private(set) var pauseStartedAt: Date?
+    public private(set) var accumulatedPausedSeconds: TimeInterval = 0
     private var pausedEatRemaining: TimeInterval?
     private var pausedSipRemaining: TimeInterval?
 
-    public var isEatDue: Bool { eatCountdownSeconds <= 0 }
+    public var isEatDue: Bool { isFuelReminderEnabled && eatCountdownSeconds <= 0 }
     public var isSipDue: Bool { isHydrationReminderEnabled && sipCountdownSeconds <= 0 }
 
     public var averageSpeedKmH: Double {
@@ -138,8 +140,10 @@ public final class LiveRideSessionManager: NSObject {
         self.remainingKm = self.snapper.totalDistanceKm
         self.pinnedAmenityIds = Set((trip.pinnedAmenities ?? []).map(\.id))
 
-        let eatMinutes = carbsPerHr >= 70 ? 25 : 30
-        let eatSec = eatMinutes * 60
+        let eatSec = LiveActivityPlanEngine.eatIntervalSeconds(
+            carbsPerHr: carbsPerHr,
+            requiresOnBikeFuel: carbsPerHr > 0
+        )
         let sipSec = HydrationReminderCadence.resolvedIntervalSeconds(
             cadence: hydrationCadence,
             temperatureC: trip.weather.temperatureC
@@ -147,11 +151,21 @@ public final class LiveRideSessionManager: NSObject {
         self.eatIntervalSeconds = eatSec
         self.sipIntervalSeconds = sipSec
         let now = Date()
-        self.eatDueAt = now.addingTimeInterval(TimeInterval(eatSec))
-        self.eatCountdownSeconds = eatSec
+        if let eatSec {
+            self.eatDueAt = now.addingTimeInterval(TimeInterval(eatSec))
+            self.eatCountdownSeconds = eatSec
+        } else {
+            self.eatDueAt = nil
+            self.eatCountdownSeconds = Int.max
+        }
         if let sipSec {
             // Stagger initial sip & eat deadlines by 5 min if they would otherwise collide
-            let staggeredSipSec = abs(sipSec - eatSec) < 240 ? max(600, sipSec - 300) : sipSec
+            let staggeredSipSec: Int
+            if let eatSec, abs(sipSec - eatSec) < 240 {
+                staggeredSipSec = max(600, sipSec - 300)
+            } else {
+                staggeredSipSec = sipSec
+            }
             self.sipDueAt = now.addingTimeInterval(TimeInterval(staggeredSipSec))
             self.sipCountdownSeconds = staggeredSipSec
         } else {
@@ -166,33 +180,95 @@ public final class LiveRideSessionManager: NSObject {
         self.locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         self.locationManager.activityType = .fitness
         self.locationManager.distanceFilter = 5
+        self.locationManager.pausesLocationUpdatesAutomatically = false
+        if Self.supportsBackgroundLocation {
+            self.locationManager.allowsBackgroundLocationUpdates = true
+            self.locationManager.showsBackgroundLocationIndicator = true
+        }
         self.gpsAuthorizationStatus = self.locationManager.authorizationStatus
         self.snappedCoordinate = coords.first
         self.recomputeDerivedMetrics()
     }
 
+    private static var supportsBackgroundLocation: Bool {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+        return modes.contains("location")
+    }
+
     // MARK: - Lifecycle
 
-    public func start() {
+    public func applyCheckpoint(_ checkpoint: LiveRideCheckpoint) {
+        self.progressKm = max(0.0, min(snapper.totalDistanceKm, checkpoint.progressKm))
+        self.remainingKm = max(0.0, snapper.totalDistanceKm - self.progressKm)
+        self.progressFraction = snapper.totalDistanceKm > 0 ? min(1.0, self.progressKm / snapper.totalDistanceKm) : 0
+        self.elapsedSeconds = max(0, checkpoint.elapsedSeconds)
+        self.movingSeconds = max(0, checkpoint.movingSeconds)
+        self.snacksLogged = max(0, checkpoint.snacksLogged)
+        self.sipsLogged = max(0, checkpoint.sipsLogged)
+        self.isPaused = checkpoint.isPaused
+        self.isFreeRideMode = checkpoint.isFreeRideMode
+        self.rideStartDate = checkpoint.rideStartDate ?? Date().addingTimeInterval(-TimeInterval(self.elapsedSeconds))
+        self.pauseStartedAt = checkpoint.pauseStartedAt
+        self.accumulatedPausedSeconds = checkpoint.accumulatedPausedSeconds
+
+        if let savedEatDue = checkpoint.eatDueAt, eatIntervalSeconds != nil {
+            self.eatDueAt = savedEatDue
+            self.eatCountdownSeconds = isPaused
+                ? max(0, checkpoint.eatRemainingWhenPaused)
+                : Int(ceil(savedEatDue.timeIntervalSinceNow))
+            self.pausedEatRemaining = TimeInterval(max(0, checkpoint.eatRemainingWhenPaused))
+        }
+        if let savedSipDue = checkpoint.sipDueAt, sipIntervalSeconds != nil {
+            self.sipDueAt = savedSipDue
+            self.sipCountdownSeconds = isPaused
+                ? max(0, checkpoint.sipRemainingWhenPaused)
+                : Int(ceil(savedSipDue.timeIntervalSinceNow))
+            self.pausedSipRemaining = TimeInterval(max(0, checkpoint.sipRemainingWhenPaused))
+        }
+        if let coord = snapper.coordinate(atDistanceKm: self.progressKm) {
+            self.snappedCoordinate = coord
+        }
+        self.recomputeDerivedMetrics()
+    }
+
+    public func start(resumingFromCheckpoint: Bool = false) {
         guard !isRunning else { return }
         isRunning = true
-        isPaused = false
         isFinished = false
-        let now = Date()
-        rideStartDate = now
-        accumulatedPausedSeconds = 0
-        pauseStartedAt = nil
-        eatDueAt = now.addingTimeInterval(TimeInterval(eatIntervalSeconds))
-        eatCountdownSeconds = eatIntervalSeconds
-        if let sipSec = sipIntervalSeconds {
-            let staggeredSipSec = abs(sipSec - eatIntervalSeconds) < 240 ? max(600, sipSec - 300) : sipSec
-            sipDueAt = now.addingTimeInterval(TimeInterval(staggeredSipSec))
-            sipCountdownSeconds = staggeredSipSec
+        if !resumingFromCheckpoint {
+            isPaused = false
+            let now = Date()
+            rideStartDate = now
+            accumulatedPausedSeconds = 0
+            pauseStartedAt = nil
+            if let eatSec = eatIntervalSeconds {
+                eatDueAt = now.addingTimeInterval(TimeInterval(eatSec))
+                eatCountdownSeconds = eatSec
+            } else {
+                eatDueAt = nil
+                eatCountdownSeconds = Int.max
+            }
+            if let sipSec = sipIntervalSeconds {
+                let staggeredSipSec: Int
+                if let eatSec = eatIntervalSeconds, abs(sipSec - eatSec) < 240 {
+                    staggeredSipSec = max(600, sipSec - 300)
+                } else {
+                    staggeredSipSec = sipSec
+                }
+                sipDueAt = now.addingTimeInterval(TimeInterval(staggeredSipSec))
+                sipCountdownSeconds = staggeredSipSec
+            } else {
+                sipDueAt = nil
+                sipCountdownSeconds = Int.max
+            }
         } else {
-            sipDueAt = nil
-            sipCountdownSeconds = Int.max
+            refreshClocksFromWallTime(notify: false)
         }
         syncIdleTimer()
+
+        if Self.supportsBackgroundLocation && backgroundActivitySession == nil {
+            backgroundActivitySession = CLBackgroundActivitySession()
+        }
 
         let status = locationManager.authorizationStatus
         gpsAuthorizationStatus = status
@@ -209,14 +285,18 @@ public final class LiveRideSessionManager: NSObject {
         isPaused.toggle()
         if isPaused {
             pauseStartedAt = Date()
-            pausedEatRemaining = max(0, eatDueAt.timeIntervalSinceNow)
+            pausedEatRemaining = eatDueAt.map { max(0, $0.timeIntervalSinceNow) }
             pausedSipRemaining = sipDueAt.map { max(0, $0.timeIntervalSinceNow) }
         } else {
             if let pauseStartedAt {
                 accumulatedPausedSeconds += Date().timeIntervalSince(pauseStartedAt)
             }
             pauseStartedAt = nil
-            eatDueAt = Date().addingTimeInterval(pausedEatRemaining ?? TimeInterval(eatIntervalSeconds))
+            if let eatIntervalSeconds {
+                eatDueAt = Date().addingTimeInterval(pausedEatRemaining ?? TimeInterval(eatIntervalSeconds))
+            } else {
+                eatDueAt = nil
+            }
             if sipIntervalSeconds != nil {
                 sipDueAt = pausedSipRemaining.map { Date().addingTimeInterval($0) }
             }
@@ -251,6 +331,8 @@ public final class LiveRideSessionManager: NSObject {
         tickTask?.cancel()
         tickTask = nil
         locationManager.stopUpdatingLocation()
+        backgroundActivitySession?.invalidate()
+        backgroundActivitySession = nil
         UIApplication.shared.isIdleTimerDisabled = false
         CadenceHaptics.success()
         onDidFinish?()
@@ -260,6 +342,8 @@ public final class LiveRideSessionManager: NSObject {
         tickTask?.cancel()
         tickTask = nil
         locationManager.stopUpdatingLocation()
+        backgroundActivitySession?.invalidate()
+        backgroundActivitySession = nil
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -267,9 +351,14 @@ public final class LiveRideSessionManager: NSObject {
 
     public func logSnack() {
         snacksLogged += 1
-        eatDueAt = Date().addingTimeInterval(TimeInterval(eatIntervalSeconds))
-        eatCountdownSeconds = eatIntervalSeconds
-        pausedEatRemaining = TimeInterval(eatIntervalSeconds)
+        if let eatIntervalSeconds {
+            eatDueAt = Date().addingTimeInterval(TimeInterval(eatIntervalSeconds))
+            eatCountdownSeconds = eatIntervalSeconds
+            pausedEatRemaining = TimeInterval(eatIntervalSeconds)
+        } else {
+            eatDueAt = nil
+            eatCountdownSeconds = Int.max
+        }
         didAlertEatDue = false
         CadenceHaptics.success()
         onStateDidChange?(self)
@@ -291,10 +380,14 @@ public final class LiveRideSessionManager: NSObject {
     }
 
     public func skipSnack(nextIntervalSeconds: Int? = nil) {
-        let nextSec = nextIntervalSeconds ?? eatIntervalSeconds
-        eatDueAt = Date().addingTimeInterval(TimeInterval(nextSec))
-        eatCountdownSeconds = nextSec
-        pausedEatRemaining = TimeInterval(nextSec)
+        if let nextSec = nextIntervalSeconds ?? eatIntervalSeconds {
+            eatDueAt = Date().addingTimeInterval(TimeInterval(nextSec))
+            eatCountdownSeconds = nextSec
+            pausedEatRemaining = TimeInterval(nextSec)
+        } else {
+            eatDueAt = nil
+            eatCountdownSeconds = Int.max
+        }
         didAlertEatDue = false
         CadenceHaptics.impact(.light)
         onStateDidChange?(self)
@@ -314,12 +407,36 @@ public final class LiveRideSessionManager: NSObject {
         onStateDidChange?(self)
     }
 
+    public func snoozeSnack(bySeconds seconds: Int = 300) {
+        guard eatIntervalSeconds != nil else { return }
+        eatDueAt = Date().addingTimeInterval(TimeInterval(seconds))
+        eatCountdownSeconds = seconds
+        pausedEatRemaining = TimeInterval(seconds)
+        didAlertEatDue = false
+        CadenceHaptics.impact(.light)
+        onStateDidChange?(self)
+    }
+
+    public func snoozeSip(bySeconds seconds: Int = 300) {
+        guard sipIntervalSeconds != nil else { return }
+        sipDueAt = Date().addingTimeInterval(TimeInterval(seconds))
+        sipCountdownSeconds = seconds
+        pausedSipRemaining = TimeInterval(seconds)
+        didAlertSipDue = false
+        CadenceHaptics.impact(.light)
+        onStateDidChange?(self)
+    }
+
     public func refreshClocksFromWallTime(notify: Bool = true) {
         guard isRunning, !isPaused, !isFinished else { return }
         if !isSimulating, let rideStartDate {
             elapsedSeconds = max(0, Int(Date().timeIntervalSince(rideStartDate) - accumulatedPausedSeconds))
         }
-        eatCountdownSeconds = Int(ceil(eatDueAt.timeIntervalSinceNow))
+        if let eatDueAt {
+            eatCountdownSeconds = Int(ceil(eatDueAt.timeIntervalSinceNow))
+        } else {
+            eatCountdownSeconds = Int.max
+        }
         if let sipDueAt {
             sipCountdownSeconds = Int(ceil(sipDueAt.timeIntervalSinceNow))
         } else {
@@ -405,7 +522,7 @@ public final class LiveRideSessionManager: NSObject {
 
         refreshClocksFromWallTime(notify: false)
 
-        if eatCountdownSeconds <= 0 && !didAlertEatDue {
+        if isFuelReminderEnabled && eatCountdownSeconds <= 0 && !didAlertEatDue {
             didAlertEatDue = true
             CadenceHaptics.warning()
         }

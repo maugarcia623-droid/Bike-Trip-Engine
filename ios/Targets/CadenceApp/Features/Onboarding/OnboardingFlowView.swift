@@ -93,7 +93,8 @@ public struct OnboardingFlowView: View {
         CadenceCard(
             title: isFr ? "Bienvenue sur Cadence" : "Welcome to Cadence",
             subtitle: isFr ? "Choisis ta langue pour commencer." : "Pick your language to get started.",
-            headerIcon: { Image(systemName: "hand.wave.fill") }
+            icon: .sparkles,
+            iconTheme: .yellowVest
         ) {
             VStack(spacing: 12) {
                 CadenceInsightText(
@@ -121,7 +122,8 @@ public struct OnboardingFlowView: View {
         CadenceCard(
             title: isFr ? "Ton profil" : "Your profile",
             subtitle: isFr ? "Utilisé pour calculer ta puissance et ton hydratation." : "Used to personalize power, hydration, and tyre pressure.",
-            headerIcon: { Image(systemName: "person.fill") }
+            icon: .users,
+            iconTheme: .sky
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 ConcentricPod(padding: 12) {
@@ -145,7 +147,8 @@ public struct OnboardingFlowView: View {
         CadenceCard(
             title: isFr ? "Ton vélo" : "Your bike",
             subtitle: isFr ? "Choisis le type de vélo que tu utilises le plus." : "Choose the bike you ride most often.",
-            headerIcon: { Image(systemName: "bicycle") }
+            icon: .bike,
+            iconTheme: .emerald
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
@@ -172,7 +175,8 @@ public struct OnboardingFlowView: View {
         CadenceCard(
             title: isFr ? "Pneus & pression" : "Tires & pressure",
             subtitle: isFr ? "Ajuste la largeur pour obtenir ta pression idéale." : "Tune tire width for instant front and rear pressure.",
-            headerIcon: { Image(systemName: "circle.circle.fill") }
+            icon: .gauge,
+            iconTheme: .teal
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -214,7 +218,8 @@ public struct OnboardingFlowView: View {
         CadenceCard(
             title: isFr ? "Niveau & effort" : "Riding style",
             subtitle: isFr ? "Adapte les conseils d'allure et les glucides." : "Tailors pacing advice and fuel targets.",
-            headerIcon: { Image(systemName: "bolt.fill") }
+            icon: .zap,
+            iconTheme: .purple
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
@@ -241,7 +246,8 @@ public struct OnboardingFlowView: View {
         CadenceCard(
             title: isFr ? "Nutrition & filtres" : "Food & dietary guardrails",
             subtitle: isFr ? "Cadence planifie des vrais aliments selon tes choix." : "Cadence plans real-food stops around your preferences.",
-            headerIcon: { Image(systemName: "fork.knife") }
+            icon: .utensils,
+            iconTheme: .orange
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -267,7 +273,8 @@ public struct OnboardingFlowView: View {
         CadenceCard(
             title: isFr ? "Tout est prêt" : "Ready to roll",
             subtitle: isFr ? "Ton vélo et tes préférences sont enregistrés sur ton iPhone." : "Your bike and preferences are saved locally on your iPhone.",
-            headerIcon: { Image(systemName: "checkmark.seal.fill") }
+            icon: .circleCheck,
+            iconTheme: .emerald
         ) {
             VStack(spacing: 12) {
                 MetricPillView(
@@ -278,7 +285,7 @@ public struct OnboardingFlowView: View {
                 )
                 YellowVestButton(
                     isFr ? "C'est parti !" : "Let's ride",
-                    systemImage: "bicycle",
+                    icon: .bike,
                     fullWidth: true
                 ) {
                     saveAndFinish()
@@ -290,18 +297,13 @@ public struct OnboardingFlowView: View {
     private var navigationFooter: some View {
         HStack(spacing: 12) {
             if step > 0 {
-                Button(isFr ? "Retour" : "Back") {
+                CadenceSecondaryButton(isFr ? "Retour" : "Back") {
                     step -= 1
                 }
-                .cadenceFont(.sectionHeading)
-                .frame(minHeight: CadenceGeometry.minTouchTarget)
-                .padding(.horizontal, 16)
-                .background(CadenceColors.chip)
-                .clipShape(Capsule())
             }
             Spacer()
             if step < 6 {
-                YellowVestButton(isFr ? "Suivant" : "Next", systemImage: "arrow.right") {
+                YellowVestButton(isFr ? "Suivant" : "Next", icon: .arrowRight) {
                     step += 1
                 }
             }

@@ -109,7 +109,7 @@ public struct StampInspectOverlay: View {
                     }
                     .padding(.bottom, 12)
 
-                    // Center Hero Interactive Vintage Stamp
+                    // Center Hero Interactive Vibrant Metric Stamp (aspect-fit stage)
                     VintageStampArtworkView(
                         stamp: stamp,
                         isGhost: false,
@@ -118,8 +118,9 @@ public struct StampInspectOverlay: View {
                         lightTilt: light,
                         shimmerSweep: shimmerSweep
                     )
-                    .frame(width: 214, height: 214)
-                    .padding(.vertical, 8)
+                    .frame(maxWidth: 262, maxHeight: 204)
+                    .frame(height: 210)
+                    .padding(.vertical, 6)
 
                     // Ride Title, Optional Mood Chip & User Memory Note
                     VStack(spacing: 7) {

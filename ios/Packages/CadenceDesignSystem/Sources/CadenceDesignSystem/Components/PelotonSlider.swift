@@ -23,25 +23,23 @@ public enum PelotonSliderMath {
     }
 }
 
-/// Tire-inspired full-radius slider with 1:1 direct drag tracking, 44pt HIG hit zone,
-/// haptic tick feedback on step change, and VoiceOver adjustable support.
+/// Apple's native SwiftUI system `Slider` with Cadence's adaptive tint, range clamping,
+/// and accessibility label/value formatting.
 public struct PelotonSlider: View {
     @Binding private var value: Double
     private let range: ClosedRange<Double>
     private let step: Double
     private let accentColor: Color
     private let label: String
-    private let valueFormatter: (Double) -> String
-
-    @State private var lastHapticValue: Double?
+    private let valueFormatter: ((Double) -> String)?
 
     public init(
         value: Binding<Double>,
         in range: ClosedRange<Double>,
         step: Double = 1.0,
-        accentColor: Color = CadenceColors.volt,
+        accentColor: Color = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest).selectedRing,
         label: String = "Value",
-        valueFormatter: @escaping (Double) -> String = { String(format: "%.1f", $0) }
+        valueFormatter: ((Double) -> String)? = nil
     ) {
         self._value = value
         self.range = range
@@ -51,68 +49,35 @@ public struct PelotonSlider: View {
         self.valueFormatter = valueFormatter
     }
 
+    private var snappedValue: Binding<Double> {
+        Binding(
+            get: { min(max(value, range.lowerBound), range.upperBound) },
+            set: { newValue in
+                let snapped = PelotonSliderMath.snap(newValue, in: range, step: step)
+                if snapped != value {
+                    value = snapped
+                }
+            }
+        )
+    }
+
     public var body: some View {
-        GeometryReader { geo in
-            let trackWidth = max(1, geo.size.width)
-            let thumbSize: CGFloat = 22
-            let usableWidth = max(1, trackWidth - thumbSize)
-            let frac = PelotonSliderMath.fraction(for: value, in: range)
-            let thumbOffset = frac * usableWidth
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(CadenceColors.chip)
-                    .frame(height: 8)
-
-                Capsule()
-                    .fill(accentColor)
-                    .frame(width: thumbOffset + thumbSize / 2, height: 8)
-
-                Circle()
-                    .fill(CadenceColors.card)
-                    .frame(width: thumbSize, height: thumbSize)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(CadenceColors.ink, lineWidth: 2.5)
-                    )
-                    .shadow(color: Color.black.opacity(0.16), radius: 3, x: 0, y: 1)
-                    .offset(x: thumbOffset)
+        Group {
+            if let valueFormatter {
+                systemSlider
+                    .accessibilityValue(valueFormatter(snappedValue.wrappedValue))
+            } else {
+                systemSlider
             }
-            .frame(height: CadenceGeometry.minTouchTarget)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        let dragFrac = (drag.location.x - thumbSize / 2) / usableWidth
-                        let snapped = PelotonSliderMath.value(forFraction: dragFrac, in: range, step: step)
-                        if snapped != value {
-                            value = snapped
-                            if lastHapticValue != snapped {
-                                lastHapticValue = snapped
-                                Task { @MainActor in
-                                    CadenceHaptics.selection()
-                                }
-                            }
-                        }
-                    }
-                    .onEnded { _ in
-                        lastHapticValue = nil
-                    }
-            )
         }
-        .frame(height: CadenceGeometry.minTouchTarget)
-        .accessibilityElement(children: .ignore)
+        .labelsHidden()
+        .tint(accentColor)
         .accessibilityLabel(label)
-        .accessibilityValue(valueFormatter(value))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment:
-                value = PelotonSliderMath.snap(value + step, in: range, step: step)
-            case .decrement:
-                value = PelotonSliderMath.snap(value - step, in: range, step: step)
-            @unknown default:
-                break
-            }
+    }
+
+    private var systemSlider: some View {
+        Slider(value: snappedValue, in: range) {
+            Text(label)
         }
     }
 }

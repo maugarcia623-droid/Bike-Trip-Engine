@@ -3,6 +3,15 @@ import CadenceCore
 import CadenceServices
 import CadenceDesignSystem
 
+private enum FuelIntervalOption: Int, CaseIterable, Identifiable, Sendable {
+    case m25 = 25
+    case m35 = 35
+    case m45 = 45
+
+    var id: Int { rawValue }
+    var label: String { "\(rawValue) min" }
+}
+
 public struct UnifiedExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -80,51 +89,24 @@ public struct UnifiedExportSheet: View {
 
     private var shareStudioSection: some View {
         let isFr = lang == .fr
-        let yellowVest = CadenceChipTokens.tokens(for: LayeredTokenTheme.yellowVest)
-        return CadenceCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: "sparkles.rectangle.stack.fill")
-                        .foregroundStyle(yellowVest.primary)
-                    Text(isFr ? "Studio de partage (9:16)" : "Share Studio (9:16 Story)")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(CadenceColors.ink)
-                    Spacer()
-                    Text("1080×1920")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(CadenceColors.volt.opacity(0.35))
-                        .foregroundStyle(CadenceColors.ink)
-                        .clipShape(Capsule())
-                }
-
-                Text(
-                    isFr
-                        ? "Génère un ticket de sortie sur fond pierre chaude ou un sticker PNG transparent pour Instagram Stories & Strava."
-                        : "Generate a warm-stone ride receipt or transparent PNG sticker ready for Instagram Stories & Strava."
-                )
-                .font(.caption)
-                .foregroundStyle(CadenceColors.inkSecondary)
-
-                Button {
-                    Task { @MainActor in CadenceHaptics.impact(.light) }
-                    appState.activeTripId = trip.id
-                    appState.activeSheet = .shareStudio
-                } label: {
-                    Label(
-                        isFr ? "Ouvrir le Studio de partage" : "Open Share Studio",
-                        systemImage: "photo.on.rectangle.angled"
-                    )
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(CadenceColors.hex("#111111"))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(CadenceColors.volt)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().strokeBorder(yellowVest.selectedRing.opacity(0.7), lineWidth: 1))
-                }
-                .buttonStyle(CadencePressScaleButtonStyle())
+        return CadenceCard(
+            title: isFr ? "Studio de partage (9:16)" : "Share Studio (9:16 Story)",
+            subtitle: isFr
+                ? "Génère un ticket de sortie sur fond pierre chaude ou un sticker PNG transparent pour Instagram Stories & Strava."
+                : "Generate a warm-stone ride receipt or transparent PNG sticker ready for Instagram Stories & Strava.",
+            icon: .sparkles,
+            iconTheme: .yellowVest,
+            badge: {
+                CadenceBadge("1080×1920", theme: .yellowVest, size: .sm)
+            }
+        ) {
+            YellowVestButton(
+                isFr ? "Ouvrir le Studio de partage" : "Open Share Studio",
+                icon: .sparkles,
+                fullWidth: true
+            ) {
+                appState.activeTripId = trip.id
+                appState.activeSheet = .shareStudio
             }
         }
     }
@@ -132,28 +114,19 @@ public struct UnifiedExportSheet: View {
     // MARK: - .FIT Course Section
 
     private var fitSection: some View {
-        CadenceCard {
+        let isFr = lang == .fr
+        return CadenceCard(
+            title: "Garmin / Wahoo / Karoo (.FIT)",
+            subtitle: isFr
+                ? "Intègre virages, cols, points d'eau et rappels glucides/hydratation dans l'écran Up Ahead de ton compteur."
+                : "Embeds turn, climb, resupply, and carb/hydration reminders directly into your bike computer's Up Ahead screen.",
+            icon: .navigation,
+            iconTheme: .sky,
+            badge: {
+                CadenceBadge("Up Ahead", theme: .emerald, size: .sm)
+            }
+        ) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Image(systemName: "waveform.path.ecg.rectangle")
-                        .foregroundStyle(CadenceColors.beaconGreen)
-                    Text("Garmin / Wahoo / Karoo (.FIT)")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(CadenceColors.ink)
-                    Spacer()
-                    Text("Up Ahead")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(CadenceColors.volt.opacity(0.25))
-                        .foregroundStyle(CadenceColors.ink)
-                        .clipShape(Capsule())
-                }
-
-                Text("Embeds turn, climb, resupply, and carb/hydration reminders directly into your bike computer's Up Ahead screen.")
-                    .font(.caption)
-                    .foregroundStyle(CadenceColors.inkSecondary)
-
                 HStack(spacing: 8) {
                     CadenceChip("Fuel Cues", theme: .emerald, isSelected: includeFuelingCues) {
                         includeFuelingCues.toggle()
@@ -164,18 +137,19 @@ public struct UnifiedExportSheet: View {
                 }
 
                 if includeFuelingCues {
-                    HStack {
-                        Text("Fuel reminder cadence")
-                            .font(.caption.weight(.medium))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(isFr ? "Rappel ravitaillement" : "Fuel reminder cadence")
+                            .cadenceFont(.caption, voice: .rounded)
                             .foregroundStyle(CadenceColors.inkSecondary)
-                        Spacer()
-                        Picker("Fuel interval", selection: $fuelIntervalMinutes) {
-                            Text("25 min").tag(25)
-                            Text("35 min").tag(35)
-                            Text("45 min").tag(45)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 190)
+                        CadenceSegmentedControl(
+                            selection: Binding(
+                                get: { FuelIntervalOption(rawValue: fuelIntervalMinutes) ?? .m35 },
+                                set: { fuelIntervalMinutes = $0.rawValue }
+                            ),
+                            options: FuelIntervalOption.allCases,
+                            compact: true,
+                            titleProvider: \.label
+                        )
                     }
                 }
 
@@ -183,32 +157,31 @@ public struct UnifiedExportSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("\(inspection.recordCount) track pts · \(inspection.coursePointCount) Up Ahead cues")
-                                .font(.caption.weight(.semibold))
+                                .cadenceFont(.caption, voice: .rounded)
                                 .foregroundStyle(CadenceColors.ink)
                             Spacer()
                             Text(inspection.headerCrcValid && inspection.fileCrcValid ? "CRC OK" : "CRC Warn")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(inspection.headerCrcValid && inspection.fileCrcValid ? CadenceColors.beaconGreen : .orange)
+                                .font(CadenceFonts.font(size: 11, weight: .bold, voice: .rounded, relativeTo: .caption2))
+                                .foregroundStyle(inspection.headerCrcValid && inspection.fileCrcValid ? CadenceColors.beaconGreen : CadenceColors.beaconAmber)
                         }
 
                         if !inspection.coursePoints.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(Array(inspection.coursePoints.prefix(6).enumerated()), id: \.offset) { _, pt in
-                                    HStack {
-                                        Circle()
-                                            .fill(CadenceColors.beaconGreen)
-                                            .frame(width: 6, height: 6)
-                                        Text(pt.name)
-                                            .font(.caption2.weight(.medium))
-                                            .foregroundStyle(CadenceColors.ink)
-                                            .lineLimit(1)
-                                        Spacer()
+                            ConcentricPod(padding: 10) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    ForEach(Array(inspection.coursePoints.prefix(6).enumerated()), id: \.offset) { _, pt in
+                                        HStack {
+                                            Circle()
+                                                .fill(CadenceColors.beaconGreen)
+                                                .frame(width: 6, height: 6)
+                                            Text(pt.name)
+                                                .cadenceFont(.caption, voice: .sharp, tabular: false)
+                                                .foregroundStyle(CadenceColors.ink)
+                                                .lineLimit(1)
+                                            Spacer()
+                                        }
                                     }
                                 }
                             }
-                            .padding(8)
-                            .background(CadenceColors.pod)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }
@@ -216,7 +189,7 @@ public struct UnifiedExportSheet: View {
                 if let fitURL {
                     ShareLink(item: fitURL) {
                         Label("Export .FIT Course", systemImage: "arrow.down.doc.fill")
-                            .font(.subheadline.weight(.semibold))
+                            .font(CadenceFonts.font(size: 14.5, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
                             .lineLimit(1)
                             .minimumScaleFactor(0.82)
                             .foregroundStyle(CadenceColors.inkInverse)
@@ -235,16 +208,12 @@ public struct UnifiedExportSheet: View {
     // MARK: - GPX & TCX Section
 
     private var gpxTcxSection: some View {
-        CadenceCard {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Image(systemName: "map.fill")
-                        .foregroundStyle(CadenceColors.ink)
-                    Text("GPX & TCX Route Files")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(CadenceColors.ink)
-                }
-
+        CadenceCard(
+            title: "GPX & TCX Route Files",
+            icon: .map,
+            iconTheme: .purple
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
                 if let gpxURL {
                     ShareLink(item: gpxURL) {
                         secondaryButtonLabel((trip.stages?.count ?? 0) > 1 ? "Export Stage .GPX" : "Export .GPX Route", systemImage: "square.and.arrow.up")
@@ -272,45 +241,37 @@ public struct UnifiedExportSheet: View {
     // MARK: - Partner Share Link Section
 
     private var partnerShareSection: some View {
-        CadenceCard {
+        CadenceCard(
+            title: "Partner Live ETA Link",
+            subtitle: "Share a read-only link (/p/code) so a friend or partner can see your route, departure window, and expected finish time.",
+            icon: .shareNetwork,
+            iconTheme: .teal
+        ) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: "person.2.wave.2.fill")
-                        .foregroundStyle(CadenceColors.beaconGreen)
-                    Text("Partner Live ETA Link")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(CadenceColors.ink)
-                }
-
-                Text("Share a read-only link (/p/code) so a friend or partner can see your route, departure window, and expected finish time.")
-                    .font(.caption)
-                    .foregroundStyle(CadenceColors.inkSecondary)
-
                 if let partnerLinkURL {
-                    HStack {
-                        Text(partnerLinkURL)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(CadenceColors.ink)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Button {
-                            UIPasteboard.general.string = partnerLinkURL
-                            copiedLink = true
-                        } label: {
-                            Text(copiedLink ? "Copied" : "Copy")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(CadenceColors.hex("#111111"))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(CadenceColors.volt)
-                                .clipShape(Capsule())
+                    ConcentricPod(padding: 10) {
+                        HStack {
+                            Text(partnerLinkURL)
+                                .font(CadenceFonts.font(size: 12, weight: .medium, voice: .sharp, relativeTo: .caption))
+                                .foregroundStyle(CadenceColors.ink)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            Button {
+                                UIPasteboard.general.string = partnerLinkURL
+                                copiedLink = true
+                            } label: {
+                                Text(copiedLink ? "Copied" : "Copy")
+                                    .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                                    .foregroundStyle(CadenceColors.hex("#111111"))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(CadenceColors.volt)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(CadencePressScaleButtonStyle())
                         }
-                        .buttonStyle(CadencePressScaleButtonStyle())
                     }
-                    .padding(10)
-                    .background(CadenceColors.pod)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
 
                     if let url = URL(string: partnerLinkURL) {
                         ShareLink(item: url) {
@@ -329,7 +290,7 @@ public struct UnifiedExportSheet: View {
                             }
                             Text(isCreatingPartnerLink ? "Creating link…" : "Create Partner Share Link")
                         }
-                        .font(.subheadline.weight(.semibold))
+                        .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
                         .foregroundStyle(CadenceColors.ink)
@@ -338,6 +299,7 @@ public struct UnifiedExportSheet: View {
                         .frame(height: 44)
                         .background(CadenceColors.pod)
                         .clipShape(Capsule())
+                        .overlay(Capsule().strokeBorder(CadenceColors.hairline, lineWidth: 1))
                     }
                     .buttonStyle(CadencePressScaleButtonStyle())
                     .disabled(isCreatingPartnerLink)
@@ -345,8 +307,8 @@ public struct UnifiedExportSheet: View {
 
                 if let partnerLinkError {
                     Text(partnerLinkError)
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                        .cadenceFont(.caption, voice: .sharp, tabular: false)
+                        .foregroundStyle(CadenceColors.beaconRed)
                 }
             }
         }
@@ -355,31 +317,25 @@ public struct UnifiedExportSheet: View {
     // MARK: - Print & PDF Section
 
     private var printPdfSection: some View {
-        CadenceCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: "printer.fill")
-                        .foregroundStyle(CadenceColors.ink)
-                    Text("Print & PDF")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(CadenceColors.ink)
+        CadenceCard(
+            title: "Print & PDF",
+            icon: .newspaper,
+            iconTheme: .orange
+        ) {
+            HStack(spacing: 10) {
+                Button {
+                    appState.activeSheet = .printRideSheet
+                } label: {
+                    secondaryButtonLabel("A4 Ride Sheet", systemImage: "doc.richtext")
                 }
+                .buttonStyle(CadencePressScaleButtonStyle())
 
-                HStack(spacing: 10) {
-                    Button {
-                        appState.activeSheet = .printRideSheet
-                    } label: {
-                        secondaryButtonLabel("A4 Ride Sheet", systemImage: "doc.richtext")
-                    }
-                    .buttonStyle(CadencePressScaleButtonStyle())
-
-                    Button {
-                        appState.activeSheet = .printStemSticker
-                    } label: {
-                        secondaryButtonLabel("Stem Sticker", systemImage: "ruler")
-                    }
-                    .buttonStyle(CadencePressScaleButtonStyle())
+                Button {
+                    appState.activeSheet = .printStemSticker
+                } label: {
+                    secondaryButtonLabel("Stem Sticker", systemImage: "ruler")
                 }
+                .buttonStyle(CadencePressScaleButtonStyle())
             }
         }
     }
@@ -388,32 +344,18 @@ public struct UnifiedExportSheet: View {
 
     private var headUnitPushSection: some View {
         let isFr = lang == .fr
-        return CadenceCard {
+        return CadenceCard(
+            title: isFr ? "Envoyer au compteur GPS" : "Send to Bike Computer",
+            subtitle: isFr
+                ? "Envoie ce parcours sans fil vers ton compteur avec les alertes Cols et Ravitaillement choisies ci-dessous."
+                : "Push this route wirelessly to your bike computer with your selected Climb & Fuel Up Ahead cues below.",
+            icon: .link2,
+            iconTheme: .emerald,
+            badge: {
+                CadenceBadge("Garmin · Wahoo", theme: .emerald, size: .sm)
+            }
+        ) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .foregroundStyle(CadenceColors.beaconGreen)
-                    Text(isFr ? "Envoyer au compteur GPS" : "Send to Bike Computer")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(CadenceColors.ink)
-                    Spacer()
-                    Text("Garmin · Wahoo")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(CadenceColors.beaconGreen.opacity(0.16))
-                        .foregroundStyle(CadenceColors.beaconGreen)
-                        .clipShape(Capsule())
-                }
-
-                Text(
-                    isFr
-                        ? "Envoie ce parcours sans fil vers ton compteur avec les alertes Cols et Ravitaillement choisies ci-dessous."
-                        : "Push this route wirelessly to your bike computer with your selected Climb & Fuel Up Ahead cues below."
-                )
-                .font(.caption)
-                .foregroundStyle(CadenceColors.inkSecondary)
-
                 VStack(spacing: 10) {
                     ForEach(HeadUnitSyncService.enabledProviders) { provider in
                         headUnitPushRow(provider)
@@ -427,14 +369,14 @@ public struct UnifiedExportSheet: View {
                             .foregroundStyle(feedback.ok ? CadenceColors.beaconGreen : CadenceColors.beaconRed)
                             .padding(.top, 1)
                         Text(feedback.message)
-                            .font(.caption.weight(.medium))
+                            .cadenceFont(.caption, voice: .sharp, tabular: false)
                             .foregroundStyle(feedback.ok ? CadenceColors.beaconGreen : CadenceColors.beaconRed)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background((feedback.ok ? CadenceColors.beaconGreen : CadenceColors.beaconRed).opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
         }
@@ -486,49 +428,47 @@ public struct UnifiedExportSheet: View {
                 }
             }
         } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        BeaconDot(tone: isConnected ? .green : .muted, size: 7)
-                        Text(title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(CadenceColors.ink)
+            ConcentricPod(padding: 12) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            BeaconDot(tone: isConnected ? .green : .muted, size: 7)
+                            Text(title)
+                                .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
+                                .foregroundStyle(CadenceColors.ink)
+                                .lineLimit(1)
+                        }
+                        Text(subtitle)
+                            .font(CadenceFonts.font(size: 11.5, weight: .regular, voice: .sharp, relativeTo: .caption2))
+                            .foregroundStyle(CadenceColors.inkSecondary)
                             .lineLimit(1)
                     }
-                    Text(subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(CadenceColors.inkSecondary)
-                        .lineLimit(1)
-                }
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: 8)
 
-                if isPushing || isConnecting {
-                    ProgressView()
-                        .controlSize(.small)
-                } else if isConnected {
-                    Text(isFr ? "Envoyer" : "Push")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CadenceColors.hex("#111111"))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(CadenceColors.volt)
-                        .clipShape(Capsule())
-                } else {
-                    Text(isFr ? "Lier" : "Connect")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(CadenceColors.ink)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(CadenceColors.card)
-                        .clipShape(Capsule())
+                    if isPushing || isConnecting {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else if isConnected {
+                        Text(isFr ? "Envoyer" : "Push")
+                            .font(CadenceFonts.font(size: 12, weight: .bold, voice: .rounded, relativeTo: .caption))
+                            .foregroundStyle(CadenceColors.hex("#111111"))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(CadenceColors.volt)
+                            .clipShape(Capsule())
+                    } else {
+                        Text(isFr ? "Lier" : "Connect")
+                            .font(CadenceFonts.font(size: 12, weight: .semibold, voice: .rounded, relativeTo: .caption))
+                            .foregroundStyle(CadenceColors.ink)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(CadenceColors.card)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
+                    }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity)
-            .background(CadenceColors.pod)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(CadencePressScaleButtonStyle())
         .disabled(isBusy)
@@ -622,7 +562,7 @@ public struct UnifiedExportSheet: View {
 
     private func secondaryButtonLabel(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
-            .font(.subheadline.weight(.semibold))
+            .font(CadenceFonts.font(size: 14, weight: .semibold, voice: .rounded, relativeTo: .subheadline))
             .lineLimit(1)
             .minimumScaleFactor(0.82)
             .foregroundStyle(CadenceColors.ink)
@@ -631,6 +571,10 @@ public struct UnifiedExportSheet: View {
             .frame(height: 44)
             .background(CadenceColors.pod)
             .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1)
+            )
     }
 
     // MARK: - Helpers
@@ -715,5 +659,7 @@ public struct UnifiedExportSheet: View {
         let extras = PlanShareExtras(senderBaseline: sender)
         let result = await appState.planShareService.createShortShareURL(trip: trip, extras: extras)
         partnerLinkURL = result.url.absoluteString
+        let trackLang = lang.rawValue
+        Task { await appState.analyticsService.track("plan_link_shared", locale: trackLang, props: ["source": "unified_export"]) }
     }
 }

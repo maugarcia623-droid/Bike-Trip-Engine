@@ -5,10 +5,13 @@ import CadenceDesignSystem
 @main
 struct CadenceApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var appState = CadenceAppState()
+    @State private var appState = CadenceAppState.shared
 
     init() {
         CadenceFonts.registerFontsIfNeeded()
+        // Touch shared app state immediately at process launch so LiveActivityIntent taps
+        // route cleanly even during a headless background cold-launch.
+        _ = CadenceAppState.shared
     }
 
     var body: some Scene {
@@ -25,6 +28,8 @@ struct CadenceApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         Task { await appState.handleSceneBecameActive() }
+                    } else if newPhase == .background || newPhase == .inactive {
+                        appState.handleSceneDidEnterBackground()
                     }
                 }
         }
@@ -290,7 +295,7 @@ private struct IncomingImportToastBanner: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(CadenceColors.ink.opacity(0.10), lineWidth: 1)
+                .strokeBorder(CadenceColors.hairlineStrong, lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.22), radius: 16, x: 0, y: 8)
         .gesture(

@@ -174,7 +174,9 @@ public struct ScheduleChecklistTabView: View {
 
         return CadenceCard(
             title: timelineCardTitle,
-            subtitle: timelineCardSubtitle
+            subtitle: timelineCardSubtitle,
+            icon: .clock,
+            iconTheme: .amber
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 // Top Filter Pills + Leave By Yellow-Vest Pill + Optional Winter Pre-Dawn Cap Badge
@@ -552,6 +554,8 @@ public struct ScheduleChecklistTabView: View {
             subtitle: isFr
                 ? "\(checkedCount) sur \(items.count) cochés · \(viewModel.trip.tag.capitalized)"
                 : "\(checkedCount) of \(items.count) checked · \(viewModel.trip.tag.capitalized)",
+            icon: .clipboardCheck,
+            iconTheme: .emerald,
             badge: {
                 CadenceBadge(
                     remainingCount == 0
@@ -572,6 +576,7 @@ public struct ScheduleChecklistTabView: View {
                             .frame(width: 32, height: 32)
                             .background(CadenceColors.pod)
                             .clipShape(Circle())
+                            .overlay(Circle().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
                     }
                     .buttonStyle(CadencePressScaleButtonStyle())
                     .accessibilityLabel(isFr ? "Réinitialiser" : "Reset checklist")

@@ -79,7 +79,10 @@ public struct CadenceChip: View {
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .strokeBorder(isSelected ? tokens.selectedRing : .clear, lineWidth: 2)
+                    .strokeBorder(
+                        isSelected ? tokens.selectedRing : tokens.selectedRing.opacity(0.16),
+                        lineWidth: isSelected ? 2 : 1
+                    )
             )
             .contentShape(Capsule())
         }
@@ -222,7 +225,7 @@ public struct CadenceIconBadge: View {
     public var body: some View {
         let tokens = CadenceChipTokens.tokens(for: theme)
         let box = size.boxSize
-        let cornerRadius: CGFloat = shape == .circle ? box / 2 : 12
+        let cornerRadius: CGFloat = shape == .circle ? box / 2 : (box <= 32 ? 10 : 12)
 
         ZStack {
             if solidBacker {
@@ -240,10 +243,11 @@ public struct CadenceIconBadge: View {
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(tokens.primary)
             }
-            if isSelected {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(tokens.selectedRing, lineWidth: 2)
-            }
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(
+                    isSelected ? tokens.selectedRing : tokens.selectedRing.opacity(0.18),
+                    lineWidth: isSelected ? 2 : 1
+                )
         }
         .frame(width: box, height: box)
         .accessibilityHidden(true)
@@ -303,6 +307,137 @@ public struct YellowVestButton: View {
             .overlay(
                 Capsule()
                     .strokeBorder(CadenceColors.hex("#A3B300").opacity(0.7), lineWidth: 1.5)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(CadencePressScaleButtonStyle())
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.5 : 1.0)
+    }
+}
+
+/// Tactile secondary capsule button (`CadenceColors.pod` fill, `CadenceColors.hairline` 1pt rim).
+public struct CadenceSecondaryButton: View {
+    private let title: String
+    private let keylineIcon: CadenceIconName?
+    private let systemImage: String?
+    private let compact: Bool
+    private let fullWidth: Bool
+    private let isDisabled: Bool
+    private let action: () -> Void
+
+    public init(
+        _ title: String,
+        icon: CadenceIconName? = nil,
+        systemImage: String? = nil,
+        compact: Bool = false,
+        fullWidth: Bool = false,
+        isDisabled: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.keylineIcon = icon
+        self.systemImage = systemImage
+        self.compact = compact
+        self.fullWidth = fullWidth
+        self.isDisabled = isDisabled
+        self.action = action
+    }
+
+    public var body: some View {
+        Button {
+            Task { @MainActor in
+                CadenceHaptics.selection()
+            }
+            action()
+        } label: {
+            HStack(spacing: compact ? 6 : 8) {
+                if let keylineIcon {
+                    CadenceKeylineIcon(keylineIcon, size: compact ? 13 : 15)
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: compact ? 12.5 : 14, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .cadenceFont(compact ? .chip : .sectionHeading)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .foregroundStyle(CadenceColors.ink)
+            .padding(.horizontal, compact ? 13 : 18)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: compact ? 36 : CadenceGeometry.minTouchTarget)
+            .background(CadenceColors.pod)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(CadencePressScaleButtonStyle())
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.5 : 1.0)
+    }
+}
+
+/// Tactile destructive capsule button (rose chip surface, rose primary ink, rose 1pt hairline rim).
+public struct CadenceDestructiveButton: View {
+    private let title: String
+    private let keylineIcon: CadenceIconName?
+    private let systemImage: String?
+    private let compact: Bool
+    private let fullWidth: Bool
+    private let isDisabled: Bool
+    private let action: () -> Void
+
+    public init(
+        _ title: String,
+        icon: CadenceIconName? = nil,
+        systemImage: String? = nil,
+        compact: Bool = false,
+        fullWidth: Bool = false,
+        isDisabled: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.keylineIcon = icon
+        self.systemImage = systemImage
+        self.compact = compact
+        self.fullWidth = fullWidth
+        self.isDisabled = isDisabled
+        self.action = action
+    }
+
+    public var body: some View {
+        let rose = CadenceChipTokens.tokens(for: LayeredTokenTheme.rose)
+        Button {
+            Task { @MainActor in
+                CadenceHaptics.warning()
+            }
+            action()
+        } label: {
+            HStack(spacing: compact ? 6 : 8) {
+                if let keylineIcon {
+                    CadenceKeylineIcon(keylineIcon, size: compact ? 13 : 15)
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: compact ? 12.5 : 14, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .cadenceFont(compact ? .chip : .sectionHeading)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .foregroundStyle(rose.primary)
+            .padding(.horizontal, compact ? 13 : 18)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: compact ? 36 : CadenceGeometry.minTouchTarget)
+            .background(rose.surface)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(rose.selectedRing.opacity(0.30), lineWidth: 1)
             )
             .contentShape(Capsule())
         }

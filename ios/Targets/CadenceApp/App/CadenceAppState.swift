@@ -38,6 +38,7 @@ public final class CadenceAppState {
     public let syncCoordinator: CloudSyncCoordinator?
     public let stravaAuthService: StravaAuthService
     public let headUnitSyncService: HeadUnitSyncService
+    public let analyticsService: AnalyticsService
 
     public static let longRoutePromptThresholdKm: Double = 180.0
 
@@ -52,6 +53,9 @@ public final class CadenceAppState {
     public var lang: CadenceLang {
         didSet {
             UserDefaults.standard.set(lang.rawValue, forKey: "cadence.lang")
+            if didBootstrap && oldValue != lang {
+                refreshActiveLiveTimelineIfNeeded()
+            }
         }
     }
 
@@ -78,9 +82,11 @@ public final class CadenceAppState {
     public var importError: String?
     public var incomingImportErrorAlert: String?
     public var incomingImportToast: IncomingImportToast?
+    public static let shared = CadenceAppState()
+
     public var activeLiveRide: LiveRideSessionManager?
     public var isLiveRidePresented: Bool = false
-    public let liveTimeline = LiveTimelineCoordinator()
+    public let liveTimeline = LiveTimelineCoordinator.shared
 
     public var navigationPath: [AppDestination] = []
     public var activeSheet: ActiveSheet?
@@ -119,6 +125,7 @@ public final class CadenceAppState {
         self.syncCoordinator = resolvedStore.map { CloudSyncCoordinator(localStore: $0, sharedClient: sharedSupabase) }
         self.stravaAuthService = StravaAuthService(configuration: config, authService: self.authService)
         self.headUnitSyncService = HeadUnitSyncService(configuration: config, authService: self.authService)
+        self.analyticsService = AnalyticsService(configuration: config, authService: self.authService)
 
         let savedLangRaw = UserDefaults.standard.string(forKey: "cadence.lang")
         self.lang = CadenceLang(rawValue: savedLangRaw ?? "en") ?? .en
@@ -161,6 +168,15 @@ public final class CadenceAppState {
         }
         liveTimeline.onRequestSkipSip = { [weak self] in
             self?.activeLiveRide?.skipSip()
+        }
+        liveTimeline.onRequestSnoozeSnack = { [weak self] seconds in
+            self?.activeLiveRide?.snoozeSnack(bySeconds: seconds)
+        }
+        liveTimeline.onRequestSnoozeSip = { [weak self] seconds in
+            self?.activeLiveRide?.snoozeSip(bySeconds: seconds)
+        }
+        liveTimeline.onRequestResumeBackgroundRideFromCheckpoint = { [weak self] checkpoint in
+            self?.resumeLiveRideFromCheckpoint(checkpoint, presentHUD: false)
         }
         liveTimeline.onRequestIgnoreOffRoute = { [weak self] in
             self?.activeLiveRide?.enableFreeRideMode()
@@ -302,6 +318,12 @@ public final class CadenceAppState {
         }
 
         isBootstrapComplete = true
+        Task { await analyticsService.track("app_opened", locale: lang.rawValue) }
+        if let restored = liveTimeline.restoreFromCheckpointIfNeeded(requireRunningActivity: false) {
+            if restored.activePhaseRaw == RideActivityPhase.during.rawValue && restored.isSessionRunning {
+                resumeLiveRideFromCheckpoint(restored, presentHUD: false)
+            }
+        }
         await liveTimeline.scheduleMorningNudgeIfNeeded(trips: trips, riderSpecs: riderSpecs, lang: lang)
         liveTimeline.autoArmForRideDayIfNeeded(
             trips: trips,
@@ -324,6 +346,7 @@ public final class CadenceAppState {
 
     public func saveTrip(_ trip: TripProfile) async {
         let now = Date()
+        let isNewTrip = !trips.contains(where: { $0.id == trip.id })
         var updated = trip
         updated.updatedAt = SyncTimestamp.format(now)
         if let idx = trips.firstIndex(where: { $0.id == updated.id }) {
@@ -331,15 +354,24 @@ public final class CadenceAppState {
         } else {
             trips.insert(updated, at: 0)
         }
+        if isNewTrip {
+            let trackLang = lang.rawValue
+            let tripTag = updated.tag
+            Task { await analyticsService.track("trip_saved", locale: trackLang, props: ["tag": tripTag]) }
+        }
         activeTripId = updated.id
         if let store {
             try? await store.upsertTrip(updated, clientUpdatedAt: now)
         }
         await scheduleDebouncedCloudSync()
         await liveTimeline.scheduleMorningNudgeIfNeeded(trips: trips, riderSpecs: riderSpecs, lang: lang)
+        refreshActiveLiveTimelineIfNeeded(for: updated)
     }
 
     public func deleteTrip(_ tripId: String) async {
+        if liveTimeline.activeTripId == tripId {
+            liveTimeline.endActivity(immediately: true)
+        }
         trips.removeAll { $0.id == tripId }
         navigationPath.removeAll { destination in
             if case .ridePlan(let id) = destination { return id == tripId }
@@ -405,10 +437,17 @@ public final class CadenceAppState {
         }
         await scheduleDebouncedCloudSync()
         await liveTimeline.scheduleMorningNudgeIfNeeded(trips: trips, riderSpecs: riderSpecs, lang: lang)
+        refreshActiveLiveTimelineIfNeeded()
     }
 
     public func handleSceneBecameActive() async {
         guard didBootstrap else { return }
+        if activeLiveRide == nil,
+           let restored = liveTimeline.restoreFromCheckpointIfNeeded(requireRunningActivity: true),
+           restored.activePhaseRaw == RideActivityPhase.during.rawValue,
+           restored.isSessionRunning {
+            resumeLiveRideFromCheckpoint(restored, presentHUD: false)
+        }
         activeLiveRide?.refreshClocksFromWallTime()
         liveTimeline.autoArmForRideDayIfNeeded(
             trips: trips,
@@ -426,6 +465,10 @@ public final class CadenceAppState {
         }
         await syncWithCloud(fullSync: false)
         await refreshHeadUnitStatuses()
+    }
+
+    public func handleSceneDidEnterBackground() {
+        liveTimeline.persistCheckpoint(force: true)
     }
 
     // MARK: - Head-Unit (Garmin / Wahoo) Sync
@@ -452,12 +495,21 @@ public final class CadenceAppState {
         provider: HeadUnitProvider,
         options: FitExportOptions
     ) async -> HeadUnitPushResult {
-        await headUnitSyncService.pushCourse(
+        let result = await headUnitSyncService.pushCourse(
             trip: trip,
             to: provider,
             options: options,
             riderSpecs: riderSpecs
         )
+        let trackLang = lang.rawValue
+        Task {
+            await analyticsService.track(
+                "headunit_course_pushed",
+                locale: trackLang,
+                props: ["provider": provider.rawValue, "success": result.ok ? "true" : "false"]
+            )
+        }
+        return result
     }
 
     public func syncWithCloud(fullSync: Bool = false) async {
@@ -686,6 +738,9 @@ public final class CadenceAppState {
     }
 
     public func handleIncomingURL(_ url: URL) {
+        if !url.isFileURL {
+            Task { await analyticsService.captureAttribution(from: url) }
+        }
         if url.scheme == "cadence" && url.host == "live-ride" {
             let tripId = url.pathComponents.dropFirst().first
             if activeLiveRide != nil {
@@ -837,6 +892,8 @@ public final class CadenceAppState {
         trip: TripProfile,
         amenities: [StageAmenity],
         climbs: [DetectedClimb],
+        timeline: ReverseTimelineCalculation? = nil,
+        nutritionPhases: [NutritionPhase]? = nil,
         plannedSpeedKmH: Double,
         carbsPerHr: Int,
         presentHUD: Bool = true
@@ -845,9 +902,24 @@ public final class CadenceAppState {
             if presentHUD {
                 isLiveRidePresented = true
             }
+            if liveTimeline.activeTripId == trip.id && liveTimeline.activePhase == .before {
+                liveTimeline.transitionToDuringRideFromAppSession()
+            }
+            return
+        }
+        if activeLiveRide == nil,
+           let saved = LiveRideCheckpointStore.load(),
+           saved.trip.id == trip.id,
+           saved.activePhaseRaw == RideActivityPhase.during.rawValue,
+           saved.isSessionRunning {
+            _ = liveTimeline.restoreFromCheckpointIfNeeded(requireRunningActivity: false)
+            resumeLiveRideFromCheckpoint(saved, presentHUD: presentHUD)
             return
         }
         activeLiveRide?.teardown()
+        let trackLang = lang.rawValue
+        let tripTag = trip.tag
+        Task { await analyticsService.track("live_ride_started", locale: trackLang, props: ["tag": tripTag]) }
         let session = LiveRideSessionManager(
             trip: trip,
             riderSpecs: riderSpecs,
@@ -870,16 +942,107 @@ public final class CadenceAppState {
         }
         session.start()
 
-        if !liveTimeline.isActivityActive {
+        if !liveTimeline.isActivityActive || liveTimeline.activeTripId != trip.id {
             startLiveTimeline(
                 trip: trip,
                 amenities: amenities,
                 climbs: climbs,
+                timeline: timeline,
+                nutritionPhases: nutritionPhases,
                 plannedSpeedKmH: plannedSpeedKmH,
                 carbsPerHr: carbsPerHr,
                 startAtPhase: .during
             )
+        } else if liveTimeline.activePhase == .before {
+            liveTimeline.transitionToDuringRideFromAppSession()
         }
+    }
+
+    public func refreshActiveLiveTimelineIfNeeded(for editedTrip: TripProfile? = nil) {
+        guard liveTimeline.isActivityActive, let activeId = liveTimeline.activeTripId else { return }
+        if let editedTrip, editedTrip.id != activeId { return }
+        guard let trip = editedTrip ?? trips.first(where: { $0.id == activeId }) else { return }
+
+        let physics = PhysicsEngine.calculatePhysics(
+            physics: trip.physics,
+            route: trip.route,
+            weather: trip.weather,
+            lang: lang,
+            ftpOverride: riderSpecs.ftpWatts,
+            riderSpecs: riderSpecs
+        )
+        let activeStageDate = LiveActivityPlanEngine.activeStageDepartureDate(for: trip)
+        let extraBuffer = Int(ArchetypeChipsEngine.getChipsExtraBufferMinutes(for: trip).rounded())
+        let resolvedTimeline = TimelineEngine.calculateReverseTimeline(
+            route: trip.route,
+            office: trip.office,
+            weather: trip.weather,
+            tripTag: trip.tag,
+            destinationName: trip.route.destination ?? "",
+            lang: lang,
+            extraBufferMinutes: extraBuffer,
+            customChips: trip.customChips ?? [],
+            physicsSpeedOverride: ReverseTimelinePhysicsOverride(
+                effectiveSpeedKmH: physics.effectiveSpeedKmH,
+                calmSpeedKmH: physics.calmSpeedKmH,
+                arriveAtMode: trip.arriveAtMode,
+                departureTime: trip.departureTime,
+                movingTimeSeconds: physics.movingTimeSeconds,
+                logistics: trip.ruleSettings,
+                pinnedAmenities: trip.pinnedAmenities,
+                departureDate: activeStageDate,
+                isMultiDayTour: (trip.stages?.count ?? 0) > 1
+            ),
+            riderSpecs: riderSpecs
+        )
+        let movingHours = max(0.25, physics.movingTimeSeconds / 3600.0)
+        let resolvedNutrition = NutritionEngine.getRealFoodNutritionPlan(
+            departureTime: resolvedTimeline.hardDepartureTime,
+            lang: lang,
+            options: RealFoodNutritionPlanOptions(
+                carbTargetGPerHr: riderSpecs.carbTargetGPerHr,
+                carbPacingMode: riderSpecs.carbPacingMode,
+                riderLevel: riderSpecs.riderLevel,
+                rideHours: movingHours,
+                nutritionPreference: riderSpecs.nutritionPreference,
+                pctFtp: physics.ftpPercent,
+                carbOxidationGramPerHour: physics.carbOxidationGramPerHour,
+                totalDays: trip.stages?.count ?? 1,
+                activeChips: trip.customChips ?? [],
+                logistics: trip.ruleSettings
+            ),
+            riderSpecs: riderSpecs
+        )
+        let resolvedClimbs: [DetectedClimb] = {
+            guard let profile = trip.route.elevationProfile, profile.count >= 3 else { return [] }
+            return ClimbSplitsEngine.detectClimbs(
+                profile,
+                options: DetectClimbsOptions(lang: lang)
+            )
+        }()
+        let amenities = trip.pinnedAmenities ?? activeTripAmenities
+        let brief = RideBriefEngine.buildRideBrief(
+            trip: trip,
+            physics: physics,
+            timeline: resolvedTimeline,
+            riderSpecs: riderSpecs,
+            sectorForecast: nil,
+            amenities: amenities,
+            hasWaterScan: !amenities.isEmpty,
+            lang: lang
+        )
+
+        liveTimeline.refreshActivePlan(
+            trip: trip,
+            riderSpecs: riderSpecs,
+            amenities: amenities,
+            climbs: resolvedClimbs,
+            timeline: resolvedTimeline,
+            nutritionPhases: resolvedNutrition,
+            plannedSpeedKmH: physics.effectiveSpeedKmH,
+            carbsPerHr: brief.carbsPerHr,
+            lang: lang
+        )
     }
 
     public func startLiveTimeline(
@@ -964,6 +1127,13 @@ public final class CadenceAppState {
             lang: lang
         )
 
+        let effectiveStartPhase: RideActivityPhase = {
+            if let running = activeLiveRide, running.trip.id == trip.id, !running.isFinished {
+                return .during
+            }
+            return startAtPhase
+        }()
+
         liveTimeline.startFullTimeline(
             trip: trip,
             riderSpecs: riderSpecs,
@@ -974,14 +1144,54 @@ public final class CadenceAppState {
             plannedSpeedKmH: plannedSpeedKmH ?? physics.effectiveSpeedKmH,
             carbsPerHr: carbsPerHr ?? brief.carbsPerHr,
             lang: lang,
-            startAtPhase: startAtPhase
+            startAtPhase: effectiveStartPhase
         )
+        if let running = activeLiveRide, running.trip.id == trip.id, !running.isFinished {
+            liveTimeline.syncFromLiveSession(running)
+        }
+    }
+
+    public func resumeLiveRideFromCheckpoint(_ checkpoint: LiveRideCheckpoint, presentHUD: Bool = false) {
+        if let existing = activeLiveRide, existing.trip.id == checkpoint.trip.id, !existing.isFinished {
+            if presentHUD {
+                isLiveRidePresented = true
+            }
+            return
+        }
+        activeLiveRide?.teardown()
+        let restoredLang = CadenceLang(rawValue: checkpoint.langRaw) ?? lang
+        let session = LiveRideSessionManager(
+            trip: checkpoint.trip,
+            riderSpecs: checkpoint.riderSpecs,
+            amenities: checkpoint.amenities,
+            climbs: checkpoint.climbs,
+            plannedSpeedKmH: checkpoint.plannedSpeedKmH,
+            carbsPerHr: checkpoint.carbsPerHr,
+            hydrationCadence: liveTimeline.hydrationCadence,
+            lang: restoredLang
+        )
+        session.onStateDidChange = { [weak self] updated in
+            self?.liveTimeline.syncFromLiveSession(updated)
+        }
+        session.onDidFinish = { [weak self] in
+            self?.liveTimeline.transitionToAfterRide()
+        }
+        session.applyCheckpoint(checkpoint)
+        activeLiveRide = session
+        if presentHUD {
+            isLiveRidePresented = true
+        }
+        session.start(resumingFromCheckpoint: true)
     }
 
     public func endLiveRide() {
+        let wasFinished = activeLiveRide?.isFinished ?? false
         activeLiveRide?.teardown()
         activeLiveRide = nil
         isLiveRidePresented = false
+        if !wasFinished && liveTimeline.activePhase == .during {
+            liveTimeline.endActivity(immediately: true)
+        }
     }
 
     private func buildTrip(

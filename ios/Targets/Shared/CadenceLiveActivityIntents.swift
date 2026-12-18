@@ -2,9 +2,10 @@ import Foundation
 import AppIntents
 
 public enum CadenceLiveActivityIntentAction: String, Sendable {
-    case primary     // Taken / Done / Yes, ride!
+    case primary     // Taken / Done / Start ride
     case secondary   // Skipped / Skip / Not yet
-    case leftControl // Pause-Resume / +10m Delay / Dismiss
+    case snooze      // Defer / Snooze (+5m during ride, +10m pre-ride) from User Prompt banner
+    case leftControl // Pause-Resume / +10m Delay / Dismiss from Expanded view
 }
 
 /// Main-app bridge for interactive `LiveActivityIntent` buttons inside the Dynamic Island
@@ -18,6 +19,14 @@ public final class CadenceLiveActivityIntentRouter {
     private init() {}
 
     public func dispatch(_ action: CadenceLiveActivityIntentAction) async {
+        // On a headless background cold-launch from a Dynamic Island button tap,
+        // wait briefly if the host app's router registration is still completing.
+        if onAction == nil {
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(50))
+                if onAction != nil { break }
+            }
+        }
         await onAction?(action)
     }
 }
@@ -57,6 +66,19 @@ public struct CadenceLeftControlIntent: LiveActivityIntent {
 
     public func perform() async throws -> some IntentResult {
         await CadenceLiveActivityIntentRouter.shared.dispatch(.leftControl)
+        return .result()
+    }
+}
+
+public struct CadenceSnoozeCueIntent: LiveActivityIntent {
+    public static let title: LocalizedStringResource = "Snooze Cue"
+    public static let description = IntentDescription("Defers the current Cadence reminder by a few minutes and returns to the countdown.")
+    public static let openAppWhenRun: Bool = false
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        await CadenceLiveActivityIntentRouter.shared.dispatch(.snooze)
         return .result()
     }
 }

@@ -75,14 +75,16 @@ public struct MetricPillView: View {
     }
 
     public var body: some View {
-        ConcentricPod(backgroundColor: backgroundColor) {
-            VStack(alignment: .leading, spacing: 12) {
+        let isVoltOrLime = (variant == .volt || variant == .lime)
+        ConcentricPod(backgroundColor: backgroundColor, showsBorder: !isVoltOrLime) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     BeaconDot(tone: beaconTone, size: 6)
                     Text(label)
                         .cadenceFont(.caption, voice: .rounded)
                         .foregroundStyle(secondaryColor)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                     Spacer(minLength: 4)
                     if let systemImage {
                         Image(systemName: systemImage)
@@ -92,27 +94,44 @@ public struct MetricPillView: View {
                     }
                 }
 
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(value)
                             .cadenceFont(.kpi)
                             .foregroundStyle(primaryColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                         if let unit {
                             Text(unit)
                                 .cadenceFont(.caption)
                                 .foregroundStyle(secondaryColor)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                     }
-
-                    Spacer(minLength: 4)
 
                     if let subValue {
                         Text(subValue)
                             .cadenceFont(.caption)
                             .foregroundStyle(secondaryColor)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .overlay {
+            if isVoltOrLime {
+                RoundedRectangle(cornerRadius: CadenceGeometry.podRadius, style: .continuous)
+                    .strokeBorder(
+                        CadenceColors.adaptive(
+                            lightHex: "#A3B300", lightAlpha: 0.45,
+                            darkHex: "#FFFFFF", darkAlpha: 0.08
+                        ),
+                        lineWidth: 1
+                    )
             }
         }
         .accessibilityElement(children: .combine)

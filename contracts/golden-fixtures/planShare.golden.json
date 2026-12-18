@@ -2638,7 +2638,7 @@
               },
               {
                 "id": "bp-power",
-                "label": "Evening charging & recovery (20,000mAh power bank, cables & rest kit)",
+                "label": "Evening charging & recovery (power bank, cables & rest kit)",
                 "checked": false,
                 "category": "gear",
                 "critical": true

@@ -33,7 +33,9 @@ public struct FuelResupplyTabView: View {
             title: isFr ? "Nutrition & hydratation" : "Real-food ride nutrition",
             subtitle: isFr
                 ? "Ton plan de vrais aliments, calé sur ton heure de départ."
-                : "Your food plan: real food, timed around your ride."
+                : "Your food plan: real food, timed around your ride.",
+            icon: .utensils,
+            iconTheme: .orange
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 // Summary Pastel Metric Pills (g/h, kcal, bottles)
@@ -42,19 +44,19 @@ public struct FuelResupplyTabView: View {
                         CadenceBadge(
                             "\(brief.carbsPerHr) g/h",
                             theme: .amber,
-                            systemImage: "flame.fill",
+                            icon: .flame,
                             size: .md
                         )
                         CadenceBadge(
                             "\(formatNumber(totalKcal)) kcal",
                             theme: .orange,
-                            systemImage: "bolt.fill",
+                            icon: .zap,
                             size: .md
                         )
                         CadenceBadge(
                             brief.bottles.badgeLabel,
                             theme: .sky,
-                            systemImage: "drop.fill",
+                            icon: .droplet,
                             size: .md
                         )
                     }
@@ -187,17 +189,18 @@ public struct FuelResupplyTabView: View {
             subtitle: isFr
                 ? "\(viewModel.combinedAmenities.count) points d'eau, boulangeries et abris sur ta trace"
                 : "\(viewModel.combinedAmenities.count) water, bakery & bailout stops along your route",
-            headerIcon: { Image(systemName: "drop.fill") },
+            icon: .droplets,
+            iconTheme: .sky,
             action: {
                 Button {
                     Task { await viewModel.refreshCorridorAmenities() }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 13.5, weight: .bold))
+                    CadenceKeylineIcon(.refreshCw, size: 14)
                         .foregroundStyle(CadenceColors.ink)
                         .frame(width: 36, height: 36)
                         .background(CadenceColors.pod)
                         .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(CadenceColors.hairlineSubtle, lineWidth: 1))
                 }
                 .buttonStyle(CadencePressScaleButtonStyle())
             }

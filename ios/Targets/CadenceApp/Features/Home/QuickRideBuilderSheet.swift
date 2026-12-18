@@ -17,11 +17,11 @@ public struct QuickRideBuilderSheet: View {
 
     private var isFr: Bool { appState.lang == .fr }
 
-    private let tags: [(id: String, labelEn: String, labelFr: String, theme: LayeredTokenTheme, icon: String)] = [
-        ("SPORT", "Sport", "Sportive", .sky, "road.lanes"),
-        ("ESCAPADE", "Escapade", "Escapade", .amber, "leaf.fill"),
-        ("VÉLOTAF", "Commute", "Vélotaf", .emerald, "briefcase.fill"),
-        ("BIKEPACKING", "Bikepacking", "Bikepacking", .purple, "tent.fill"),
+    private let tags: [(id: String, labelEn: String, labelFr: String, theme: LayeredTokenTheme, icon: CadenceIconName)] = [
+        ("SPORT", "Sport", "Sportive", .sky, .zap),
+        ("ESCAPADE", "Escapade", "Escapade", .amber, .compass),
+        ("VÉLOTAF", "Commute", "Vélotaf", .emerald, .briefcase),
+        ("BIKEPACKING", "Bikepacking", "Bikepacking", .purple, .tent),
     ]
 
     public var body: some View {
@@ -30,7 +30,9 @@ public struct QuickRideBuilderSheet: View {
                 VStack(spacing: 16) {
                     CadenceCard(
                         title: isFr ? "Nouvelle sortie" : "Quick ride builder",
-                        subtitle: isFr ? "Crée un plan complet en quelques secondes." : "Create a complete ride plan in seconds."
+                        subtitle: isFr ? "Crée un plan complet en quelques secondes." : "Create a complete ride plan in seconds.",
+                        icon: .sparkles,
+                        iconTheme: .yellowVest
                     ) {
                         VStack(alignment: .leading, spacing: 14) {
                             ConcentricPod(padding: 12) {
@@ -48,7 +50,7 @@ public struct QuickRideBuilderSheet: View {
                                         CadenceChip(
                                             isFr ? item.labelFr : item.labelEn,
                                             theme: item.theme,
-                                            systemImage: item.icon,
+                                            icon: item.icon,
                                             isSelected: selectedTag == item.id
                                         ) {
                                             selectedTag = item.id
@@ -101,7 +103,7 @@ public struct QuickRideBuilderSheet: View {
 
                             YellowVestButton(
                                 isFr ? "Créer et ouvrir le plan" : "Create ride plan",
-                                systemImage: "checkmark.circle.fill",
+                                icon: .circleCheck,
                                 fullWidth: true
                             ) {
                                 createRide()

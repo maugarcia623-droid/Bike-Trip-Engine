@@ -25,7 +25,7 @@ public struct ConfiguratorStopsRulesSection: View {
                     }
                 } label: {
                     HStack {
-                        CadenceIconBadge(theme: .amber, icon: .slidersHorizontal, size: .md)
+                        CadenceIconBadge(theme: .amber, icon: .slidersHorizontal, size: .md, shape: .rounded)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(isFr ? "Arrêts, nuit & styles" : "Stops, overnight & rules")
                                 .font(CadenceFonts.font(size: 16, weight: .bold, voice: .rounded, relativeTo: .headline))

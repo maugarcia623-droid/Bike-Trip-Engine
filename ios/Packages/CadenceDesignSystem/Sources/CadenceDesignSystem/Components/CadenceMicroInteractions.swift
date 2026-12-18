@@ -10,6 +10,7 @@ import AppKit
 public struct CadenceSegmentedControl<Option: Hashable & Identifiable>: View {
     @Binding private var selection: Option
     private let options: [Option]
+    private let compact: Bool
     private let titleProvider: (Option) -> String
 
     @Namespace private var pillNamespace
@@ -18,14 +19,20 @@ public struct CadenceSegmentedControl<Option: Hashable & Identifiable>: View {
     public init(
         selection: Binding<Option>,
         options: [Option],
+        compact: Bool = false,
         titleProvider: @escaping (Option) -> String
     ) {
         self._selection = selection
         self.options = options
+        self.compact = compact
         self.titleProvider = titleProvider
     }
 
     public var body: some View {
+        let pillHeight: CGFloat = compact ? 32 : 38
+        let trackPadding: CGFloat = compact ? 3 : 4
+        let horizontalPadding: CGFloat = compact ? 8 : 10
+
         HStack(spacing: 4) {
             ForEach(options) { option in
                 let isSelected = option == selection
@@ -46,14 +53,18 @@ public struct CadenceSegmentedControl<Option: Hashable & Identifiable>: View {
                         .cadenceFont(.chip)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, horizontalPadding)
                         .foregroundStyle(isSelected ? CadenceColors.ink : CadenceColors.inkSecondary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 38)
+                        .frame(height: pillHeight)
                         .background {
                             if isSelected {
                                 Capsule()
                                     .fill(CadenceColors.elevated)
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(CadenceColors.hairlineStrong, lineWidth: 1)
+                                    )
                                     .shadow(color: Color.black.opacity(0.08), radius: 3, x: 0, y: 1)
                                     .matchedGeometryEffect(id: "active-pill", in: pillNamespace)
                             }
@@ -64,9 +75,13 @@ public struct CadenceSegmentedControl<Option: Hashable & Identifiable>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(trackPadding)
         .background(CadenceColors.well)
         .clipShape(Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(CadenceColors.hairline, lineWidth: 1)
+        )
     }
 }
 
