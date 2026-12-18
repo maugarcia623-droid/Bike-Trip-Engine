@@ -2,6 +2,23 @@
 
 All notable changes to **Cadence** (`ridecadence.cc`) are documented in this file.
 
+## [2026-12-18] — iOS TestFlight Readiness, Live Ride / Passport Upgrades & Production Release
+
+### Added
+- **iOS TestFlight Essentials (`PrivacyInfo.xcprivacy`, `Info.plist`, `project.pbxproj`, `ios/project.yml`):** Added Apple's Privacy Manifest (`PrivacyInfo.xcprivacy` declaring `EmailAddress`, `PreciseLocation`, `ProductInteraction`, and `UserDefaults` API reasons), set `ITSAppUsesNonExemptEncryption = false`, and set `COPY_PHASE_STRIP = NO`, verified with a clean 0-error, 0-warning Release device build (`CadenceApp` + `CadenceLiveActivity`).
+
+### Changed & Verified
+- **Dec 13–15 Refresh Shipped & Verified:** Verified and committed the iOS Live Ride timeline & checkpoint engines (`LiveActivityPlanEngine`, `LiveRideCheckpointStore`, `LiveTimelineCoordinator`), Ride Passport vintage stamp artwork refinements (`RidePassportEngine`, `VintageStampArtworkView`), and iOS growth telemetry (`AnalyticsService`), alongside publishing the Dec 15 Precision Hairline visual harmonization live to `ridecadence.cc`.
+- **Golden Parity Test Fixes (`GpxSlicerTests`, `StationaryRecoveryTests`, `TimelineTests`, `planShare.golden.json`):** Fixed `ISO8601DateFormatter` fractional-second parsing in 3 Swift tests so `frozenNow` never silently falls back to wall-clock `Date()`, and synced the `bp-power` checklist label in `planShare.golden.json` (`CadenceCore` 75/75 passing, `CadenceServices` 109/109 passing).
+
+## [2026-12-15] — Full-App Visual Harmonization (Web & Native iOS)
+
+### Changed
+- **Precision Hairline Surface System (`DESIGN_SYSTEM.md`, `src/index.css`, `tailwind.config.js`, `CadenceColors.swift`, `CadenceGeometry.swift`):** Added semantic Light Tarmac & OLED Dark hairline tokens (`--ds-hairline*` / `CadenceColors.hairline*`) so every card, nested pod, Hero map (`HeroRouteCard.tsx` / `HeroMapCardView.swift`), and segmented pill track carries a crisp `1px`/`1pt` machined rim with zero layout shift while preserving Cadence's signature extra-round outer card corners.
+- **Shared Controls & Tinted Squircle Badges (`CadenceMicroInteractions.swift`, `CadenceChip.swift`, `MetricPillView.swift`, `IconBadge.tsx`, `Card.tsx`):** Added `compact` mode and outer/active hairline rims to `CadenceSegmentedControl`, added `CadenceSecondaryButton` and `CadenceDestructiveButton` tactile capsule components, refined `CadenceIconBadge` / `IconBadge` rounded-square proportions with subtle unified-hue resting rims, and added a `CadenceCard` convenience initializer for tinted rounded-square Keyline headers.
+- **Secondary iOS Screens Elevated to Live Ride Craft:** Harmonized `SettingsView`, `UnifiedExportSheet`, `PrintPreviewSheet`, `RiderBikeSpecsSheet`, `TripSwitcherSheet`, `CyclingMultiToolView`, `OnboardingFlowView`, `QuickRideBuilderSheet`, `WeatherForecastSheet`, `ConfiguratorView` / `ConfiguratorRouteSection`, `LongRouteChoiceSheet`, `GpxStageSlicerView`, `LiveRideModeView`, `HomeView`, and `RidePlan` views — replacing all remaining raw `.pickerStyle(.segmented)`, `.buttonStyle(.bordered)`, `.textFieldStyle(.roundedBorder)`, and monochrome SF Symbol headers with Allo Variable typography, Keyline Duotone icons, and `CadenceDesignSystem` components.
+- **Web Modals, Tools & Switchers Harmonized:** Aligned `ModalPortal`, `AuthModal`, `ResetPasswordModal`, `FeedbackModal`, `ConfirmModal`, `OnboardingModal`, `LongRouteChoiceModal`, `RideModeOverlay`, `FreeWebToolsView`, `CompactTripCard`, `TripCard`, `MobileTripsView`, `ElevationTerrainStrip`, `IosLaunchWaitlistStrip`, `ToolFaqSection`, `BentoDashboard`, `ConfiguratorScreen`, and `RiderBikeSpecsModal` to `ring-1 ring-inset ring-hairline` / `ring-hairline-strong`.
+
 ## [2026-12-14] — Growth Telemetry, Viral Export Marks, iOS Waitlist, Bilingual `/tools` SEO & Wave 1 Outreach
 
 ### Added

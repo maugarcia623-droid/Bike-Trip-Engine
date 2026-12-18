@@ -1,7 +1,7 @@
 # Cadence Master Tracker (Roadmap & Decisions)
 
 > **Single Source of Truth for Cadence (`ridecadence.cc` + Native iOS)**
-> Last updated: 2026-12-14
+> Last updated: 2026-12-18
 >
 > **How this file works:** This is the **one and only** place for active work, parked ideas, and past product decisions. Do **not** create separate throwaway "compass" or "roadmap" chat artifacts for feature batches—update this file directly so every new chat starts with the full picture. Finished milestones move to `CHANGELOG.md`.
 
@@ -9,7 +9,7 @@
 
 ## 1. Right Now (Active Work)
 
-- [ ] **Clear remaining Xcode alerts & warnings (device run)** — Simulator build is verified clean (0 errors, 0 warnings); check for any remaining device-signing or runtime alerts when running on your physical iPhone.
+- [ ] **Final physical-iPhone device run & Apple capabilities** — Mac-side Release device build (0 errors, 0 warnings), TestFlight Privacy Manifest (`PrivacyInfo.xcprivacy`), and standard-encryption flag are now verified clean. Remaining when you plug in your iPhone: enable Sign in with Apple, shared App Group (`group.cc.ridecadence.app`), and `ridecadence.cc` Universal Links in Xcode Signing & Capabilities and smoke-test live on-device.
 - [ ] **Review old ideas in `Cadence Artifacts Project Ideas`** — Pull any still-relevant parked ideas into this tracker, then archive that older brainstorming chat.
 - [x] **Sprint 1 — Growth Telemetry, Viral Marks, iOS Waitlist & 50-Creator Pipeline** — Wired unified Web + iOS analytics (`app_events`), `?ref=` attribution, Web-to-iOS waitlist (`launch_waitlist`), subtle `ridecadence.cc` export marks, and `Weekly_Actuals` + `Creator_CRM` (52 verified EN/FR creators) in the Financial Plan workbook.
 
@@ -29,6 +29,7 @@
   - Shipped bilingual EN + FR (`/tools/...` & `/fr/outils/...`) SEO pages with reciprocal `hreflang`, `FAQPage` JSON-LD schema, `wind-cost` in `sitemap.xml`, and calm below-fold Q&As.
   - Created EN + FR App Store Optimization (ASO) & TestFlight kit (`ios/AppStore/APP_STORE_METADATA.md`).
   - Created first 15 personalized Wave 1 Founding Rider drafts in `mau@ridecadence.cc` Gmail Drafts (3 early tech/GPS testers + 12 Jan 5–12 sends) and updated `Creator_CRM`.
+  - Upgraded `Creator_CRM` with a 9-stage Status dropdown, pastel color-coding, and 3 auto-tracking columns (`Last Touch`, `Next Follow-Up`, `Tracked Visits & Signups`), and created the Friday 09:00 AM Paris `Cadence Weekly CRM & Inbox Sync` automation.
   - Created `Cadence Weekly Growth Pulse` scheduled automation (Monday 09:00 AM Paris).
 - [ ] **Sprint 2B (Dec 2026 – Feb 2027) — 3-Phase TestFlight Founding Riders Campaign (Cap: 50–150 Riders):**
   - **Phase A (Late Dec – Mid Jan, 15–30 riders):** Invite inner circle + first Wahoo/Garmin waitlist signups + 3–5 tech/GPS creators (`Benjamin MT`, `Thierry Crouzet`, `Dave Noakes`, `nakan.ch`, `Outdoor Tech Instructor`) -> stabilize physical iPhone build & apply for Wahoo Production.
@@ -55,6 +56,9 @@
   - Missing safety essentials (lights, flat kit, rain shell) surface as quiet, non-blocking notes rather than hard blockers.
 - **Unified Visual Language Across Web & iOS (2026-12-03):**
   - Typography uses self-hosted **Allo Variable** (Allo Rounded for numbers, headers, badges, and chips; Allo Sharp for prose and inputs) paired with **Keyline Duotone** icons and strict concentric corner geometry (`DESIGN_SYSTEM.md`). Do not drift back to generic system/Nunito/Lucide defaults.
+- **Precision Hairline Card System & Full-App Visual Harmonization (2026-12-15):**
+  - Keep the signature extra-round outer card corners (`32pt` on iOS / `1.5rem` on Web) while framing every card, nested pod, and segmented track with a subtle, zero-layout-shift machined hairline rim (`--ds-hairline*` on Web, `CadenceColors.hairline*` on iOS).
+  - All secondary iOS screens (*Settings*, *Export & Print*, *Your Bike & Specs*, *Your Rides*, *Multi-Tool*, *Onboarding*, *Weather*, *Trip Setup*) use `CadenceSegmentedControl`, `CadenceSecondaryButton` / `CadenceDestructiveButton`, Allo Variable typography, and tinted rounded-square Keyline icon badges instead of raw Apple `.segmented` pickers, `.bordered` buttons, or monochrome SF Symbols.
 - **Hammerhead Hidden Until Approved (2026-12-12):**
   - Do not expose Hammerhead connect or route-push buttons in the UI until Hammerhead grants API access.
 - **Bilingual Companion Voice:**
@@ -74,6 +78,9 @@
 
 *Full technical and feature details live in [CHANGELOG.md](./CHANGELOG.md)—keep this section to 3–5 one-line highlights.*
 
+- **2026-12-18:** Verified, backed up, and shipped the Dec 13–15 Web + iOS refresh (Precision Hairline visual harmonization live on `ridecadence.cc`, iOS Live Ride/Dynamic Island timeline engine, Ride Passport stamp upgrades, and iOS growth telemetry), fixed two frozen-date/golden-fixture test drifts, and added TestFlight Privacy Manifest (`PrivacyInfo.xcprivacy`) + standard-encryption flag with a clean 0-warning Release device build.
+
+- **2026-12-15:** Full-app visual harmonization (Web + Native iOS): added Precision Hairline surface tokens (`--ds-hairline*` / `CadenceColors.hairline*`), kept signature round card corners with machined `1px`/`1pt` rims across all cards, pods, Hero map, and segmented pill tracks, and elevated secondary iOS screens (*Settings*, *Export & Print*, *Your Bike & Specs*, *Your Rides*, *Multi-Tool*, *Onboarding*, *Weather*, *Configurator*) to Allo + Keyline Duotone parity.
 - **2026-12-14:** Growth System Sprint 1: unified Web + iOS scoreboard (`app_events`), Web-to-iOS launch waitlist (`launch_waitlist`), `?ref=` attribution, subtle `ridecadence.cc` viral export marks (Web + iOS), and `Weekly_Actuals` + `Creator_CRM` (52 verified EN/FR creators) added to the Financial Plan workbook.
 - **2026-12-12:** Wireless Garmin & Wahoo route push (live on Web + Native iOS), Route Wind Ribbon (Web + iOS), Personalized Pre-Flight Checklist & Readiness Action Cards (Web + iOS), multi-client Cloud Sync upgrade, Native iOS Live Ride Mode, Dynamic Island, Tactile Ride Passport & "Start from Point A" loop builder (verified 0-warning build & backed up), plus single-source-of-truth workspace docs (`ROADMAP.md`, refreshed `README.md`, `GEMINI.md`, and 3 Cadence checklists).
 - **2026-12-05:** Native iOS Phase 4 parity (4-section Configurator, Multi-Day GPX Slicer, Print/Stem Sticker PDFs, 9:16 Share Studio, 7-tool Multi-Tool, 1-tap Resupply Splicing, App Icon, foreground Cloud Sync) + self-hosted Allo Variable font on Web + public Privacy Policy.

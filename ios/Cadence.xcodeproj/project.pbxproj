@@ -23,6 +23,7 @@
 		51BCDCBC65ABAE42EDDB498B /* ConfiguratorRouteSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62043A59A929CB6CF4673FC1 /* ConfiguratorRouteSection.swift */; };
 		5CAB057430C32F9900AFD479 /* Cadence App Icon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 5CAB057330C32F9900AFD479 /* Cadence App Icon.icon */; };
 		5E6C1D5BEE62E2FF6BD537EC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 778291D13952F20125EA796F /* Assets.xcassets */; };
+		C3A000012026121800000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C3A000022026121800000001 /* PrivacyInfo.xcprivacy */; };
 		5F4ED6856C9FD39C61FBC2C7 /* PartnerSyncCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49971DED2F19C1E0DEB6FDD2 /* PartnerSyncCardView.swift */; };
 		6264E6D372CCDE90E5297BA2 /* RiderBikeSpecsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD48C89CE04F737272B3BAD0 /* RiderBikeSpecsSheet.swift */; };
 		64041ACA1248B92751727654 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB3E77860C28904E238F2E3 /* SettingsView.swift */; };
@@ -97,6 +98,7 @@
 		6E3B635D6A05DDDABA19F17C /* QuickRideBuilderSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickRideBuilderSheet.swift; sourceTree = "<group>"; };
 		6F0FC8BAA6CB9723A30E0A53 /* CadenceAppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceAppState.swift; sourceTree = "<group>"; };
 		778291D13952F20125EA796F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C3A000022026121800000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		7B4A11575120B517E8481808 /* LongRouteChoiceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongRouteChoiceSheet.swift; sourceTree = "<group>"; };
 		8C75F7E65325D79F757F0211 /* RidePlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePlanView.swift; sourceTree = "<group>"; };
 		8EDB0B08485E7EFE09DDEB95 /* WeatherEffortTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherEffortTabView.swift; sourceTree = "<group>"; };
@@ -207,6 +209,7 @@
 			children = (
 				778291D13952F20125EA796F /* Assets.xcassets */,
 				F0EE40D845778162A9C4795A /* Info.plist */,
+				C3A000022026121800000001 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -496,6 +499,7 @@
 			files = (
 				5E6C1D5BEE62E2FF6BD537EC /* Assets.xcassets in Resources */,
 				5CAB057430C32F9900AFD479 /* Cadence App Icon.icon in Resources */,
+				C3A000012026121800000001 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -613,6 +617,7 @@
 		9DBE9E0079A7DB194A03BF0C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				COPY_PHASE_STRIP = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				SDKROOT = iphoneos;
 			};
@@ -621,6 +626,7 @@
 		C78721ED836CA881972A504D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				COPY_PHASE_STRIP = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				SDKROOT = iphoneos;
 			};
